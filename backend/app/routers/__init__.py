@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.config import settings
 from app.routers import (
     admin,
+    attendances,
     auth,
     categories,
     cities,
@@ -32,6 +33,7 @@ api_router.include_router(
 )
 api_router.include_router(join_requests.router, prefix="/join-requests", tags=["join-requests"])
 api_router.include_router(projects.router, prefix="/projects", tags=["projects"])
+api_router.include_router(attendances.router, prefix="/attendances", tags=["attendances"])
 api_router.include_router(users.router, prefix="/users", tags=["users"])
 api_router.include_router(notifications.router, prefix="/notifications", tags=["notifications"])
 api_router.include_router(admin.router, prefix="/admin", tags=["admin"])
