@@ -16,7 +16,6 @@ from app.models import (
     OrganizationMember,
     OrgMemberRoleEnum,
     OrgPermissionEnum,
-    OrgStatusEnum,
     Project,
     User,
 )
@@ -34,7 +33,7 @@ from app.services.organizations import (
     get_system_role,
     get_user_membership,
     permitted_member_ids,
-    require_membership,
+    require_permission,
 )
 
 PENDING_ORGANIZATION_REQUEST_INDEX = "uq_join_requests_pending_user_organization"
@@ -129,19 +128,6 @@ async def get_my_request(
     if join_request is None:
         raise errors.join_request_not_found()
     return join_request
-
-
-async def require_request_reviewer(
-    db_session: AsyncSession, user_id: int, organization_id: int | None = None
-) -> OrganizationMember:
-    """Членство, з яким можна переглядати заявки на вступ до організації.
-
-    Без organization_id — в організації користувача за замовчуванням.
-    """
-    membership = await require_membership(db_session, user_id, organization_id)
-    if not membership.role.grants(OrgPermissionEnum.review_requests):
-        raise errors.not_join_request_reviewer()
-    return membership
 
 
 async def list_pending_requests(
@@ -260,17 +246,17 @@ async def review_join_request(
         raise errors.join_request_not_found()
     # Членство саме в організації заявки, а не в організації за замовчуванням: у
     # користувача їх може бути кілька. Блокування: роль і статус організації не
-    # зміняться до кінця транзакції
-    membership = await get_user_membership(
-        db_session, user_id, join_request.organization_id, lock=True
+    # зміняться до кінця транзакції. Чужі заявки для користувача не існують: так не видно,
+    # які id зайняті
+    await require_permission(
+        db_session,
+        user_id,
+        join_request.organization_id,
+        OrgPermissionEnum.review_requests,
+        errors.not_join_request_reviewer,
+        lock=True,
+        not_member=errors.join_request_not_found,
     )
-    # Чужі заявки для користувача не існують: так не видно, які id зайняті
-    if membership is None:
-        raise errors.join_request_not_found()
-    if not membership.role.grants(OrgPermissionEnum.review_requests):
-        raise errors.not_join_request_reviewer()
-    if membership.organization.status == OrgStatusEnum.blocked:
-        raise errors.organization_blocked()
     if join_request.status == JoinRequestStatusEnum.cancelled:
         raise errors.join_request_cancelled()
     if join_request.status != JoinRequestStatusEnum.pending:

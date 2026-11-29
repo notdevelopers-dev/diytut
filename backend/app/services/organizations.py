@@ -184,23 +184,32 @@ async def require_membership(
     return membership
 
 
-async def require_permitted_membership(
+async def require_permission(
     db_session: AsyncSession,
     user_id: int,
     organization_id: int | None,
     permission: OrgPermissionEnum,
     not_permitted: Callable[[], HTTPException],
+    *,
+    lock: bool = False,
+    not_member: Callable[[], HTTPException] | None = None,
 ) -> OrganizationMember:
-    """Членство з правом permission у незаблокованій організації; заблоковане до кінця запиту.
+    """Членство користувача з правом permission в організації: єдина перевірка прав.
 
-    Без права — not_permitted() (403); не учасник — 404, як і для неіснуючої організації.
+    Без organization_id — в організації за замовчуванням. Не учасник — not_member(), а без
+    нього 404, як і для неіснуючої організації; без права — not_permitted() (403).
+
+    lock=True — для змін: членство, організація й роль заблоковані до кінця транзакції (див.
+    get_user_membership), тож перевірене не зміниться до запису, а в заблокованій організації
+    змінювати нічого не можна (403). Без lock — для читання: учасник із правом бачить дані й
+    заблокованої організації.
     """
-    membership = await get_user_membership(db_session, user_id, organization_id, lock=True)
+    membership = await get_user_membership(db_session, user_id, organization_id, lock=lock)
     if membership is None:
-        raise errors.membership_not_found(organization_id)
+        raise not_member() if not_member else errors.membership_not_found(organization_id)
     if not membership.role.grants(permission):
         raise not_permitted()
-    if membership.organization.status == OrgStatusEnum.blocked:
+    if lock and membership.organization.status == OrgStatusEnum.blocked:
         raise errors.organization_blocked()
     return membership
 

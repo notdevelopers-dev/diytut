@@ -30,7 +30,7 @@ from app.models import (
 from app.models.experience import ExperienceLevelEnum, level_for_hours, meets_level
 from app.notifications import create_notification, project_page_link
 from app.schemas.attendances import AttendanceBatchCreate, AttendanceUpdate
-from app.services.organizations import get_user_membership
+from app.services.organizations import require_permission
 from app.services.project_join_requests import get_confirmed_hours, project_requests
 from app.services.projects import lock_managed_project
 
@@ -274,11 +274,14 @@ async def list_project_attendances(
     # Чужий проєкт для користувача не існує: так не видно, які id зайняті
     if project is None:
         raise errors.project_not_found()
-    membership = await get_user_membership(db_session, user_id, project.organization_id)
-    if membership is None:
-        raise errors.project_not_found()
-    if not membership.role.grants(OrgPermissionEnum.credit_hours):
-        raise errors.not_attendance_manager()
+    await require_permission(
+        db_session,
+        user_id,
+        project.organization_id,
+        OrgPermissionEnum.credit_hours,
+        errors.not_attendance_manager,
+        not_member=errors.project_not_found,
+    )
 
     rows = await db_session.execute(
         project_requests()
