@@ -409,3 +409,45 @@ def too_many_roles(limit: int) -> HTTPException:
 
 def member_not_found() -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, "Member not found")
+
+
+def not_project_feedback_author() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN,
+        "Only the participating volunteer can leave feedback about the project",
+    )
+
+
+def not_volunteer_feedback_author() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN,
+        "Only organization owner or admin can leave feedback about a volunteer",
+    )
+
+
+def feedback_requires_hours() -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT,
+        "Feedback can only be left when credited hours are greater than 0",
+    )
+
+
+def feedback_already_exists() -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT,
+        "Feedback for this side has already been submitted",
+    )
+
+
+def attendance_volunteer_deleted() -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT,
+        "Cannot leave feedback for a deleted user",
+    )
+
+
+def not_volunteer_feedback_viewer() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN,
+        "Only the volunteer or an approved organization owner or admin can view volunteer feedback",
+    )

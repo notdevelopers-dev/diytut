@@ -47,6 +47,11 @@ def project_join_requests_link(organization_id: int, project_id: int) -> str:
     return f"/organization/projects/{project_id}/join-requests?organization_id={organization_id}"
 
 
+def project_attendances_link(organization_id: int, project_id: int) -> str:
+    """Підтвердження участі й відгуки про волонтерів у кабінеті організації."""
+    return f"/organization/projects/{project_id}/attendances?organization_id={organization_id}"
+
+
 def create_notification(
     db_session: AsyncSession,
     user_id: int,
