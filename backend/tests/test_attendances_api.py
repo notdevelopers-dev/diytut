@@ -13,13 +13,18 @@ from app.db import engine
 from app.models import (
     Attendance,
     City,
+    Feedback,
+    FeedbackTargetEnum,
     JoinRequest,
     JoinRequestStatusEnum,
     JoinRequestTargetEnum,
     Notification,
     NotificationTypeEnum,
     Organization,
+    OrganizationMember,
+    OrganizationRole,
     OrgMemberRoleEnum,
+    OrgPermissionEnum,
     OrgStatusEnum,
     Project,
     ProjectStatusEnum,
@@ -876,3 +881,155 @@ def test_correct_locks_volunteer_before_summing_hours(client: TestClient, event)
     )
 
     assert_volunteers_locked_before_totals(statements)
+
+
+# =====================================================================
+# Сповіщення review_available (R-28)
+# =====================================================================
+
+
+def test_confirm_sends_review_available_only_when_hours_positive(
+    client: TestClient, db, event
+) -> None:
+    sign_in(client, event["owner"])
+
+    confirm(
+        client,
+        event["project"],
+        {"user_id": event["alice"], "hours": "2"},
+        {"user_id": event["carol"], "hours": "0"},
+    )
+
+    (alice_notif,) = load_notifications(db, NotificationTypeEnum.review_available, event["alice"])
+    assert "Прибирання парку" in alice_notif.message
+    assert alice_notif.link == f"/projects/{event['project']}"
+    # Без годин відгук неможливий (R-28), тож сповіщення не надходить
+    assert load_notifications(db, NotificationTypeEnum.review_available, event["carol"]) == []
+    assert load_notifications(db, NotificationTypeEnum.review_available, event["member"]) == []
+
+    expected_org_link = (
+        f"/organization/projects/{event['project']}/attendances?organization_id={event['org']}"
+    )
+    for organizer in ("owner", "admin"):
+        (org_notif,) = load_notifications(
+            db, NotificationTypeEnum.review_available, event[organizer]
+        )
+        assert "Прибирання парку" in org_notif.message
+        assert "Тарас Шевченко" in org_notif.message
+        assert org_notif.link == expected_org_link
+
+
+def test_confirm_batch_sends_review_available_per_positive_volunteer(
+    client: TestClient, db, event
+) -> None:
+    sign_in(client, event["owner"])
+
+    confirm(
+        client,
+        event["project"],
+        {"user_id": event["alice"], "hours": "1"},
+        {"user_id": event["bob"], "hours": "2.5"},
+    )
+
+    assert len(load_notifications(db, NotificationTypeEnum.review_available, event["alice"])) == 1
+    assert len(load_notifications(db, NotificationTypeEnum.review_available, event["bob"])) == 1
+    assert len(load_notifications(db, NotificationTypeEnum.review_available, event["owner"])) == 2
+    assert len(load_notifications(db, NotificationTypeEnum.review_available, event["admin"])) == 2
+
+
+def test_correct_from_zero_to_positive_sends_review_available(
+    client: TestClient, db, event
+) -> None:
+    sign_in(client, event["owner"])
+    confirm(client, event["project"], {"user_id": event["alice"], "hours": "0"})
+    assert load_notifications(db, NotificationTypeEnum.review_available, event["alice"]) == []
+    assert load_notifications(db, NotificationTypeEnum.review_available, event["owner"]) == []
+
+    assert correct(client, event["project"], event["alice"], "2").status_code == 200
+
+    assert len(load_notifications(db, NotificationTypeEnum.review_available, event["alice"])) == 1
+    assert len(load_notifications(db, NotificationTypeEnum.review_available, event["owner"])) == 1
+    assert len(load_notifications(db, NotificationTypeEnum.review_available, event["admin"])) == 1
+
+
+def test_correct_positive_hours_does_not_duplicate_review_available(
+    client: TestClient, db, event
+) -> None:
+    sign_in(client, event["owner"])
+    confirm(client, event["project"], {"user_id": event["alice"], "hours": "2"})
+
+    assert correct(client, event["project"], event["alice"], "3").status_code == 200
+    assert correct(client, event["project"], event["alice"], "0").status_code == 200
+
+    assert len(load_notifications(db, NotificationTypeEnum.review_available, event["alice"])) == 1
+    assert len(load_notifications(db, NotificationTypeEnum.review_available, event["owner"])) == 1
+    assert len(load_notifications(db, NotificationTypeEnum.review_available, event["admin"])) == 1
+
+
+def test_correct_zero_to_positive_review_available_skips_existing_feedback(
+    client: TestClient, db, event
+) -> None:
+    sign_in(client, event["owner"])
+    [att] = confirm(client, event["project"], {"user_id": event["alice"], "hours": "2"}).json()
+
+    async def add_existing_feedback(session) -> None:
+        session.add(
+            Feedback(
+                attendance_id=att["id"],
+                target=FeedbackTargetEnum.project,
+                author_id=event["alice"],
+                rating=5,
+            )
+        )
+
+    db(add_existing_feedback)
+    assert correct(client, event["project"], event["alice"], "0").status_code == 200
+    assert correct(client, event["project"], event["alice"], "2.5").status_code == 200
+
+    # Аліса вже залишила відгук про проєкт, тож повторно їй review_available не надсилається
+    assert len(load_notifications(db, NotificationTypeEnum.review_available, event["alice"])) == 1
+    assert len(load_notifications(db, NotificationTypeEnum.review_available, event["owner"])) == 2
+    assert len(load_notifications(db, NotificationTypeEnum.review_available, event["admin"])) == 2
+
+
+def test_review_available_follows_leave_reviews_permission_for_custom_roles(
+    client: TestClient, db, event, make_user
+) -> None:
+    reviewer_id = make_user()
+    creditor_only_id = make_user()
+
+    async def add_custom_roles(session) -> None:
+        reviewer_role = OrganizationRole(
+            organization_id=event["org"],
+            name="Рецензент",
+            permissions=[OrgPermissionEnum.leave_reviews.value],
+        )
+        creditor_role = OrganizationRole(
+            organization_id=event["org"],
+            name="Облік годин",
+            permissions=[OrgPermissionEnum.credit_hours.value],
+        )
+        session.add_all([reviewer_role, creditor_role])
+        await session.flush()
+        session.add_all(
+            [
+                OrganizationMember(
+                    organization_id=event["org"], user_id=reviewer_id, role_id=reviewer_role.id
+                ),
+                OrganizationMember(
+                    organization_id=event["org"],
+                    user_id=creditor_only_id,
+                    role_id=creditor_role.id,
+                ),
+            ]
+        )
+
+    db(add_custom_roles)
+    sign_in(client, creditor_only_id)
+
+    assert (
+        confirm(client, event["project"], {"user_id": event["alice"], "hours": "2"}).status_code
+        == 201
+    )
+    assert len(load_notifications(db, NotificationTypeEnum.review_available, reviewer_id)) == 1
+    assert load_notifications(db, NotificationTypeEnum.review_available, creditor_only_id) == []
