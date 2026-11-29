@@ -10,13 +10,13 @@ from app import auth
 from app.models import (
     City,
     Organization,
-    OrganizationMember,
     OrgMemberRoleEnum,
     OrgStatusEnum,
     Project,
     ProjectStatusEnum,
     User,
 )
+from tests.conftest import org_member
 
 STARTS_AT = datetime.now(UTC).replace(microsecond=0) + timedelta(days=30)
 
@@ -90,7 +90,7 @@ def make_org(db, city_id: int):
                 created_by=next(iter(members)),
             )
             for user_id, role in members.items():
-                org.members.append(OrganizationMember(user_id=user_id, role=role))
+                org.members.append(org_member(org, user_id, role))
             session.add(org)
             await session.flush()
             return org.id

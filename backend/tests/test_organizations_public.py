@@ -7,13 +7,13 @@ from fastapi.testclient import TestClient
 from app.models import (
     City,
     Organization,
-    OrganizationMember,
     OrgMemberRoleEnum,
     OrgStatusEnum,
     Project,
     ProjectStatusEnum,
     User,
 )
+from tests.conftest import org_member
 
 STARTS_AT = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
 
@@ -78,7 +78,7 @@ def make_org(db, cities: tuple[int, int], make_user):
                 status=status,
                 created_by=user_id,
             )
-            org.members.append(OrganizationMember(user_id=user_id, role=OrgMemberRoleEnum.owner))
+            org.members.append(org_member(org, user_id, OrgMemberRoleEnum.owner))
             session.add(org)
             await session.flush()
             return org.id
@@ -213,7 +213,7 @@ def test_get_organization_details_200_with_projects(
             status=OrgStatusEnum.approved,
             created_by=owner_id,
         )
-        org.members.append(OrganizationMember(user_id=owner_id, role=OrgMemberRoleEnum.owner))
+        org.members.append(org_member(org, owner_id, OrgMemberRoleEnum.owner))
 
         p_published = _project(
             organization_id=0,
@@ -281,7 +281,7 @@ def test_get_organization_details_projects_isolated_by_organization(
             status=OrgStatusEnum.approved,
             created_by=u1,
         )
-        org1.members.append(OrganizationMember(user_id=u1, role=OrgMemberRoleEnum.owner))
+        org1.members.append(org_member(org1, u1, OrgMemberRoleEnum.owner))
         p1 = _project(organization_id=0, title="Проєкт 1", status=ProjectStatusEnum.published)
         org1.projects.append(p1)
 
@@ -293,7 +293,7 @@ def test_get_organization_details_projects_isolated_by_organization(
             status=OrgStatusEnum.approved,
             created_by=u2,
         )
-        org2.members.append(OrganizationMember(user_id=u2, role=OrgMemberRoleEnum.owner))
+        org2.members.append(org_member(org2, u2, OrgMemberRoleEnum.owner))
         p2 = _project(organization_id=0, title="Проєкт 2", status=ProjectStatusEnum.published)
         org2.projects.append(p2)
 

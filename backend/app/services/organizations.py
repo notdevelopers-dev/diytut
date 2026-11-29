@@ -1,4 +1,7 @@
-from sqlalchemy import Select, select
+from collections.abc import Callable
+
+from fastapi import HTTPException
+from sqlalchemy import Select, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -8,7 +11,9 @@ from app.db import violated_constraint
 from app.models import (
     Organization,
     OrganizationMember,
+    OrganizationRole,
     OrgMemberRoleEnum,
+    OrgPermissionEnum,
     OrgStatusEnum,
     Project,
     ProjectStatusEnum,
@@ -17,19 +22,82 @@ from app.models import (
 from app.schemas.organizations import OrganizationCreate, OrganizationUpdate
 from app.services.cities import ensure_city_exists
 
-# Ролі, яким дозволено змінювати профіль організації
-EDITOR_ROLES = frozenset({OrgMemberRoleEnum.owner, OrgMemberRoleEnum.admin})
+# Вбудовані ролі нової організації: назва й права. Ті самі ролі міграція 0288e417c1ea
+# створила організаціям, що вже були. Права власника не зберігаються: він має всі
+DEFAULT_ROLES: dict[OrgMemberRoleEnum, tuple[str, tuple[OrgPermissionEnum, ...]]] = {
+    OrgMemberRoleEnum.owner: ("Власник", ()),
+    OrgMemberRoleEnum.admin: (
+        "Адміністратор",
+        (
+            OrgPermissionEnum.edit_organization,
+            OrgPermissionEnum.review_requests,
+            OrgPermissionEnum.manage_projects,
+            OrgPermissionEnum.cancel_projects,
+            OrgPermissionEnum.credit_hours,
+            OrgPermissionEnum.leave_reviews,
+        ),
+    ),
+    OrgMemberRoleEnum.member: ("Учасник", ()),
+}
+
+
+def add_default_roles(organization: Organization) -> dict[OrgMemberRoleEnum, OrganizationRole]:
+    """Додає новій організації вбудовані ролі й повертає їх за ключами.
+
+    Лише додає записи в сесію: зберігає їх commit того, хто викликав, разом з організацією.
+    """
+    roles = {
+        key: OrganizationRole(name=name, system_key=key, permissions=[p.value for p in rights])
+        for key, (name, rights) in DEFAULT_ROLES.items()
+    }
+    organization.roles.extend(roles.values())
+    return roles
+
+
+async def get_system_role(
+    db_session: AsyncSession, organization_id: int, key: OrgMemberRoleEnum
+) -> OrganizationRole:
+    """Вбудована роль організації; вона є в кожній, тож відсутність — помилка даних."""
+    role = await db_session.scalar(
+        select(OrganizationRole).where(
+            OrganizationRole.organization_id == organization_id,
+            OrganizationRole.system_key == key,
+        )
+    )
+    if role is None:
+        raise RuntimeError(f"Organization {organization_id} has no built-in role {key}")
+    return role
+
+
+def permitted_member_ids(organization_id: int, permission: OrgPermissionEnum) -> Select[tuple[int]]:
+    """Учасники організації з правом permission, наприклад адресати сповіщень про заявки."""
+    return (
+        select(OrganizationMember.user_id)
+        .join(OrganizationRole, OrganizationRole.id == OrganizationMember.role_id)
+        .where(
+            OrganizationMember.organization_id == organization_id,
+            # Права власника не зберігаються в ролі: він має всі
+            or_(
+                OrganizationRole.system_key == OrgMemberRoleEnum.owner,
+                OrganizationRole.permissions.contains([permission.value]),
+            ),
+        )
+        .order_by(OrganizationMember.user_id)
+    )
 
 
 def _memberships_query(user_id: int) -> Select[tuple[OrganizationMember]]:
-    """Членства користувача разом з організаціями, від найдавнішого.
+    """Членства користувача разом з організаціями й ролями, від найдавнішого.
 
     Порядок визначає організацію за замовчуванням, тож він однаковий усюди; joined_at
     збігається в записів однієї транзакції, тому другим ключем іде id організації.
     """
     return (
         select(OrganizationMember)
-        .options(joinedload(OrganizationMember.organization, innerjoin=True))
+        .options(
+            joinedload(OrganizationMember.organization, innerjoin=True),
+            joinedload(OrganizationMember.role, innerjoin=True),
+        )
         .where(OrganizationMember.user_id == user_id)
         .order_by(OrganizationMember.joined_at, OrganizationMember.organization_id)
     )
@@ -48,8 +116,8 @@ async def get_user_membership(
     приєднався найраніше: так клієнти, що не знають про кілька організацій, і далі
     працюють з однією й тією самою.
 
-    З lock=True обидва рядки блокуються до кінця транзакції: роль і статус організації,
-    перевірені перед зміною, не зміняться, доки зміну не збережено.
+    З lock=True рядки членства, організації й ролі блокуються до кінця транзакції: роль, її
+    права й статус організації, перевірені перед зміною, не зміняться, доки зміну не збережено.
     """
     query = _memberships_query(user_id).limit(1)
     if organization_id is not None:
@@ -88,15 +156,22 @@ async def require_membership(
     return membership
 
 
-async def require_editor_membership(
-    db_session: AsyncSession, user_id: int, organization_id: int | None = None
+async def require_permitted_membership(
+    db_session: AsyncSession,
+    user_id: int,
+    organization_id: int | None,
+    permission: OrgPermissionEnum,
+    not_permitted: Callable[[], HTTPException],
 ) -> OrganizationMember:
-    """Членство, з яким можна змінювати профіль організації; заблоковане до кінця запиту."""
+    """Членство з правом permission у незаблокованій організації; заблоковане до кінця запиту.
+
+    Без права — not_permitted() (403); не учасник — 404, як і для неіснуючої організації.
+    """
     membership = await get_user_membership(db_session, user_id, organization_id, lock=True)
     if membership is None:
         raise errors.membership_not_found(organization_id)
-    if membership.role not in EDITOR_ROLES:
-        raise errors.not_organization_editor()
+    if not membership.role.grants(permission):
+        raise not_permitted()
     if membership.organization.status == OrgStatusEnum.blocked:
         raise errors.organization_blocked()
     return membership
@@ -117,9 +192,12 @@ async def create_organization(
     if data.edrpou is not None and await is_edrpou_taken(db_session, data.edrpou):
         raise errors.edrpou_taken()
 
-    # Організація й запис про її творця створюються в одній транзакції
+    # Організація, її ролі й запис про творця-власника створюються в одній транзакції
     organization = Organization(**data.model_dump(), created_by=user_id)
-    organization.members.append(OrganizationMember(user_id=user_id, role=OrgMemberRoleEnum.owner))
+    roles = add_default_roles(organization)
+    organization.members.append(
+        OrganizationMember(user_id=user_id, role=roles[OrgMemberRoleEnum.owner])
+    )
     db_session.add(organization)
     try:
         await db_session.commit()

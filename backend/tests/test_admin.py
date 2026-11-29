@@ -10,13 +10,13 @@ from app.models import (
     LoginEvent,
     LoginMethodEnum,
     Organization,
-    OrganizationMember,
     OrgMemberRoleEnum,
     OrgStatusEnum,
     RoleEnum,
     User,
 )
 from app.services import logins as logins_service
+from tests.conftest import org_member
 
 
 @pytest.fixture
@@ -77,9 +77,7 @@ def make_organization(db, make_user, city_id: int):
                 edrpou=edrpou,
                 created_by=owner_id,
             )
-            organization.members.append(
-                OrganizationMember(user_id=owner_id, role=OrgMemberRoleEnum.owner)
-            )
+            organization.members.append(org_member(organization, owner_id, OrgMemberRoleEnum.owner))
             session.add(organization)
             await session.flush()
             return organization.id

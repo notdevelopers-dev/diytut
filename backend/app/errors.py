@@ -338,3 +338,74 @@ def attendance_already_confirmed(user_ids: list[int]) -> HTTPException:
         "attendance_already_confirmed",
         f"Attendance is already confirmed for users: {user_ids}",
     )
+
+
+# Ролі й права в організації (задача 508)
+
+
+def not_role_manager() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN, "You do not have permission to manage roles in this organization"
+    )
+
+
+def permission_not_held() -> HTTPException:
+    # Інакше учасник із правом призначати ролі видав би собі чи іншим будь-яке право
+    return field_error(
+        status.HTTP_403_FORBIDDEN,
+        "permissions",
+        "permission_not_held",
+        "You cannot grant permissions you do not have",
+    )
+
+
+def role_above_actor() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN, "You cannot manage a role with permissions you do not have"
+    )
+
+
+def owner_role_immutable() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN, "The owner role cannot be changed, assigned or deleted"
+    )
+
+
+def owner_membership_immutable() -> HTTPException:
+    return HTTPException(status.HTTP_403_FORBIDDEN, "The owner's role cannot be changed")
+
+
+def builtin_role_not_deletable() -> HTTPException:
+    return HTTPException(status.HTTP_403_FORBIDDEN, "Built-in roles cannot be deleted")
+
+
+def role_not_found() -> HTTPException:
+    return HTTPException(status.HTTP_404_NOT_FOUND, "Role not found")
+
+
+def unknown_role() -> HTTPException:
+    return field_error(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "role_id",
+        "role_not_found",
+        "Role not found in this organization",
+    )
+
+
+def role_name_taken() -> HTTPException:
+    return field_error(
+        status.HTTP_409_CONFLICT,
+        "name",
+        "role_name_taken",
+        "Organization already has a role with this name",
+    )
+
+
+def too_many_roles(limit: int) -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT, f"Organization cannot have more than {limit} custom roles"
+    )
+
+
+def member_not_found() -> HTTPException:
+    return HTTPException(status.HTTP_404_NOT_FOUND, "Member not found")

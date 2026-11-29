@@ -27,7 +27,7 @@ from app.models import (
     NotificationTypeEnum,
     Organization,
     OrganizationIgnoredUser,
-    OrganizationMember,
+    OrgPermissionEnum,
     OrgStatusEnum,
     Project,
     ProjectStatusEnum,
@@ -36,7 +36,7 @@ from app.models import (
 from app.models.experience import ExperienceLevelEnum, level_for_hours, meets_level
 from app.notifications import create_notification, project_join_requests_link
 from app.schemas.join_requests import JoinRequestCreate
-from app.services.organizations import EDITOR_ROLES, get_user_membership
+from app.services.organizations import get_user_membership, permitted_member_ids
 
 ACTIVE_PROJECT_REQUEST_INDEX = "uq_join_requests_active_user_project"
 # Вимога проєкту, якої волонтер не виконує (R-12)
@@ -266,12 +266,9 @@ async def _notify_organizers(
     title: str,
     message: str,
 ) -> None:
-    # Власник і адміни: саме вони розглядають заявки на проєкти
+    # Ті, хто розглядає заявки на проєкти: власник і ролі з правом розглядати заявки
     organizer_ids = await db_session.scalars(
-        select(OrganizationMember.user_id).where(
-            OrganizationMember.organization_id == project.organization_id,
-            OrganizationMember.role.in_(EDITOR_ROLES),
-        )
+        permitted_member_ids(project.organization_id, OrgPermissionEnum.review_requests)
     )
     for organizer_id in organizer_ids:
         create_notification(
@@ -295,9 +292,10 @@ async def create_project_join_request(
     if not is_open(project):
         raise errors.project_already_started()
 
-    # Членство в організації не потрібне (R-23), але організатор не подає заявку сам собі
+    # Членство в організації не потрібне (R-23), але той, хто розглядає заявки, не подає
+    # заявку сам собі: інакше сам себе й прийняв би
     membership = await get_user_membership(db_session, user_id, project.organization_id)
-    if membership is not None and membership.role in EDITOR_ROLES:
+    if membership is not None and membership.role.grants(OrgPermissionEnum.review_requests):
         raise errors.organizer_cannot_apply()
 
     if await is_ignored(db_session, project.organization_id, user_id):
@@ -479,7 +477,7 @@ async def list_project_requests(
     membership = await get_user_membership(db_session, user_id, project.organization_id)
     if membership is None:
         raise errors.project_not_found()
-    if membership.role not in EDITOR_ROLES:
+    if not membership.role.grants(OrgPermissionEnum.review_requests):
         raise errors.not_join_request_reviewer()
 
     query = (

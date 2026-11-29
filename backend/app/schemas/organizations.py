@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Annotated, Any
 
@@ -6,13 +7,20 @@ from pydantic import (
     BaseModel,
     BeforeValidator,
     ConfigDict,
+    Field,
     StringConstraints,
     field_validator,
 )
 
-from app.models import OrganizationMember, OrgMemberRoleEnum, OrgStatusEnum
+from app.models import (
+    OrganizationMember,
+    OrganizationRole,
+    OrgMemberRoleEnum,
+    OrgPermissionEnum,
+    OrgStatusEnum,
+)
 from app.schemas.projects import ProjectListItem
-from app.schemas.users import CityId, Phone, _empty_to_none
+from app.schemas.users import MAX_BIGINT, CityId, Phone, _empty_to_none
 
 EDRPOU_LENGTH = 8
 
@@ -117,24 +125,49 @@ class OrganizationRead(BaseModel):
     created_at: datetime
 
 
-class OrganizationProfile(OrganizationRead):
-    """Профіль організації для її учасника разом із його роллю в ній."""
+_PERMISSION_ORDER = {permission: index for index, permission in enumerate(OrgPermissionEnum)}
 
-    role: OrgMemberRoleEnum
+
+def sorted_permissions(permissions: Iterable[OrgPermissionEnum]) -> list[OrgPermissionEnum]:
+    """Права в порядку OrgPermissionEnum: відповідь не залежить від порядку в запиті."""
+    return sorted(set(permissions), key=_PERMISSION_ORDER.__getitem__)
+
+
+class MemberRoleFields(BaseModel):
+    """Роль учасника в організації: що показати й що дозволити на фронтенді."""
+
+    # Ключ вбудованої ролі (owner, admin, member); null — власна роль організації. Права
+    # перевіряйте за permissions, а не за ключем: права адміністратора можна змінити
+    role: OrgMemberRoleEnum | None
+    role_id: int
+    role_name: str
+    permissions: list[OrgPermissionEnum]
+
+    @staticmethod
+    def of(role: OrganizationRole) -> dict[str, Any]:
+        return {
+            "role": role.system_key,
+            "role_id": role.id,
+            "role_name": role.name,
+            "permissions": sorted_permissions(role.effective_permissions),
+        }
+
+
+class OrganizationProfile(OrganizationRead, MemberRoleFields):
+    """Профіль організації для її учасника разом із його роллю й правами в ній."""
 
     @classmethod
     def from_membership(cls, membership: OrganizationMember) -> OrganizationProfile:
         organization = OrganizationRead.model_validate(membership.organization)
-        return cls(**organization.model_dump(), role=membership.role)
+        return cls(**organization.model_dump(), **MemberRoleFields.of(membership.role))
 
 
-class OrganizationMembership(BaseModel):
+class OrganizationMembership(MemberRoleFields):
     """Коротко про організацію користувача: чи показувати фронтенду режим організації."""
 
     id: int
     name: str
     status: OrgStatusEnum
-    role: OrgMemberRoleEnum
 
     @classmethod
     def from_membership(cls, membership: OrganizationMember) -> OrganizationMembership:
@@ -143,7 +176,78 @@ class OrganizationMembership(BaseModel):
             id=organization.id,
             name=organization.name,
             status=organization.status,
-            role=membership.role,
+            **MemberRoleFields.of(membership.role),
+        )
+
+
+RoleName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
+Permissions = Annotated[
+    list[OrgPermissionEnum],
+    Field(max_length=len(OrgPermissionEnum) * 2),
+    AfterValidator(sorted_permissions),
+]
+
+
+class OrganizationRoleCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: RoleName
+    permissions: Permissions = []
+
+
+class OrganizationRoleUpdate(BaseModel):
+    """Часткове оновлення ролі: змінюються лише передані поля."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: RoleName | None = None
+    permissions: Permissions | None = None
+
+    @field_validator("name", "permissions")
+    @classmethod
+    def _not_null(cls, value: object) -> object:
+        # Не викликається для пропущених полів, лише для явно переданого null
+        if value is None:
+            raise ValueError("Field cannot be null")
+        return value
+
+
+class OrganizationRoleRead(BaseModel):
+    id: int
+    name: str
+    # Ключ вбудованої ролі; null — роль, яку створила сама організація
+    system_key: OrgMemberRoleEnum | None
+    # Для власника — усі права: його роль не змінюється
+    permissions: list[OrgPermissionEnum]
+    members_count: int
+
+    @classmethod
+    def from_role(cls, role: OrganizationRole, members_count: int) -> OrganizationRoleRead:
+        return cls(
+            id=role.id,
+            name=role.name,
+            system_key=role.system_key,
+            permissions=sorted_permissions(role.effective_permissions),
+            members_count=members_count,
+        )
+
+
+class MemberRoleUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role_id: Annotated[int, Field(gt=0, le=MAX_BIGINT)]
+
+
+class OrganizationMemberRead(MemberRoleFields):
+    user_id: int
+    joined_at: datetime
+
+    @classmethod
+    def from_membership(cls, membership: OrganizationMember) -> OrganizationMemberRead:
+        return cls(
+            user_id=membership.user_id,
+            joined_at=membership.joined_at,
+            **MemberRoleFields.of(membership.role),
         )
 
 
