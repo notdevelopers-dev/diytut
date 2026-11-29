@@ -211,16 +211,13 @@ async def _accept_into_organization(
         raise errors.applicant_already_member()
 
     organization_id = join_request.organization_id
-    if role_id is None:
-        role = await get_system_role(db_session, organization_id, OrgMemberRoleEnum.member)
-    else:
-        role = await get_assignable_role(db_session, reviewer, organization_id, role_id)
-        # Базову роль новий учасник отримав би й так; іншу може дати лише той, хто призначає
-        # ролі (задача 508)
-        if role.system_key != OrgMemberRoleEnum.member and not reviewer.role.grants(
-            OrgPermissionEnum.assign_roles
-        ):
+    role = await get_system_role(db_session, organization_id, OrgMemberRoleEnum.member)
+    # Базову роль новий учасник отримує й без role_id, тож і явно її може дати будь-хто, хто
+    # розглядає заявки. Іншу — лише той, хто призначає ролі (задача 508), за тими ж правилами
+    if role_id is not None and role_id != role.id:
+        if not reviewer.role.grants(OrgPermissionEnum.assign_roles):
             raise errors.not_role_manager()
+        role = await get_assignable_role(db_session, reviewer, organization_id, role_id)
     db_session.add(
         OrganizationMember(organization_id=organization_id, user_id=join_request.user_id, role=role)
     )

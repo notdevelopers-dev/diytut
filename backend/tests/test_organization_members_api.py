@@ -428,6 +428,33 @@ def test_reviewer_without_assign_roles_gives_only_base_role(
     assert review(client, join_request["id"], role_id=base_role).status_code == 200
 
 
+def test_explicit_base_role_is_same_as_default(client: TestClient, db, org, join_request) -> None:
+    base_role = role_id(db, org["id"], OrgMemberRoleEnum.member)
+    # Права базової ролі може розширити власник; явна базова роль не вимагає більше, ніж
+    # прийняття без role_id
+    sign_in(client, org["owner"])
+    client.patch(
+        f"/api/organizations/{org['id']}/roles/{base_role}",
+        json={"permissions": ["manage_members"]},
+    )
+    sign_in(client, org["admin"])
+
+    response = review(client, join_request["id"], role_id=base_role)
+
+    assert response.status_code == 200
+    assert role_of(db, org["id"], join_request["volunteer"]).id == base_role
+
+
+def test_reviewer_without_assign_roles_learns_nothing_about_roles(
+    client: TestClient, org, join_request
+) -> None:
+    sign_in(client, org["admin"])
+
+    response = review(client, join_request["id"], role_id=2**62)
+
+    assert response.status_code == 403
+
+
 def test_accept_cannot_give_role_above_reviewer(
     client: TestClient, db, org, make_user, join_request
 ) -> None:
