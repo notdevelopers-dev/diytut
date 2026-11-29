@@ -156,6 +156,8 @@ def _make_project(
         ("get", "/api/projects/1/join-requests", None),
         ("get", "/api/projects/1/my-request-status", None),
         ("delete", "/api/projects/1/my-request", None),
+        ("post", "/api/attendances/1/feedback", {}),
+        ("get", "/api/users/1/feedbacks", None),
         ("get", "/api/notifications", None),
         ("get", "/api/notifications/unread-count", None),
         ("post", "/api/notifications/read-all", None),
@@ -237,14 +239,18 @@ def test_unapproved_organization_projects_hidden_from_public_and_outsiders(
 
     # Гість і сторонній користувач не бачать проєкт несхваленої/заблокованої організації
     assert client.get(f"/api/projects/{hidden_id}").status_code == 404
+    assert client.get(f"/api/projects/{hidden_id}/feedbacks").status_code == 404
     _sign_in(client, make_user())
     assert client.get(f"/api/projects/{hidden_id}").status_code == 404
+    assert client.get(f"/api/projects/{hidden_id}/feedbacks").status_code == 404
 
     # Учасники цієї організації все ще бачать його у своєму кабінеті
     _sign_in(client, member_id)
     assert client.get(f"/api/projects/{hidden_id}").status_code == 200
+    assert client.get(f"/api/projects/{hidden_id}/feedbacks").status_code == 200
     _sign_in(client, owner_id)
     assert client.get(f"/api/projects/{hidden_id}").status_code == 200
+    assert client.get(f"/api/projects/{hidden_id}/feedbacks").status_code == 200
 
 
 # --- 3. Search bounds & pagination ---
