@@ -4,7 +4,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import auth
-from app.models import City, Organization, OrganizationMember, OrgMemberRoleEnum, User
+from app.models import City, Organization, OrgMemberRoleEnum, User
+from tests.conftest import org_member
 
 
 @pytest.fixture
@@ -304,14 +305,8 @@ def test_get_my_organizations_with_membership(
             city_id=city_id,
             created_by=user_id,
         )
+        org.members.append(org_member(org, user_id, OrgMemberRoleEnum.owner))
         session.add(org)
-        await session.flush()
-        member = OrganizationMember(
-            organization_id=org.id,
-            user_id=user_id,
-            role=OrgMemberRoleEnum.owner,
-        )
-        session.add(member)
         await session.flush()
         return org.id
 

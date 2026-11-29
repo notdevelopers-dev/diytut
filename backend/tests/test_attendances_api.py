@@ -19,13 +19,13 @@ from app.models import (
     Notification,
     NotificationTypeEnum,
     Organization,
-    OrganizationMember,
     OrgMemberRoleEnum,
     OrgStatusEnum,
     Project,
     ProjectStatusEnum,
     User,
 )
+from tests.conftest import org_member
 
 # Подія вже закінчилася: початок за два дні, кінець — учора
 STARTED_AT = datetime.now(UTC).replace(microsecond=0) - timedelta(days=2)
@@ -166,7 +166,7 @@ def event(db, city_id: int, make_user, make_project) -> dict[str, int]:
             ("admin", OrgMemberRoleEnum.admin),
             ("member", OrgMemberRoleEnum.member),
         ):
-            org.members.append(OrganizationMember(user_id=ids[name], role=role))
+            org.members.append(org_member(org, ids[name], role))
         session.add(org)
         await session.flush()
         return org.id
@@ -524,7 +524,7 @@ def test_owner_of_another_organization_sees_no_such_project(
             status=OrgStatusEnum.approved,
             created_by=other_owner,
         )
-        org.members.append(OrganizationMember(user_id=other_owner, role=OrgMemberRoleEnum.owner))
+        org.members.append(org_member(org, other_owner, OrgMemberRoleEnum.owner))
         session.add(org)
 
     db(create)

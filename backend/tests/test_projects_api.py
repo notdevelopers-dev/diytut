@@ -9,7 +9,6 @@ from app.models import (
     City,
     ExperienceLevelEnum,
     Organization,
-    OrganizationMember,
     OrgMemberRoleEnum,
     OrgStatusEnum,
     Project,
@@ -17,6 +16,7 @@ from app.models import (
     ProjectStatusEnum,
     User,
 )
+from tests.conftest import org_member
 
 # Завжди в майбутньому: каталог показує лише проєкти, що ще не завершилися
 STARTS_AT = datetime.now(UTC).replace(microsecond=0) + timedelta(days=30)
@@ -104,9 +104,9 @@ def org_with_members(db, cities: tuple[int, int], make_user):
             status=OrgStatusEnum.approved,
             created_by=owner_id,
         )
-        org.members.append(OrganizationMember(user_id=owner_id, role=OrgMemberRoleEnum.owner))
-        org.members.append(OrganizationMember(user_id=admin_id, role=OrgMemberRoleEnum.admin))
-        org.members.append(OrganizationMember(user_id=member_id, role=OrgMemberRoleEnum.member))
+        org.members.append(org_member(org, owner_id, OrgMemberRoleEnum.owner))
+        org.members.append(org_member(org, admin_id, OrgMemberRoleEnum.admin))
+        org.members.append(org_member(org, member_id, OrgMemberRoleEnum.member))
         session.add(org)
         await session.flush()
         return org.id, owner_id, admin_id, member_id
@@ -239,7 +239,7 @@ def _add_organization(db, owner_id: int, city_id: int, status: OrgStatusEnum) ->
             status=status,
             created_by=owner_id,
         )
-        org.members.append(OrganizationMember(user_id=owner_id, role=OrgMemberRoleEnum.owner))
+        org.members.append(org_member(org, owner_id, OrgMemberRoleEnum.owner))
         session.add(org)
         await session.flush()
         return org.id

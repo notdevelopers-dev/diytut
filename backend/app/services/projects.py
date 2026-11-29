@@ -15,6 +15,7 @@ from app.models import (
     NotificationTypeEnum,
     Organization,
     OrganizationMember,
+    OrgPermissionEnum,
     OrgStatusEnum,
     Project,
     ProjectCategoryEnum,
@@ -30,7 +31,7 @@ from app.schemas.projects import (
     normalize_tag,
 )
 from app.services.cities import ensure_city_exists
-from app.services.organizations import EDITOR_ROLES, get_user_membership
+from app.services.organizations import get_user_membership, require_permission
 from app.services.project_join_requests import (
     count_accepted,
     get_confirmed_hours,
@@ -217,16 +218,21 @@ async def create_project(
     publish = data.status == ProjectStatusEnum.published
     fields = data.project_fields()
 
-    # Блокування: роль і статус організації не зміняться, доки проєкт не збережено
-    membership = await get_user_membership(db_session, user_id, data.organization_id, lock=True)
-    if membership is None:
-        if data.organization_id is not None:
-            raise errors.project_requires_membership()
-        raise errors.project_requires_organization()
-    if membership.role not in EDITOR_ROLES:
-        raise errors.not_project_manager()
-    if membership.organization.status == OrgStatusEnum.blocked:
-        raise errors.organization_blocked()
+    # Блокування: роль і статус організації не зміняться, доки проєкт не збережено. Без
+    # членства — 403, а не 404: дія заборонена, а не ресурс відсутній
+    membership = await require_permission(
+        db_session,
+        user_id,
+        data.organization_id,
+        OrgPermissionEnum.manage_projects,
+        errors.not_project_manager,
+        lock=True,
+        not_member=(
+            errors.project_requires_membership
+            if data.organization_id is not None
+            else errors.project_requires_organization
+        ),
+    )
     # Публікувати можуть лише схвалені організації (R-12, розділ 4.3 scope). Чернетку
     # можна готувати й поки організація чекає на схвалення: її не бачить ніхто поза нею
     if publish and membership.organization.status != OrgStatusEnum.approved:
@@ -254,9 +260,10 @@ async def lock_managed_project(
     db_session: AsyncSession,
     user_id: int,
     project_id: int,
+    permission: OrgPermissionEnum,
     not_manager: Callable[[], HTTPException],
 ) -> tuple[OrganizationMember, Project]:
-    """Проєкт, яким користувач може керувати: owner чи admin незаблокованої організації.
+    """Проєкт незаблокованої організації, з яким користувач має право permission.
 
     Членство, організація й проєкт заблоковані до кінця транзакції: роль, статус організації
     й сам проєкт не зміняться між перевірками й записом. Спершу членство, потім проєкт — у
@@ -267,17 +274,18 @@ async def lock_managed_project(
     project = await db_session.get(Project, project_id)
     if project is None:
         raise errors.project_not_found()
-    membership = await get_user_membership(db_session, user_id, project.organization_id, lock=True)
-    if membership is None:
-        raise errors.project_not_found()
+    membership = await require_permission(
+        db_session,
+        user_id,
+        project.organization_id,
+        permission,
+        not_manager,
+        lock=True,
+        not_member=errors.project_not_found,
+    )
     project = await lock_project(db_session, project_id)
     if project is None:
         raise errors.project_not_found()
-
-    if membership.role not in EDITOR_ROLES:
-        raise not_manager()
-    if membership.organization.status == OrgStatusEnum.blocked:
-        raise errors.organization_blocked()
     return membership, project
 
 
@@ -285,7 +293,11 @@ async def publish_project(
     db_session: AsyncSession, user_id: int, project_id: int
 ) -> tuple[Project, int]:
     membership, project = await lock_managed_project(
-        db_session, user_id, project_id, errors.not_project_publisher
+        db_session,
+        user_id,
+        project_id,
+        OrgPermissionEnum.manage_projects,
+        errors.not_project_publisher,
     )
     if membership.organization.status != OrgStatusEnum.approved:
         raise errors.organization_not_approved()
@@ -378,7 +390,11 @@ async def update_project(
     # Блокування рядка проєкту: паралельне прийняття заявки чекає, доки зміну збережено, і
     # рахує місця вже з новою capacity, а ця зміна — з усіма вже прийнятими заявками
     membership, project = await lock_managed_project(
-        db_session, user_id, project_id, errors.not_project_editor
+        db_session,
+        user_id,
+        project_id,
+        OrgPermissionEnum.manage_projects,
+        errors.not_project_editor,
     )
     if project.status in NOT_EDITABLE_STATUSES:
         raise errors.project_not_editable()

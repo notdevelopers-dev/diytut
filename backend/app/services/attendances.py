@@ -22,6 +22,7 @@ from app.models import (
     JoinRequest,
     JoinRequestStatusEnum,
     NotificationTypeEnum,
+    OrgPermissionEnum,
     Project,
     ProjectStatusEnum,
     User,
@@ -29,7 +30,7 @@ from app.models import (
 from app.models.experience import ExperienceLevelEnum, level_for_hours, meets_level
 from app.notifications import create_notification, project_page_link
 from app.schemas.attendances import AttendanceBatchCreate, AttendanceUpdate
-from app.services.organizations import EDITOR_ROLES, get_user_membership
+from app.services.organizations import require_permission
 from app.services.project_join_requests import get_confirmed_hours, project_requests
 from app.services.projects import lock_managed_project
 
@@ -151,7 +152,11 @@ async def confirm_attendances(
     підтвердження того самого волонтера — 409: виправляє години PATCH, а не новий запис.
     """
     _, project = await lock_managed_project(
-        db_session, user_id, project_id, errors.not_attendance_manager
+        db_session,
+        user_id,
+        project_id,
+        OrgPermissionEnum.credit_hours,
+        errors.not_attendance_manager,
     )
     _require_finished(project)
 
@@ -225,7 +230,11 @@ async def update_attendance(
 ) -> Attendance:
     """Виправляє години наявного запису; confirmed_at лишається часом першого підтвердження."""
     _, project = await lock_managed_project(
-        db_session, user_id, project_id, errors.not_attendance_manager
+        db_session,
+        user_id,
+        project_id,
+        OrgPermissionEnum.credit_hours,
+        errors.not_attendance_manager,
     )
     _require_finished(project)
 
@@ -265,11 +274,14 @@ async def list_project_attendances(
     # Чужий проєкт для користувача не існує: так не видно, які id зайняті
     if project is None:
         raise errors.project_not_found()
-    membership = await get_user_membership(db_session, user_id, project.organization_id)
-    if membership is None:
-        raise errors.project_not_found()
-    if membership.role not in EDITOR_ROLES:
-        raise errors.not_attendance_manager()
+    await require_permission(
+        db_session,
+        user_id,
+        project.organization_id,
+        OrgPermissionEnum.credit_hours,
+        errors.not_attendance_manager,
+        not_member=errors.project_not_found,
+    )
 
     rows = await db_session.execute(
         project_requests()

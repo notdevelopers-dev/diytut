@@ -2,9 +2,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, status
 
+from app import errors
 from app.auth import CurrentUserId
 from app.db import DbSessionDep
-from app.models import OrganizationMember, ProjectStatusEnum
+from app.models import OrganizationMember, OrgPermissionEnum, ProjectStatusEnum
 from app.schemas.join_requests import (
     IgnoredUserRead,
     JoinRequestCreate,
@@ -45,12 +46,34 @@ async def get_current_membership(
 async def get_editor_membership(
     db_session: DbSessionDep, user_id: CurrentUserId, organization_id: OwnOrganizationId = None
 ) -> OrganizationMember:
-    return await service.require_editor_membership(db_session, user_id, organization_id)
+    return await service.require_permission(
+        db_session,
+        user_id,
+        organization_id,
+        OrgPermissionEnum.edit_organization,
+        errors.not_organization_editor,
+        lock=True,
+    )
 
 
-# Читати профіль може будь-який учасник, змінювати — лише owner чи admin
+async def get_reviewer_membership(
+    db_session: DbSessionDep, user_id: CurrentUserId, organization_id: OwnOrganizationId = None
+) -> OrganizationMember:
+    return await service.require_permission(
+        db_session,
+        user_id,
+        organization_id,
+        OrgPermissionEnum.review_requests,
+        errors.not_join_request_reviewer,
+        lock=True,
+    )
+
+
+# Читати профіль може будь-який учасник, змінювати — лише з правом редагувати організацію
 CurrentMembership = Annotated[OrganizationMember, Depends(get_current_membership)]
 EditorMembership = Annotated[OrganizationMember, Depends(get_editor_membership)]
+# Змінювати рішення щодо заявок (ігнор) — з правом розглядати заявки, у незаблокованій
+ReviewerMembership = Annotated[OrganizationMember, Depends(get_reviewer_membership)]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -112,8 +135,12 @@ async def list_my_organization_join_requests(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> list[OrganizationJoinRequestRead]:
-    membership = await join_requests_service.require_request_reviewer(
-        db_session, user_id, organization_id
+    membership = await service.require_permission(
+        db_session,
+        user_id,
+        organization_id,
+        OrgPermissionEnum.review_requests,
+        errors.not_join_request_reviewer,
     )
     join_requests = await join_requests_service.list_pending_requests(
         db_session, membership.organization_id, limit=limit, offset=offset
@@ -129,8 +156,12 @@ async def list_ignored_users(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> list[IgnoredUserRead]:
-    membership = await join_requests_service.require_request_reviewer(
-        db_session, user_id, organization_id
+    membership = await service.require_permission(
+        db_session,
+        user_id,
+        organization_id,
+        OrgPermissionEnum.review_requests,
+        errors.not_join_request_reviewer,
     )
     ignored = await project_join_requests_service.list_ignored_users(
         db_session, membership.organization_id, limit=limit, offset=offset
@@ -142,7 +173,7 @@ async def list_ignored_users(
 async def unignore_user(
     ignored_user_id: Annotated[int, Path(gt=0, le=MAX_BIGINT)],
     db_session: DbSessionDep,
-    membership: EditorMembership,
+    membership: ReviewerMembership,
 ) -> None:
     await project_join_requests_service.unignore_user(
         db_session, membership.organization_id, ignored_user_id
