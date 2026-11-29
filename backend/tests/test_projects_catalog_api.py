@@ -74,14 +74,16 @@ def make_user(db, city_id: int):
 
 @pytest.fixture
 def make_org(db, city_id: int):
-    def make(members: dict[int, OrgMemberRoleEnum]) -> int:
+    def make(
+        members: dict[int, OrgMemberRoleEnum], status: OrgStatusEnum = OrgStatusEnum.approved
+    ) -> int:
         async def create(session) -> int:
             org = Organization(
                 name="Благодійний фонд",
                 email="fund@example.com",
                 phone="+380679998877",
                 city_id=city_id,
-                status=OrgStatusEnum.approved,
+                status=status,
                 created_by=next(iter(members)),
             )
             for user_id, role in members.items():
@@ -488,6 +490,17 @@ def test_tag_suggestions_escape_like_wildcards(client: TestClient, org, make_pro
 
     assert suggestions(client, "q=eco_") == [("eco_day", 1)]
     assert suggestions(client, "q=%25") == []
+
+
+def test_tag_suggestions_skip_unapproved_organizations(
+    client: TestClient, org, make_user, make_org, make_project
+) -> None:
+    make_project(org["org"], tags=["толока"])
+    blocked = make_org({make_user(): OrgMemberRoleEnum.owner}, status=OrgStatusEnum.blocked)
+    make_project(blocked, tags=["таємниця"])
+
+    # Проєктів заблокованої організації немає в каталозі, тож і їхніх хештегів у підказках
+    assert suggestions(client) == [("толока", 1)]
 
 
 @pytest.mark.parametrize("query", ["limit=0", "limit=21", f"q={'т' * 101}"])

@@ -6,12 +6,14 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
 
 from app import errors
 from app.models import (
     JoinRequest,
     JoinRequestStatusEnum,
     NotificationTypeEnum,
+    Organization,
     OrganizationMember,
     OrgStatusEnum,
     Project,
@@ -88,8 +90,13 @@ def _escape_like(value: str) -> str:
 
 
 def _catalog_filters() -> list[ColumnElement[bool]]:
-    """Що потрапляє в каталог: опубліковані проєкти, які ще не завершилися."""
-    return [Project.status == ProjectStatusEnum.published, Project.ends_at > func.now()]
+    """Що потрапляє в каталог: опубліковані проєкти схвалених організацій, які ще не
+    завершилися. Запит має приєднати Project.organization."""
+    return [
+        Project.status == ProjectStatusEnum.published,
+        Organization.status == OrgStatusEnum.approved,
+        Project.ends_at > func.now(),
+    ]
 
 
 async def list_active_projects(
@@ -142,11 +149,14 @@ async def list_active_projects(
         levels = list(ExperienceLevelEnum)
         filters.append(Project.experience_level.in_(levels[: levels.index(experience_level) + 1]))
 
-    total = await db_session.scalar(select(func.count()).select_from(Project).where(*filters))
+    total = await db_session.scalar(
+        select(func.count()).select_from(Project).join(Project.organization).where(*filters)
+    )
     # Нові першими за часом публікації: чернетка, опублікована пізніше, теж потрапить нагору
     projects = list(
         await db_session.scalars(
             select(Project)
+            .join(Project.organization)
             .where(*filters)
             .order_by(Project.published_at.desc(), Project.id.desc())
             .limit(limit)
@@ -165,7 +175,10 @@ async def suggest_tags(
     хештеги чернеток лишаються в організації. Порожній prefix — найпопулярніші загалом.
     """
     project_tags = (
-        select(func.unnest(Project.tags).label("tag")).where(*_catalog_filters()).subquery()
+        select(func.unnest(Project.tags).label("tag"))
+        .join(Project.organization)
+        .where(*_catalog_filters())
+        .subquery()
     )
     tag = project_tags.c.tag
     projects_count = func.count().label("projects_count")
@@ -204,13 +217,22 @@ async def get_visible_project(
 ) -> tuple[Project, bool]:
     """Проєкт і те, чи бачить користувач його точні час і місце (R-22).
 
-    Опублікований проєкт бачать усі, а чернетку, завершений і скасований — лише учасники
-    його організації (з будь-якою роллю). Для решти такого проєкту не існує: 404, а не 403.
+    Опублікований проєкт схваленої організації бачать усі, а чернетку, завершений,
+    скасований чи проєкт несхваленої організації — лише учасники його організації
+    (з будь-якою роллю). Для решти такого проєкту не існує: 404, а не 403.
     """
-    project = await db_session.get(Project, project_id)
+    project = await db_session.scalar(
+        select(Project)
+        .options(joinedload(Project.organization, innerjoin=True))
+        .where(Project.id == project_id)
+    )
     if project is None:
         raise errors.project_not_found()
-    if project.status != ProjectStatusEnum.published:
+    publicly_visible = (
+        project.status == ProjectStatusEnum.published
+        and project.organization.status == OrgStatusEnum.approved
+    )
+    if not publicly_visible:
         if (
             user_id is None
             or await get_user_membership(db_session, user_id, project.organization_id) is None
@@ -292,7 +314,7 @@ async def create_project(
     return project, 0
 
 
-async def _lock_managed_project(
+async def lock_managed_project(
     db_session: AsyncSession,
     user_id: int,
     project_id: int,
@@ -326,7 +348,7 @@ async def _lock_managed_project(
 async def publish_project(
     db_session: AsyncSession, user_id: int, project_id: int
 ) -> tuple[Project, int]:
-    membership, project = await _lock_managed_project(
+    membership, project = await lock_managed_project(
         db_session, user_id, project_id, errors.not_project_publisher
     )
     if membership.organization.status != OrgStatusEnum.approved:
@@ -419,7 +441,7 @@ async def update_project(
 ) -> tuple[Project, int]:
     # Блокування рядка проєкту: паралельне прийняття заявки чекає, доки зміну збережено, і
     # рахує місця вже з новою capacity, а ця зміна — з усіма вже прийнятими заявками
-    membership, project = await _lock_managed_project(
+    membership, project = await lock_managed_project(
         db_session, user_id, project_id, errors.not_project_editor
     )
     if project.status in NOT_EDITABLE_STATUSES:

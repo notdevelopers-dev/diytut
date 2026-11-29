@@ -12,6 +12,7 @@ from sqlalchemy import (
     Integer,
     Numeric,
     Text,
+    desc,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
@@ -110,13 +111,27 @@ class Project(Base):
         # Фільтри каталогу за сферами й хештегами (R-14): GIN індексує окремі елементи масиву
         Index("ix_projects_categories", "categories", postgresql_using="gin"),
         Index("ix_projects_tags", "tags", postgresql_using="gin"),
-        # Порядок каталогу (нові першими): перша сторінка читає 12 рядків індексу, а не всю
-        # таблицю
+        # Каталог активних проєктів (нові за published_at першими)
         Index(
-            "ix_projects_catalog_order",
-            "published_at",
-            "id",
-            postgresql_where=text(_PUBLISHED_SQL),
+            "ix_projects_published_at_id",
+            desc("published_at"),
+            desc("id"),
+            postgresql_where=text("status = 'published'"),
+        ),
+        # Кабінет організації: усі проєкти організації, нові за created_at першими
+        Index(
+            "ix_projects_org_created_at_id",
+            "organization_id",
+            desc("created_at"),
+            desc("id"),
+        ),
+        # Публічна сторінка організації: опубліковані проєкти організації
+        Index(
+            "ix_projects_org_published_at_id",
+            "organization_id",
+            desc("published_at"),
+            desc("id"),
+            postgresql_where=text("status = 'published'"),
         ),
         # «Ще не завершився» (ends_at > now()) і фільтр за датами; total рахується
         # за самим індексом

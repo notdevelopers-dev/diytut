@@ -129,8 +129,10 @@ async def seed(session: AsyncSession, projects: int, organizations: int) -> int:
     # повним списком планувальник вважає триграмний пошук дорогим і сканує таблицю
     for index in ("ix_projects_catalog_title_trgm", "ix_projects_catalog_description_trgm"):
         await session.execute(text(f"SELECT gin_clean_pending_list('{index}'::regclass)"))
-    await session.execute(text("ANALYZE projects"))
-    await session.execute(text("ANALYZE join_requests"))
+    # Статистика для планувальника, як після autovacuum на робочій базі: без неї каталог
+    # з'єднує проєкти з організаціями вкладеним циклом і пошук сповільнюється в десятки разів
+    for table in ("organizations", "projects", "join_requests"):
+        await session.execute(text(f"ANALYZE {table}"))
     return viewer.id
 
 

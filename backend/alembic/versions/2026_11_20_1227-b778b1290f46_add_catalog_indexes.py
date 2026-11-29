@@ -1,7 +1,7 @@
 """Add project catalog indexes
 
 Revision ID: b778b1290f46
-Revises: 021fe9d045e3
+Revises: c4d1e8a92f57
 Create Date: 2026-11-20 12:27:53.851410
 
 """
@@ -13,15 +13,15 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "b778b1290f46"
-down_revision: str | Sequence[str] | None = "021fe9d045e3"
+down_revision: str | Sequence[str] | None = "c4d1e8a92f57"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 # Каталог показує лише опубліковані проєкти, тож індекси часткові
 PUBLISHED = "status = 'published'"
-# Звичайні індекси: назва → стовпці
+# Звичайні індекси: назва → стовпці. Порядок каталогу дає ix_projects_published_at_id
+# з міграції 3266e0eca1a9
 BTREE_INDEXES = {
-    "ix_projects_catalog_order": ["published_at", "id"],
     "ix_projects_catalog_dates": ["ends_at", "starts_at"],
     "ix_projects_catalog_city": ["city_id"],
 }

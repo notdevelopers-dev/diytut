@@ -60,9 +60,18 @@ async def get_user_membership(
     return await db_session.scalar(query)
 
 
-async def get_user_memberships(db_session: AsyncSession, user_id: int) -> list[OrganizationMember]:
+async def get_user_memberships(
+    db_session: AsyncSession,
+    user_id: int,
+    *,
+    limit: int | None = None,
+    offset: int = 0,
+) -> list[OrganizationMember]:
     """Усі членства користувача в організаціях для перемикання акаунтів."""
-    result = await db_session.scalars(_memberships_query(user_id))
+    query = _memberships_query(user_id).offset(offset)
+    if limit is not None:
+        query = query.limit(limit)
+    result = await db_session.scalars(query)
     return list(result.all())
 
 
@@ -172,7 +181,12 @@ async def get_approved_organization(db_session: AsyncSession, organization_id: i
 
 
 async def list_published_projects(
-    db_session: AsyncSession, organization_id: int, user_id: int | None
+    db_session: AsyncSession,
+    organization_id: int,
+    user_id: int | None,
+    *,
+    limit: int = 20,
+    offset: int = 0,
 ) -> tuple[list[Project], set[int]]:
     """Опубліковані проєкти організації та id тих, чиї точні час і місце бачить
     користувач (R-22)."""
@@ -183,6 +197,8 @@ async def list_published_projects(
             Project.status == ProjectStatusEnum.published,
         )
         .order_by(Project.published_at.desc(), Project.id.desc())
+        .limit(limit)
+        .offset(offset)
     )
     projects = list(await db_session.scalars(query))
     return projects, await projects_with_details(db_session, user_id, projects)
