@@ -122,9 +122,37 @@ async def get_user_membership(
     query = _memberships_query(user_id).limit(1)
     if organization_id is not None:
         query = query.where(OrganizationMember.organization_id == organization_id)
-    if lock:
-        query = query.with_for_update().execution_options(populate_existing=True)
-    return await db_session.scalar(query)
+    if not lock:
+        return await db_session.scalar(query)
+
+    # Спершу окремо організація, і лише потім членство: зміни ролей і складу, тримаючи
+    # організацію, блокують членства інших учасників. Якби тут, як в одному запиті,
+    # спершу блокувалося членство, а потім організація, дві транзакції чекали б одна одну.
+    # Організацію блокуємо, лише якщо користувач у ній є: інакше будь-хто міг би тримати
+    # чужу організацію запитами з її id
+    member_organization = (
+        select(OrganizationMember.organization_id)
+        .where(OrganizationMember.user_id == user_id)
+        .order_by(OrganizationMember.joined_at, OrganizationMember.organization_id)
+        .limit(1)
+    )
+    if organization_id is not None:
+        member_organization = member_organization.where(
+            OrganizationMember.organization_id == organization_id
+        )
+    locked_id = await db_session.scalar(
+        select(Organization.id)
+        .where(Organization.id == member_organization.scalar_subquery())
+        .with_for_update()
+    )
+    if locked_id is None:
+        return None
+    # Свіжий знімок після очікування: членство могли видалити чи змінити йому роль
+    return await db_session.scalar(
+        query.where(OrganizationMember.organization_id == locked_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
 
 
 async def get_user_memberships(
