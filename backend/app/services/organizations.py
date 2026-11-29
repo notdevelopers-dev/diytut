@@ -9,6 +9,7 @@ from sqlalchemy.orm import joinedload
 from app import errors
 from app.db import violated_constraint
 from app.models import (
+    NotificationTypeEnum,
     Organization,
     OrganizationMember,
     OrganizationRole,
@@ -17,9 +18,11 @@ from app.models import (
     OrgStatusEnum,
     Project,
     ProjectStatusEnum,
+    RoleEnum,
     User,
 )
-from app.schemas.organizations import OrganizationCreate, OrganizationUpdate
+from app.notifications import admin_organization_request_link, create_notification
+from app.schemas.organizations import REVIEWED_FIELDS, OrganizationCreate, OrganizationUpdate
 from app.services.cities import ensure_city_exists
 from app.services.project_visibility import projects_with_details
 
@@ -171,9 +174,39 @@ async def get_user_memberships(
     return list(result.all())
 
 
-async def is_edrpou_taken(db_session: AsyncSession, edrpou: str) -> bool:
-    found = await db_session.scalar(select(Organization.id).where(Organization.edrpou == edrpou))
-    return found is not None
+EDRPOU_UNIQUE = "uq_organizations_edrpou"
+
+
+async def is_edrpou_taken(
+    db_session: AsyncSession, edrpou: str, *, exclude_id: int | None = None
+) -> bool:
+    query = select(Organization.id).where(Organization.edrpou == edrpou)
+    if exclude_id is not None:
+        query = query.where(Organization.id != exclude_id)
+    return await db_session.scalar(query) is not None
+
+
+async def _notify_platform_admins(
+    db_session: AsyncSession, organization: Organization, *, resubmitted: bool
+) -> None:
+    """Сповіщає адміністраторів платформи про заявку на перевірку (задача 509).
+
+    Лише додає записи в сесію: їх зберігає commit разом із самою заявкою.
+    """
+    admin_ids = await db_session.scalars(
+        select(User.id).where(User.platform_role == RoleEnum.admin).order_by(User.id)
+    )
+    if resubmitted:
+        type_ = NotificationTypeEnum.organization_resubmitted
+        title = "Повторна заявка організації"
+        message = f"Організація «{organization.name}» виправила дані й подала заявку повторно."
+    else:
+        type_ = NotificationTypeEnum.organization_submitted
+        title = "Нова заявка організації"
+        message = f"Організація «{organization.name}» чекає на перевірку."
+    link = admin_organization_request_link(organization.id)
+    for admin_id in admin_ids:
+        create_notification(db_session, admin_id, type_, title, message, link=link)
 
 
 async def require_membership(
@@ -238,11 +271,14 @@ async def create_organization(
     )
     db_session.add(organization)
     try:
+        # id організації потрібен для посилання у сповіщенні адміністраторам
+        await db_session.flush()
+        await _notify_platform_admins(db_session, organization, resubmitted=False)
         await db_session.commit()
     except IntegrityError as error:
         # Паралельний запит встиг зайняти код ЄДРПОУ
         await db_session.rollback()
-        if violated_constraint(error) == "uq_organizations_edrpou":
+        if violated_constraint(error) == EDRPOU_UNIQUE:
             raise errors.edrpou_taken() from error
         raise
 
@@ -254,13 +290,58 @@ async def create_organization(
 async def update_organization(
     db_session: AsyncSession, membership: OrganizationMember, data: OrganizationUpdate
 ) -> None:
+    organization = membership.organization
     changes = data.model_dump(exclude_unset=True)
+    # Назву й ЄДРПОУ перевіряє адміністратор: виправити їх можна лише після відмови, перед
+    # повторною подачею. Статус не зміниться до commit: рядок заблоковано разом із членством
+    if organization.status != OrgStatusEnum.rejected:
+        for field in REVIEWED_FIELDS:
+            if field in changes and changes[field] != getattr(organization, field):
+                raise errors.organization_field_locked(field)
     if "city_id" in changes:
         await ensure_city_exists(db_session, changes["city_id"])
+    edrpou = changes.get("edrpou")
+    if (
+        edrpou is not None
+        and edrpou != organization.edrpou
+        and await is_edrpou_taken(db_session, edrpou, exclude_id=organization.id)
+    ):
+        raise errors.edrpou_taken()
 
     for field, value in changes.items():
-        setattr(membership.organization, field, value)
+        setattr(organization, field, value)
+    try:
+        await db_session.commit()
+    except IntegrityError as error:
+        # Паралельний запит встиг зайняти код ЄДРПОУ
+        await db_session.rollback()
+        if violated_constraint(error) == EDRPOU_UNIQUE:
+            raise errors.edrpou_taken() from error
+        raise
+
+
+async def resubmit_organization(
+    db_session: AsyncSession, user_id: int, organization_id: int
+) -> OrganizationMember:
+    """Повторна подача відхиленої організації на перевірку: rejected → pending (задача 509).
+
+    Лише власник; не учасник — 404, як і для неіснуючої організації. Членство й організація
+    блокуються, тож паралельна подача чи розгляд не пройдуть двічі.
+    """
+    membership = await get_user_membership(db_session, user_id, organization_id, lock=True)
+    if membership is None:
+        raise errors.membership_not_found(organization_id)
+    if not membership.role.is_owner:
+        raise errors.not_organization_owner()
+    organization = membership.organization
+    if organization.status != OrgStatusEnum.rejected:
+        raise errors.organization_not_rejected()
+
+    # reviewed_* лишаються: адміністратор бачить попереднє рішення й причину відмови
+    organization.status = OrgStatusEnum.pending
+    await _notify_platform_admins(db_session, organization, resubmitted=True)
     await db_session.commit()
+    return membership
 
 
 async def list_approved_organizations(

@@ -206,6 +206,14 @@ async def get_organization(
     )
 
 
+@router.post("/{organization_id}/resubmit")
+async def resubmit_organization(
+    organization_id: OrganizationId, db_session: DbSessionDep, user_id: CurrentUserId
+) -> OrganizationProfile:
+    membership = await service.resubmit_organization(db_session, user_id, organization_id)
+    return OrganizationProfile.from_membership(membership)
+
+
 @router.post("/{organization_id}/join-requests", status_code=status.HTTP_201_CREATED)
 async def create_join_request(
     organization_id: OrganizationId,
