@@ -31,7 +31,7 @@ from app.schemas.projects import (
     normalize_tag,
 )
 from app.services.cities import ensure_city_exists
-from app.services.organizations import get_user_membership
+from app.services.organizations import get_user_membership, require_permission
 from app.services.project_join_requests import (
     count_accepted,
     get_confirmed_hours,
@@ -218,16 +218,21 @@ async def create_project(
     publish = data.status == ProjectStatusEnum.published
     fields = data.project_fields()
 
-    # Блокування: роль і статус організації не зміняться, доки проєкт не збережено
-    membership = await get_user_membership(db_session, user_id, data.organization_id, lock=True)
-    if membership is None:
-        if data.organization_id is not None:
-            raise errors.project_requires_membership()
-        raise errors.project_requires_organization()
-    if not membership.role.grants(OrgPermissionEnum.manage_projects):
-        raise errors.not_project_manager()
-    if membership.organization.status == OrgStatusEnum.blocked:
-        raise errors.organization_blocked()
+    # Блокування: роль і статус організації не зміняться, доки проєкт не збережено. Без
+    # членства — 403, а не 404: дія заборонена, а не ресурс відсутній
+    membership = await require_permission(
+        db_session,
+        user_id,
+        data.organization_id,
+        OrgPermissionEnum.manage_projects,
+        errors.not_project_manager,
+        lock=True,
+        not_member=(
+            errors.project_requires_membership
+            if data.organization_id is not None
+            else errors.project_requires_organization
+        ),
+    )
     # Публікувати можуть лише схвалені організації (R-12, розділ 4.3 scope). Чернетку
     # можна готувати й поки організація чекає на схвалення: її не бачить ніхто поза нею
     if publish and membership.organization.status != OrgStatusEnum.approved:
@@ -269,17 +274,18 @@ async def lock_managed_project(
     project = await db_session.get(Project, project_id)
     if project is None:
         raise errors.project_not_found()
-    membership = await get_user_membership(db_session, user_id, project.organization_id, lock=True)
-    if membership is None:
-        raise errors.project_not_found()
+    membership = await require_permission(
+        db_session,
+        user_id,
+        project.organization_id,
+        permission,
+        not_manager,
+        lock=True,
+        not_member=errors.project_not_found,
+    )
     project = await lock_project(db_session, project_id)
     if project is None:
         raise errors.project_not_found()
-
-    if not membership.role.grants(permission):
-        raise not_manager()
-    if membership.organization.status == OrgStatusEnum.blocked:
-        raise errors.organization_blocked()
     return membership, project
 
 

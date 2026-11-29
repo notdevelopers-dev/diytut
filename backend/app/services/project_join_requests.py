@@ -36,7 +36,11 @@ from app.models import (
 from app.models.experience import ExperienceLevelEnum, level_for_hours, meets_level
 from app.notifications import create_notification, project_join_requests_link
 from app.schemas.join_requests import JoinRequestCreate
-from app.services.organizations import get_user_membership, permitted_member_ids
+from app.services.organizations import (
+    get_user_membership,
+    permitted_member_ids,
+    require_permission,
+)
 
 ACTIVE_PROJECT_REQUEST_INDEX = "uq_join_requests_active_user_project"
 # Вимога проєкту, якої волонтер не виконує (R-12)
@@ -474,11 +478,14 @@ async def list_project_requests(
     # Чужий проєкт для користувача не існує: так не видно, які id зайняті
     if project is None:
         raise errors.project_not_found()
-    membership = await get_user_membership(db_session, user_id, project.organization_id)
-    if membership is None:
-        raise errors.project_not_found()
-    if not membership.role.grants(OrgPermissionEnum.review_requests):
-        raise errors.not_join_request_reviewer()
+    await require_permission(
+        db_session,
+        user_id,
+        project.organization_id,
+        OrgPermissionEnum.review_requests,
+        errors.not_join_request_reviewer,
+        not_member=errors.project_not_found,
+    )
 
     query = (
         project_requests()

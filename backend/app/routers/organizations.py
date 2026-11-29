@@ -46,24 +46,26 @@ async def get_current_membership(
 async def get_editor_membership(
     db_session: DbSessionDep, user_id: CurrentUserId, organization_id: OwnOrganizationId = None
 ) -> OrganizationMember:
-    return await service.require_permitted_membership(
+    return await service.require_permission(
         db_session,
         user_id,
         organization_id,
         OrgPermissionEnum.edit_organization,
         errors.not_organization_editor,
+        lock=True,
     )
 
 
 async def get_reviewer_membership(
     db_session: DbSessionDep, user_id: CurrentUserId, organization_id: OwnOrganizationId = None
 ) -> OrganizationMember:
-    return await service.require_permitted_membership(
+    return await service.require_permission(
         db_session,
         user_id,
         organization_id,
         OrgPermissionEnum.review_requests,
         errors.not_join_request_reviewer,
+        lock=True,
     )
 
 
@@ -133,8 +135,12 @@ async def list_my_organization_join_requests(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> list[OrganizationJoinRequestRead]:
-    membership = await join_requests_service.require_request_reviewer(
-        db_session, user_id, organization_id
+    membership = await service.require_permission(
+        db_session,
+        user_id,
+        organization_id,
+        OrgPermissionEnum.review_requests,
+        errors.not_join_request_reviewer,
     )
     join_requests = await join_requests_service.list_pending_requests(
         db_session, membership.organization_id, limit=limit, offset=offset
@@ -150,8 +156,12 @@ async def list_ignored_users(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> list[IgnoredUserRead]:
-    membership = await join_requests_service.require_request_reviewer(
-        db_session, user_id, organization_id
+    membership = await service.require_permission(
+        db_session,
+        user_id,
+        organization_id,
+        OrgPermissionEnum.review_requests,
+        errors.not_join_request_reviewer,
     )
     ignored = await project_join_requests_service.list_ignored_users(
         db_session, membership.organization_id, limit=limit, offset=offset

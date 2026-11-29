@@ -31,7 +31,7 @@ from app.schemas.organizations import (
 from app.services.organizations import (
     get_system_role,
     require_membership,
-    require_permitted_membership,
+    require_permission,
 )
 
 ROLE_NAME_INDEX = "uq_organization_roles_organization_id_name"
@@ -42,12 +42,13 @@ MAX_CUSTOM_ROLES = 20
 async def _require_role_manager(
     db_session: AsyncSession, user_id: int, organization_id: int
 ) -> OrganizationMember:
-    return await require_permitted_membership(
+    return await require_permission(
         db_session,
         user_id,
         organization_id,
         OrgPermissionEnum.assign_roles,
         errors.not_role_manager,
+        lock=True,
     )
 
 
