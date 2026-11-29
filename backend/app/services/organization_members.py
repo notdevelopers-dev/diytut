@@ -16,7 +16,7 @@ from app.services.organization_roles import check_within_actor, lock_member
 from app.services.organizations import (
     get_user_membership,
     require_membership,
-    require_permitted_membership,
+    require_permission,
 )
 from app.services.projects import _escape_like
 
@@ -71,12 +71,13 @@ async def remove_member(
     db_session: AsyncSession, user_id: int, organization_id: int, member_id: int
 ) -> None:
     """Видаляє учасника з організації; він отримує сповіщення member_removed."""
-    actor = await require_permitted_membership(
+    actor = await require_permission(
         db_session,
         user_id,
         organization_id,
         OrgPermissionEnum.manage_members,
         errors.not_member_manager,
+        lock=True,
     )
     member = await lock_member(db_session, organization_id, member_id)
     if member.role.is_owner:

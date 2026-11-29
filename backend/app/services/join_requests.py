@@ -248,7 +248,7 @@ async def review_join_request(
     # користувача їх може бути кілька. Блокування: роль і статус організації не
     # зміняться до кінця транзакції. Чужі заявки для користувача не існують: так не видно,
     # які id зайняті
-    await require_permission(
+    membership = await require_permission(
         db_session,
         user_id,
         join_request.organization_id,
