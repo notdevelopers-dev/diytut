@@ -36,6 +36,7 @@ from app.models import (
 )
 from app.schemas.projects import ProjectListItem, ProjectPage
 from app.services import projects as service
+from app.services.organizations import add_default_roles
 
 LIMIT_MS = 300
 RUNS = 7
@@ -102,7 +103,10 @@ async def seed(session: AsyncSession, projects: int, organizations: int) -> int:
         )
         for n in range(organizations)
     ]
-    orgs[0].members.append(OrganizationMember(user_id=viewer.id, role=OrgMemberRoleEnum.member))
+    roles = add_default_roles(orgs[0])
+    orgs[0].members.append(
+        OrganizationMember(user_id=viewer.id, role=roles[OrgMemberRoleEnum.member])
+    )
     session.add_all(orgs)
     await session.flush()
 

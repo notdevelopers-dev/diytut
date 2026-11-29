@@ -15,13 +15,13 @@ from app.models import (
     JoinRequestStatusEnum,
     JoinRequestTargetEnum,
     Organization,
-    OrganizationMember,
     OrgMemberRoleEnum,
     OrgStatusEnum,
     Project,
     ProjectStatusEnum,
     User,
 )
+from tests.conftest import org_member
 
 # 22:30 за UTC — це вже 00:30 наступного дня за Києвом (UTC+2 узимку)
 STARTS_AT = datetime(2030, 3, 1, 22, 30, tzinfo=UTC)
@@ -87,7 +87,7 @@ def make_org(db, city_id: int):
                 created_by=next(iter(members)),
             )
             for user_id, role in members.items():
-                org.members.append(OrganizationMember(user_id=user_id, role=role))
+                org.members.append(org_member(org, user_id, role))
             session.add(org)
             await session.flush()
             return org.id
