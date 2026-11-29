@@ -11,6 +11,7 @@ from app import auth
 from app.models import (
     City,
     Notification,
+    NotificationTypeEnum,
     Organization,
     OrganizationMember,
     OrganizationRole,
@@ -668,7 +669,13 @@ def test_project_request_notifications_follow_permission(
     assert client.post(f"/api/projects/{project_id}/join-requests", json={}).status_code == 201
 
     async def recipients(session) -> set[int]:
-        return set(await session.scalars(select(Notification.user_id)))
+        return set(
+            await session.scalars(
+                select(Notification.user_id).where(
+                    Notification.type == NotificationTypeEnum.join_request_received
+                )
+            )
+        )
 
     notified = db(recipients)
     assert {org["owner"], org["admin"], reviewer_id} <= notified

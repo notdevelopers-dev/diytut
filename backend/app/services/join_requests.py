@@ -28,6 +28,7 @@ from app.notifications import (
 )
 from app.schemas.join_requests import JoinRequestCreate, JoinRequestReview
 from app.services import project_join_requests
+from app.services.organization_roles import get_assignable_role
 from app.services.organizations import (
     get_approved_organization,
     get_system_role,
@@ -195,7 +196,12 @@ def _notify_applicant(
     create_notification(db_session, join_request.user_id, type_, title, message, link=link)
 
 
-async def _accept_into_organization(db_session: AsyncSession, join_request: JoinRequest) -> None:
+async def _accept_into_organization(
+    db_session: AsyncSession,
+    join_request: JoinRequest,
+    reviewer: OrganizationMember,
+    role_id: int | None,
+) -> None:
     # Членство в інших організаціях не заважає; у цій волонтер міг з'явитися за час
     # розгляду заявки
     membership_here = await get_user_membership(
@@ -203,16 +209,20 @@ async def _accept_into_organization(db_session: AsyncSession, join_request: Join
     )
     if membership_here is not None:
         raise errors.applicant_already_member()
-    # Новий учасник отримує базову роль; вибір ролі під час прийняття — задача 505
-    base_role = await get_system_role(
-        db_session, join_request.organization_id, OrgMemberRoleEnum.member
-    )
+
+    organization_id = join_request.organization_id
+    if role_id is None:
+        role = await get_system_role(db_session, organization_id, OrgMemberRoleEnum.member)
+    else:
+        role = await get_assignable_role(db_session, reviewer, organization_id, role_id)
+        # Базову роль новий учасник отримав би й так; іншу може дати лише той, хто призначає
+        # ролі (задача 508)
+        if role.system_key != OrgMemberRoleEnum.member and not reviewer.role.grants(
+            OrgPermissionEnum.assign_roles
+        ):
+            raise errors.not_role_manager()
     db_session.add(
-        OrganizationMember(
-            organization_id=join_request.organization_id,
-            user_id=join_request.user_id,
-            role_id=base_role.id,
-        )
+        OrganizationMember(organization_id=organization_id, user_id=join_request.user_id, role=role)
     )
 
 
@@ -271,11 +281,13 @@ async def review_join_request(
 
     project = None
     if join_request.target == JoinRequestTargetEnum.project:
+        if data.role_id is not None:
+            raise errors.role_requires_organization_request()
         project = await _check_project_decision(db_session, user_id, join_request, data)
     elif data.ignore:
         raise errors.ignore_requires_project_request()
     elif data.status == JoinRequestStatusEnum.accepted:
-        await _accept_into_organization(db_session, join_request)
+        await _accept_into_organization(db_session, join_request, membership, data.role_id)
 
     join_request.status = data.status
     join_request.reviewed_by = user_id
