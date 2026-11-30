@@ -45,7 +45,7 @@ const kyivToday = (now: number) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv' }).format(now)
 
 const outlineButton =
-  'h-[22px] w-[147px] cursor-pointer whitespace-nowrap rounded-[5px] border border-[#E14848] bg-white px-2 text-sm text-black transition-colors hover:bg-[#E14848]/10 disabled:cursor-wait'
+  'mx-auto block h-[22px] w-[140px] cursor-pointer whitespace-nowrap rounded-[5px] border border-[#E14848] bg-white px-2 text-sm text-black transition-colors hover:bg-[#E14848]/10 disabled:cursor-wait'
 
 interface MyRequestActionsProps {
   request: MyProjectJoinRequest
@@ -141,7 +141,9 @@ export const MyRequestActions = ({
   if (reapplyAt > now) {
     return (
       <div data-testid="my-request-countdown" className="text-center text-sm">
-        <p className="text-black">Повторна заявка через:</p>
+        <p className="text-xs whitespace-nowrap text-black">
+          Повторна заявка через:
+        </p>
         <p className="mx-auto mt-0.5 w-fit rounded-[5px] bg-[#C2D4EA] px-3 py-0.5 tabular-nums">
           {formatCountdown(Math.ceil((reapplyAt - now) / 1000))}
         </p>
@@ -158,7 +160,7 @@ export const MyRequestActions = ({
           createRequest.reset()
           setIsModalOpen(true)
         }}
-        className="h-[22px] w-[147px] cursor-pointer rounded-[5px] whitespace-nowrap bg-main px-2 text-sm text-black transition-colors hover:bg-main-hover"
+        className="mx-auto block h-[22px] w-[140px] cursor-pointer rounded-[5px] whitespace-nowrap bg-main px-2 text-sm text-black transition-colors hover:bg-main-hover"
       >
         Подати знову
       </button>

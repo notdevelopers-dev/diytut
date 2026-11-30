@@ -36,7 +36,9 @@ const kyivTime = new Intl.DateTimeFormat('uk-UA', {
   minute: '2-digit',
 })
 
-const cellClass = 'px-3 py-2 align-middle'
+const cellClass = 'px-2 py-2 align-middle'
+/** Колонка проєкту не зникає, коли таблицю на телефоні прокручують убік */
+const stickyCell = 'sticky left-0 z-10 w-[170px] max-w-[170px]'
 const pagerButton =
   'flex h-[22px] w-[33px] cursor-pointer items-center justify-center rounded-[5px] bg-[#C2D4EA] text-sm text-black transition-colors hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40'
 
@@ -55,7 +57,7 @@ export const MyApplicationsPage = () => {
   const latest = useMyProjectRequestStatuses(projectIds)
 
   return (
-    <div className="mx-auto w-full max-w-[851px] px-3 py-6 sm:px-8">
+    <div className="mx-auto w-full max-w-[851px] px-3 py-6 sm:px-6">
       <h1 className="mb-6 w-fit rounded-[5px] bg-info px-5 py-0.5 text-3xl font-normal text-black">
         Мої заявки
       </h1>
@@ -97,23 +99,29 @@ export const MyApplicationsPage = () => {
         </div>
       ) : (
         <div className="overflow-hidden rounded-[5px] border border-main">
-          {/* На вузькому екрані таблиця прокручується вбік, як у макеті */}
+          {/* Від планшета таблиця вміщається; на телефоні прокручується вбік, як у макеті */}
           <div className="overflow-x-auto">
             <table
-              className={`w-full min-w-[760px] border-collapse text-left text-sm text-black ${
+              className={`w-full min-w-[680px] border-collapse text-left text-sm text-black ${
                 isPlaceholderData ? 'opacity-60' : ''
               }`}
             >
               <thead className="bg-info">
                 <tr>
-                  <th className={`${cellClass} font-normal`}>Проєкт</th>
+                  <th
+                    className={`${cellClass} ${stickyCell} bg-info font-normal`}
+                  >
+                    Проєкт
+                  </th>
                   <th className={`${cellClass} font-normal`}>Запит</th>
                   <th className={`${cellClass} font-normal`}>Дата події</th>
                   <th className={`${cellClass} font-normal`}>Дата подачі</th>
                   <th className={`${cellClass} text-center font-normal`}>
                     Статус
                   </th>
-                  <th className={`${cellClass} font-normal`}>Дії</th>
+                  <th className={`${cellClass} text-center font-normal`}>
+                    Дії
+                  </th>
                 </tr>
               </thead>
               <tbody className="bg-[#F7FBFF]">
@@ -130,7 +138,9 @@ export const MyApplicationsPage = () => {
                         data-status={request.status}
                         className="border-t border-[#DCECFF]"
                       >
-                        <td className={`${cellClass} max-w-[200px]`}>
+                        <td
+                          className={`${cellClass} ${stickyCell} bg-[#F7FBFF]`}
+                        >
                           <Link
                             to={`/projects/${request.project.id}`}
                             className="block truncate rounded-[5px] border border-main bg-white px-3 py-0.5 text-center text-black no-underline hover:underline"
@@ -169,12 +179,12 @@ export const MyApplicationsPage = () => {
                         </td>
                         <td className={`${cellClass} text-center`}>
                           <span
-                            className={`inline-block w-[97px] rounded-[5px] py-0.5 text-xs ${badge.tone}`}
+                            className={`inline-block w-[88px] rounded-[5px] py-0.5 text-xs ${badge.tone}`}
                           >
                             {badge.label}
                           </span>
                         </td>
-                        <td className={`${cellClass} w-[170px]`}>
+                        <td className={`${cellClass} w-[156px] text-center`}>
                           <MyRequestActions
                             request={request}
                             latest={latest.statuses.get(request.project.id)}
