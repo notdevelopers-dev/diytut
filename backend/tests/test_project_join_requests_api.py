@@ -25,6 +25,7 @@ from app.models import (
 )
 from app.models.experience import ExperienceLevelEnum, level_for_hours
 from app.services.project_join_requests import reapply_delay
+from tests.conftest import add_org_member, org_member
 
 
 def sign_in(client: TestClient, user_id: int) -> None:
@@ -104,7 +105,7 @@ def make_org(db, city_id: int, make_user):
                 status=status,
                 created_by=owner_id,
             )
-            org.members.append(OrganizationMember(user_id=owner_id, role=OrgMemberRoleEnum.owner))
+            org.members.append(org_member(org, owner_id, OrgMemberRoleEnum.owner))
             session.add(org)
             await session.flush()
             return org.id
@@ -148,7 +149,7 @@ def make_project(db):
 
 def add_member(db, organization_id: int, user_id: int, role: OrgMemberRoleEnum) -> None:
     async def create(session) -> None:
-        session.add(OrganizationMember(organization_id=organization_id, user_id=user_id, role=role))
+        await add_org_member(session, organization_id, user_id, role)
         await session.flush()
 
     db(create)

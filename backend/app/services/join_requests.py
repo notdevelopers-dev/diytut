@@ -15,7 +15,7 @@ from app.models import (
     Organization,
     OrganizationMember,
     OrgMemberRoleEnum,
-    OrgStatusEnum,
+    OrgPermissionEnum,
     Project,
     User,
 )
@@ -27,11 +27,13 @@ from app.notifications import (
 )
 from app.schemas.join_requests import JoinRequestCreate, JoinRequestReview
 from app.services import project_join_requests
+from app.services.organization_roles import get_assignable_role
 from app.services.organizations import (
-    EDITOR_ROLES,
     get_approved_organization,
+    get_system_role,
     get_user_membership,
-    require_membership,
+    permitted_member_ids,
+    require_permission,
 )
 
 PENDING_ORGANIZATION_REQUEST_INDEX = "uq_join_requests_pending_user_organization"
@@ -58,17 +60,15 @@ async def _has_pending_request(
     return found is not None
 
 
-async def _notify_owners(db_session: AsyncSession, organization: Organization) -> None:
-    owner_ids = await db_session.scalars(
-        select(OrganizationMember.user_id).where(
-            OrganizationMember.organization_id == organization.id,
-            OrganizationMember.role == OrgMemberRoleEnum.owner,
-        )
+async def _notify_reviewers(db_session: AsyncSession, organization: Organization) -> None:
+    # Ті, хто може розглянути заявку: власник і ролі з правом розглядати заявки
+    reviewer_ids = await db_session.scalars(
+        permitted_member_ids(organization.id, OrgPermissionEnum.review_requests)
     )
-    for owner_id in owner_ids:
+    for reviewer_id in reviewer_ids:
         create_notification(
             db_session,
-            owner_id,
+            reviewer_id,
             NotificationTypeEnum.join_request_received,
             "Нова заявка на вступ",
             f"До організації «{organization.name}» надійшла нова заявка на вступ.",
@@ -99,7 +99,7 @@ async def create_join_request(
         message=data.message,
     )
     db_session.add(join_request)
-    await _notify_owners(db_session, organization)
+    await _notify_reviewers(db_session, organization)
     # Заявка й сповіщення про неї зберігаються разом
     try:
         await db_session.commit()
@@ -128,19 +128,6 @@ async def get_my_request(
     if join_request is None:
         raise errors.join_request_not_found()
     return join_request
-
-
-async def require_request_reviewer(
-    db_session: AsyncSession, user_id: int, organization_id: int | None = None
-) -> OrganizationMember:
-    """Членство, з яким можна переглядати заявки на вступ до організації.
-
-    Без organization_id — в організації користувача за замовчуванням.
-    """
-    membership = await require_membership(db_session, user_id, organization_id)
-    if membership.role not in EDITOR_ROLES:
-        raise errors.not_join_request_reviewer()
-    return membership
 
 
 async def list_pending_requests(
@@ -195,7 +182,12 @@ def _notify_applicant(
     create_notification(db_session, join_request.user_id, type_, title, message, link=link)
 
 
-async def _accept_into_organization(db_session: AsyncSession, join_request: JoinRequest) -> None:
+async def _accept_into_organization(
+    db_session: AsyncSession,
+    join_request: JoinRequest,
+    reviewer: OrganizationMember,
+    role_id: int | None,
+) -> None:
     # Членство в інших організаціях не заважає; у цій волонтер міг з'явитися за час
     # розгляду заявки
     membership_here = await get_user_membership(
@@ -203,12 +195,17 @@ async def _accept_into_organization(db_session: AsyncSession, join_request: Join
     )
     if membership_here is not None:
         raise errors.applicant_already_member()
+
+    organization_id = join_request.organization_id
+    role = await get_system_role(db_session, organization_id, OrgMemberRoleEnum.member)
+    # Базову роль новий учасник отримує й без role_id, тож і явно її може дати будь-хто, хто
+    # розглядає заявки. Іншу — лише той, хто призначає ролі (задача 508), за тими ж правилами
+    if role_id is not None and role_id != role.id:
+        if not reviewer.role.grants(OrgPermissionEnum.assign_roles):
+            raise errors.not_role_manager()
+        role = await get_assignable_role(db_session, reviewer, organization_id, role_id)
     db_session.add(
-        OrganizationMember(
-            organization_id=join_request.organization_id,
-            user_id=join_request.user_id,
-            role=OrgMemberRoleEnum.member,
-        )
+        OrganizationMember(organization_id=organization_id, user_id=join_request.user_id, role=role)
     )
 
 
@@ -249,17 +246,17 @@ async def review_join_request(
         raise errors.join_request_not_found()
     # Членство саме в організації заявки, а не в організації за замовчуванням: у
     # користувача їх може бути кілька. Блокування: роль і статус організації не
-    # зміняться до кінця транзакції
-    membership = await get_user_membership(
-        db_session, user_id, join_request.organization_id, lock=True
+    # зміняться до кінця транзакції. Чужі заявки для користувача не існують: так не видно,
+    # які id зайняті
+    membership = await require_permission(
+        db_session,
+        user_id,
+        join_request.organization_id,
+        OrgPermissionEnum.review_requests,
+        errors.not_join_request_reviewer,
+        lock=True,
+        not_member=errors.join_request_not_found,
     )
-    # Чужі заявки для користувача не існують: так не видно, які id зайняті
-    if membership is None:
-        raise errors.join_request_not_found()
-    if membership.role not in EDITOR_ROLES:
-        raise errors.not_join_request_reviewer()
-    if membership.organization.status == OrgStatusEnum.blocked:
-        raise errors.organization_blocked()
     if join_request.status == JoinRequestStatusEnum.cancelled:
         raise errors.join_request_cancelled()
     if join_request.status != JoinRequestStatusEnum.pending:
@@ -267,11 +264,13 @@ async def review_join_request(
 
     project = None
     if join_request.target == JoinRequestTargetEnum.project:
+        if data.role_id is not None:
+            raise errors.role_requires_organization_request()
         project = await _check_project_decision(db_session, user_id, join_request, data)
     elif data.ignore:
         raise errors.ignore_requires_project_request()
     elif data.status == JoinRequestStatusEnum.accepted:
-        await _accept_into_organization(db_session, join_request)
+        await _accept_into_organization(db_session, join_request, membership, data.role_id)
 
     join_request.status = data.status
     join_request.reviewed_by = user_id

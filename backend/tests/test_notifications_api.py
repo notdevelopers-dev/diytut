@@ -10,12 +10,12 @@ from app.models import (
     Notification,
     NotificationTypeEnum,
     Organization,
-    OrganizationMember,
     OrgMemberRoleEnum,
     RoleEnum,
     User,
 )
 from app.notifications import create_notification
+from tests.conftest import org_member
 
 URL = "/api/notifications"
 NOW = datetime(2026, 11, 14, 12, 0, tzinfo=UTC)
@@ -321,9 +321,7 @@ def pending_org(db, make_user, city_id) -> tuple[int, int]:
             city_id=city_id,
             created_by=creator_id,
         )
-        organization.members.append(
-            OrganizationMember(user_id=creator_id, role=OrgMemberRoleEnum.owner)
-        )
+        organization.members.append(org_member(organization, creator_id, OrgMemberRoleEnum.owner))
         session.add(organization)
         await session.flush()
         return organization.id

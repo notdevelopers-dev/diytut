@@ -1,4 +1,7 @@
-from sqlalchemy import Select, select
+from collections.abc import Callable
+
+from fastapi import HTTPException
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -6,30 +9,99 @@ from sqlalchemy.orm import joinedload
 from app import errors
 from app.db import violated_constraint
 from app.models import (
+    NotificationTypeEnum,
     Organization,
     OrganizationMember,
+    OrganizationRole,
     OrgMemberRoleEnum,
+    OrgPermissionEnum,
     OrgStatusEnum,
     Project,
     ProjectStatusEnum,
+    RoleEnum,
     User,
 )
-from app.schemas.organizations import OrganizationCreate, OrganizationUpdate
+from app.notifications import admin_organization_request_link, create_notification
+from app.schemas.organizations import REVIEWED_FIELDS, OrganizationCreate, OrganizationUpdate
 from app.services.cities import ensure_city_exists
+from app.services.project_visibility import projects_with_details
 
-# Ролі, яким дозволено змінювати профіль організації
-EDITOR_ROLES = frozenset({OrgMemberRoleEnum.owner, OrgMemberRoleEnum.admin})
+# Вбудовані ролі нової організації: назва й права. Ті самі ролі міграція 0288e417c1ea
+# створила організаціям, що вже були. Права власника не зберігаються: він має всі
+DEFAULT_ROLES: dict[OrgMemberRoleEnum, tuple[str, tuple[OrgPermissionEnum, ...]]] = {
+    OrgMemberRoleEnum.owner: ("Власник", ()),
+    OrgMemberRoleEnum.admin: (
+        "Адміністратор",
+        (
+            OrgPermissionEnum.edit_organization,
+            OrgPermissionEnum.review_requests,
+            OrgPermissionEnum.manage_projects,
+            OrgPermissionEnum.cancel_projects,
+            OrgPermissionEnum.credit_hours,
+            OrgPermissionEnum.leave_reviews,
+        ),
+    ),
+    OrgMemberRoleEnum.member: ("Учасник", ()),
+}
+
+
+def add_default_roles(organization: Organization) -> dict[OrgMemberRoleEnum, OrganizationRole]:
+    """Додає новій організації вбудовані ролі й повертає їх за ключами.
+
+    Лише додає записи в сесію: зберігає їх commit того, хто викликав, разом з організацією.
+    """
+    roles = {
+        key: OrganizationRole(name=name, system_key=key, permissions=[p.value for p in rights])
+        for key, (name, rights) in DEFAULT_ROLES.items()
+    }
+    organization.roles.extend(roles.values())
+    return roles
+
+
+async def get_system_role(
+    db_session: AsyncSession, organization_id: int, key: OrgMemberRoleEnum
+) -> OrganizationRole:
+    """Вбудована роль організації; вона є в кожній, тож відсутність — помилка даних."""
+    role = await db_session.scalar(
+        select(OrganizationRole).where(
+            OrganizationRole.organization_id == organization_id,
+            OrganizationRole.system_key == key,
+        )
+    )
+    if role is None:
+        raise RuntimeError(f"Organization {organization_id} has no built-in role {key}")
+    return role
+
+
+def permitted_member_ids(organization_id: int, permission: OrgPermissionEnum) -> Select[tuple[int]]:
+    """Учасники організації з правом permission, наприклад адресати сповіщень про заявки."""
+    return (
+        select(OrganizationMember.user_id)
+        .join(OrganizationRole, OrganizationRole.id == OrganizationMember.role_id)
+        .where(
+            OrganizationMember.organization_id == organization_id,
+            # Права власника не зберігаються в ролі: він має всі
+            or_(
+                OrganizationRole.system_key == OrgMemberRoleEnum.owner,
+                OrganizationRole.permissions.contains([permission.value]),
+            ),
+        )
+        .order_by(OrganizationMember.user_id)
+    )
 
 
 def _memberships_query(user_id: int) -> Select[tuple[OrganizationMember]]:
-    """Членства користувача разом з організаціями, від найдавнішого.
+    """Членства користувача разом з організаціями й ролями, від найдавнішого.
 
     Порядок визначає організацію за замовчуванням, тож він однаковий усюди; joined_at
     збігається в записів однієї транзакції, тому другим ключем іде id організації.
     """
     return (
         select(OrganizationMember)
-        .options(joinedload(OrganizationMember.organization, innerjoin=True))
+        .options(
+            joinedload(OrganizationMember.organization, innerjoin=True),
+            joinedload(OrganizationMember.role, innerjoin=True),
+        )
         .where(OrganizationMember.user_id == user_id)
         .order_by(OrganizationMember.joined_at, OrganizationMember.organization_id)
     )
@@ -48,15 +120,43 @@ async def get_user_membership(
     приєднався найраніше: так клієнти, що не знають про кілька організацій, і далі
     працюють з однією й тією самою.
 
-    З lock=True обидва рядки блокуються до кінця транзакції: роль і статус організації,
-    перевірені перед зміною, не зміняться, доки зміну не збережено.
+    З lock=True рядки членства, організації й ролі блокуються до кінця транзакції: роль, її
+    права й статус організації, перевірені перед зміною, не зміняться, доки зміну не збережено.
     """
     query = _memberships_query(user_id).limit(1)
     if organization_id is not None:
         query = query.where(OrganizationMember.organization_id == organization_id)
-    if lock:
-        query = query.with_for_update().execution_options(populate_existing=True)
-    return await db_session.scalar(query)
+    if not lock:
+        return await db_session.scalar(query)
+
+    # Спершу окремо організація, і лише потім членство: зміни ролей і складу, тримаючи
+    # організацію, блокують членства інших учасників. Якби тут, як в одному запиті,
+    # спершу блокувалося членство, а потім організація, дві транзакції чекали б одна одну.
+    # Організацію блокуємо, лише якщо користувач у ній є: інакше будь-хто міг би тримати
+    # чужу організацію запитами з її id
+    member_organization = (
+        select(OrganizationMember.organization_id)
+        .where(OrganizationMember.user_id == user_id)
+        .order_by(OrganizationMember.joined_at, OrganizationMember.organization_id)
+        .limit(1)
+    )
+    if organization_id is not None:
+        member_organization = member_organization.where(
+            OrganizationMember.organization_id == organization_id
+        )
+    locked_id = await db_session.scalar(
+        select(Organization.id)
+        .where(Organization.id == member_organization.scalar_subquery())
+        .with_for_update()
+    )
+    if locked_id is None:
+        return None
+    # Свіжий знімок після очікування: членство могли видалити чи змінити йому роль
+    return await db_session.scalar(
+        query.where(OrganizationMember.organization_id == locked_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
 
 
 async def get_user_memberships(
@@ -74,9 +174,39 @@ async def get_user_memberships(
     return list(result.all())
 
 
-async def is_edrpou_taken(db_session: AsyncSession, edrpou: str) -> bool:
-    found = await db_session.scalar(select(Organization.id).where(Organization.edrpou == edrpou))
-    return found is not None
+EDRPOU_UNIQUE = "uq_organizations_edrpou"
+
+
+async def is_edrpou_taken(
+    db_session: AsyncSession, edrpou: str, *, exclude_id: int | None = None
+) -> bool:
+    query = select(Organization.id).where(Organization.edrpou == edrpou)
+    if exclude_id is not None:
+        query = query.where(Organization.id != exclude_id)
+    return await db_session.scalar(query) is not None
+
+
+async def _notify_platform_admins(
+    db_session: AsyncSession, organization: Organization, *, resubmitted: bool
+) -> None:
+    """Сповіщає адміністраторів платформи про заявку на перевірку (задача 509).
+
+    Лише додає записи в сесію: їх зберігає commit разом із самою заявкою.
+    """
+    admin_ids = await db_session.scalars(
+        select(User.id).where(User.platform_role == RoleEnum.admin).order_by(User.id)
+    )
+    if resubmitted:
+        type_ = NotificationTypeEnum.organization_resubmitted
+        title = "Повторна заявка організації"
+        message = f"Організація «{organization.name}» виправила дані й подала заявку повторно."
+    else:
+        type_ = NotificationTypeEnum.organization_submitted
+        title = "Нова заявка організації"
+        message = f"Організація «{organization.name}» чекає на перевірку."
+    link = admin_organization_request_link(organization.id)
+    for admin_id in admin_ids:
+        create_notification(db_session, admin_id, type_, title, message, link=link)
 
 
 async def require_membership(
@@ -88,16 +218,32 @@ async def require_membership(
     return membership
 
 
-async def require_editor_membership(
-    db_session: AsyncSession, user_id: int, organization_id: int | None = None
+async def require_permission(
+    db_session: AsyncSession,
+    user_id: int,
+    organization_id: int | None,
+    permission: OrgPermissionEnum,
+    not_permitted: Callable[[], HTTPException],
+    *,
+    lock: bool = False,
+    not_member: Callable[[], HTTPException] | None = None,
 ) -> OrganizationMember:
-    """Членство, з яким можна змінювати профіль організації; заблоковане до кінця запиту."""
-    membership = await get_user_membership(db_session, user_id, organization_id, lock=True)
+    """Членство користувача з правом permission в організації: єдина перевірка прав.
+
+    Без organization_id — в організації за замовчуванням. Не учасник — not_member(), а без
+    нього 404, як і для неіснуючої організації; без права — not_permitted() (403).
+
+    lock=True — для змін: членство, організація й роль заблоковані до кінця транзакції (див.
+    get_user_membership), тож перевірене не зміниться до запису, а в заблокованій організації
+    змінювати нічого не можна (403). Без lock — для читання: учасник із правом бачить дані й
+    заблокованої організації.
+    """
+    membership = await get_user_membership(db_session, user_id, organization_id, lock=lock)
     if membership is None:
-        raise errors.membership_not_found(organization_id)
-    if membership.role not in EDITOR_ROLES:
-        raise errors.not_organization_editor()
-    if membership.organization.status == OrgStatusEnum.blocked:
+        raise not_member() if not_member else errors.membership_not_found(organization_id)
+    if not membership.role.grants(permission):
+        raise not_permitted()
+    if lock and membership.organization.status == OrgStatusEnum.blocked:
         raise errors.organization_blocked()
     return membership
 
@@ -117,16 +263,22 @@ async def create_organization(
     if data.edrpou is not None and await is_edrpou_taken(db_session, data.edrpou):
         raise errors.edrpou_taken()
 
-    # Організація й запис про її творця створюються в одній транзакції
+    # Організація, її ролі й запис про творця-власника створюються в одній транзакції
     organization = Organization(**data.model_dump(), created_by=user_id)
-    organization.members.append(OrganizationMember(user_id=user_id, role=OrgMemberRoleEnum.owner))
+    roles = add_default_roles(organization)
+    organization.members.append(
+        OrganizationMember(user_id=user_id, role=roles[OrgMemberRoleEnum.owner])
+    )
     db_session.add(organization)
     try:
+        # id організації потрібен для посилання у сповіщенні адміністраторам
+        await db_session.flush()
+        await _notify_platform_admins(db_session, organization, resubmitted=False)
         await db_session.commit()
     except IntegrityError as error:
         # Паралельний запит встиг зайняти код ЄДРПОУ
         await db_session.rollback()
-        if violated_constraint(error) == "uq_organizations_edrpou":
+        if violated_constraint(error) == EDRPOU_UNIQUE:
             raise errors.edrpou_taken() from error
         raise
 
@@ -138,28 +290,77 @@ async def create_organization(
 async def update_organization(
     db_session: AsyncSession, membership: OrganizationMember, data: OrganizationUpdate
 ) -> None:
+    organization = membership.organization
     changes = data.model_dump(exclude_unset=True)
+    # Назву й ЄДРПОУ перевіряє адміністратор: виправити їх можна лише після відмови, перед
+    # повторною подачею. Статус не зміниться до commit: рядок заблоковано разом із членством
+    if organization.status != OrgStatusEnum.rejected:
+        for field in REVIEWED_FIELDS:
+            if field in changes and changes[field] != getattr(organization, field):
+                raise errors.organization_field_locked(field)
     if "city_id" in changes:
         await ensure_city_exists(db_session, changes["city_id"])
+    edrpou = changes.get("edrpou")
+    if (
+        edrpou is not None
+        and edrpou != organization.edrpou
+        and await is_edrpou_taken(db_session, edrpou, exclude_id=organization.id)
+    ):
+        raise errors.edrpou_taken()
 
     for field, value in changes.items():
-        setattr(membership.organization, field, value)
+        setattr(organization, field, value)
+    try:
+        await db_session.commit()
+    except IntegrityError as error:
+        # Паралельний запит встиг зайняти код ЄДРПОУ
+        await db_session.rollback()
+        if violated_constraint(error) == EDRPOU_UNIQUE:
+            raise errors.edrpou_taken() from error
+        raise
+
+
+async def resubmit_organization(
+    db_session: AsyncSession, user_id: int, organization_id: int
+) -> OrganizationMember:
+    """Повторна подача відхиленої організації на перевірку: rejected → pending (задача 509).
+
+    Лише власник; не учасник — 404, як і для неіснуючої організації. Членство й організація
+    блокуються, тож паралельна подача чи розгляд не пройдуть двічі.
+    """
+    membership = await get_user_membership(db_session, user_id, organization_id, lock=True)
+    if membership is None:
+        raise errors.membership_not_found(organization_id)
+    if not membership.role.is_owner:
+        raise errors.not_organization_owner()
+    organization = membership.organization
+    if organization.status != OrgStatusEnum.rejected:
+        raise errors.organization_not_rejected()
+
+    # reviewed_* лишаються: адміністратор бачить попереднє рішення й причину відмови
+    organization.status = OrgStatusEnum.pending
+    await _notify_platform_admins(db_session, organization, resubmitted=True)
     await db_session.commit()
+    return membership
 
 
 async def list_approved_organizations(
     db_session: AsyncSession, *, limit: int, offset: int, city_id: int | None = None
-) -> list[Organization]:
-    """Публічний каталог (R-15): лише схвалені організації, нові спершу."""
-    query = select(Organization).where(Organization.status == OrgStatusEnum.approved)
+) -> tuple[list[Organization], int]:
+    """Публічний каталог (R-15): лише схвалені організації, нові спершу, і їх загальна
+    кількість під фільтром."""
+    filters = [Organization.status == OrgStatusEnum.approved]
     if city_id is not None:
-        query = query.where(Organization.city_id == city_id)
-    query = (
-        query.order_by(Organization.created_at.desc(), Organization.id.desc())
+        filters.append(Organization.city_id == city_id)
+    total = await db_session.scalar(select(func.count()).select_from(Organization).where(*filters))
+    organizations = await db_session.scalars(
+        select(Organization)
+        .where(*filters)
+        .order_by(Organization.created_at.desc(), Organization.id.desc())
         .limit(limit)
         .offset(offset)
     )
-    return list(await db_session.scalars(query))
+    return list(organizations), total or 0
 
 
 async def get_approved_organization(db_session: AsyncSession, organization_id: int) -> Organization:
@@ -176,8 +377,15 @@ async def get_approved_organization(db_session: AsyncSession, organization_id: i
 
 
 async def list_published_projects(
-    db_session: AsyncSession, organization_id: int, *, limit: int = 20, offset: int = 0
-) -> list[Project]:
+    db_session: AsyncSession,
+    organization_id: int,
+    user_id: int | None,
+    *,
+    limit: int = 20,
+    offset: int = 0,
+) -> tuple[list[Project], set[int]]:
+    """Опубліковані проєкти організації та id тих, чиї точні час і місце бачить
+    користувач (R-22)."""
     query = (
         select(Project)
         .where(
@@ -188,4 +396,5 @@ async def list_published_projects(
         .limit(limit)
         .offset(offset)
     )
-    return list(await db_session.scalars(query))
+    projects = list(await db_session.scalars(query))
+    return projects, await projects_with_details(db_session, user_id, projects)

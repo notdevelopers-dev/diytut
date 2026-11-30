@@ -2,9 +2,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, status
 
-from app.auth import CurrentUserId
+from app import errors
+from app.auth import CurrentUserId, OptionalUserId
 from app.db import DbSessionDep
-from app.models import OrganizationMember, ProjectStatusEnum
+from app.models import OrganizationMember, OrgPermissionEnum, ProjectStatusEnum
 from app.schemas.join_requests import (
     IgnoredUserRead,
     JoinRequestCreate,
@@ -15,6 +16,7 @@ from app.schemas.organizations import (
     OrganizationCreate,
     OrganizationDetailRead,
     OrganizationListItem,
+    OrganizationPage,
     OrganizationProfile,
     OrganizationRead,
     OrganizationUpdate,
@@ -45,12 +47,34 @@ async def get_current_membership(
 async def get_editor_membership(
     db_session: DbSessionDep, user_id: CurrentUserId, organization_id: OwnOrganizationId = None
 ) -> OrganizationMember:
-    return await service.require_editor_membership(db_session, user_id, organization_id)
+    return await service.require_permission(
+        db_session,
+        user_id,
+        organization_id,
+        OrgPermissionEnum.edit_organization,
+        errors.not_organization_editor,
+        lock=True,
+    )
 
 
-# Читати профіль може будь-який учасник, змінювати — лише owner чи admin
+async def get_reviewer_membership(
+    db_session: DbSessionDep, user_id: CurrentUserId, organization_id: OwnOrganizationId = None
+) -> OrganizationMember:
+    return await service.require_permission(
+        db_session,
+        user_id,
+        organization_id,
+        OrgPermissionEnum.review_requests,
+        errors.not_join_request_reviewer,
+        lock=True,
+    )
+
+
+# Читати профіль може будь-який учасник, змінювати — лише з правом редагувати організацію
 CurrentMembership = Annotated[OrganizationMember, Depends(get_current_membership)]
 EditorMembership = Annotated[OrganizationMember, Depends(get_editor_membership)]
+# Змінювати рішення щодо заявок (ігнор) — з правом розглядати заявки, у незаблокованій
+ReviewerMembership = Annotated[OrganizationMember, Depends(get_reviewer_membership)]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -67,11 +91,13 @@ async def list_organizations(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
     city_id: Annotated[int | None, Query(gt=0, le=MAX_INT32)] = None,
-) -> list[OrganizationListItem]:
-    organizations = await service.list_approved_organizations(
+) -> OrganizationPage:
+    organizations, total = await service.list_approved_organizations(
         db_session, limit=limit, offset=offset, city_id=city_id
     )
-    return [OrganizationListItem.model_validate(org) for org in organizations]
+    return OrganizationPage(
+        items=[OrganizationListItem.model_validate(org) for org in organizations], total=total
+    )
 
 
 @router.get("/me")
@@ -99,8 +125,10 @@ async def list_my_organization_projects(
     projects, total = await projects_service.list_organization_projects(
         db_session, membership.organization_id, status=status, limit=limit, offset=offset
     )
+    # Кабінет бачать лише учасники організації, тож точні час і місце показуємо (R-22)
     return ProjectPage(
-        items=[ProjectListItem.model_validate(project) for project in projects], total=total
+        items=[ProjectListItem.for_viewer(project, show_details=True) for project in projects],
+        total=total,
     )
 
 
@@ -112,8 +140,12 @@ async def list_my_organization_join_requests(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> list[OrganizationJoinRequestRead]:
-    membership = await join_requests_service.require_request_reviewer(
-        db_session, user_id, organization_id
+    membership = await service.require_permission(
+        db_session,
+        user_id,
+        organization_id,
+        OrgPermissionEnum.review_requests,
+        errors.not_join_request_reviewer,
     )
     join_requests = await join_requests_service.list_pending_requests(
         db_session, membership.organization_id, limit=limit, offset=offset
@@ -129,8 +161,12 @@ async def list_ignored_users(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> list[IgnoredUserRead]:
-    membership = await join_requests_service.require_request_reviewer(
-        db_session, user_id, organization_id
+    membership = await service.require_permission(
+        db_session,
+        user_id,
+        organization_id,
+        OrgPermissionEnum.review_requests,
+        errors.not_join_request_reviewer,
     )
     ignored = await project_join_requests_service.list_ignored_users(
         db_session, membership.organization_id, limit=limit, offset=offset
@@ -142,7 +178,7 @@ async def list_ignored_users(
 async def unignore_user(
     ignored_user_id: Annotated[int, Path(gt=0, le=MAX_BIGINT)],
     db_session: DbSessionDep,
-    membership: EditorMembership,
+    membership: ReviewerMembership,
 ) -> None:
     await project_join_requests_service.unignore_user(
         db_session, membership.organization_id, ignored_user_id
@@ -153,17 +189,29 @@ async def unignore_user(
 async def get_organization(
     organization_id: OrganizationId,
     db_session: DbSessionDep,
+    user_id: OptionalUserId,
     projects_limit: Annotated[int, Query(ge=1, le=100)] = 20,
     projects_offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> OrganizationDetailRead:
     organization = await service.get_approved_organization(db_session, organization_id)
-    projects = await service.list_published_projects(
-        db_session, organization_id, limit=projects_limit, offset=projects_offset
+    projects, visible = await service.list_published_projects(
+        db_session, organization_id, user_id, limit=projects_limit, offset=projects_offset
     )
     return OrganizationDetailRead(
         **OrganizationRead.model_validate(organization).model_dump(),
-        projects=[ProjectListItem.model_validate(project) for project in projects],
+        projects=[
+            ProjectListItem.for_viewer(project, show_details=project.id in visible)
+            for project in projects
+        ],
     )
+
+
+@router.post("/{organization_id}/resubmit")
+async def resubmit_organization(
+    organization_id: OrganizationId, db_session: DbSessionDep, user_id: CurrentUserId
+) -> OrganizationProfile:
+    membership = await service.resubmit_organization(db_session, user_id, organization_id)
+    return OrganizationProfile.from_membership(membership)
 
 
 @router.post("/{organization_id}/join-requests", status_code=status.HTTP_201_CREATED)

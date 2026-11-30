@@ -12,7 +12,9 @@ from app.models.notification import Notification, NotificationTypeEnum
 from app.models.organization import (
     Organization,
     OrganizationMember,
+    OrganizationRole,
     OrgMemberRoleEnum,
+    OrgPermissionEnum,
     OrgStatusEnum,
 )
 from app.models.project import Project, ProjectCategoryEnum, ProjectStatusEnum
@@ -34,10 +36,12 @@ __all__ = [
     "Notification",
     "NotificationTypeEnum",
     "OrgMemberRoleEnum",
+    "OrgPermissionEnum",
     "OrgStatusEnum",
     "Organization",
     "OrganizationIgnoredUser",
     "OrganizationMember",
+    "OrganizationRole",
     "Project",
     "ProjectCategoryEnum",
     "ProjectStatusEnum",
