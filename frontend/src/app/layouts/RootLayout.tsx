@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { SiteFooter } from '@/app/layouts/SiteFooter'
+import clockIcon from '@/assets/icons/clock.svg'
 import addOrganizationIcon from '@/assets/icons/menu/add-organization.svg'
 import avatarIcon from '@/assets/icons/menu/avatar.svg'
 import closeIcon from '@/assets/icons/menu/close.svg'
@@ -471,6 +472,13 @@ export const RootLayout = () => {
                     icon={settingsIcon}
                     label="Редагувати профіль"
                     onClick={() => goTo('/profile', { edit: true })}
+                  />
+                  <MenuItem
+                    icon={clockIcon}
+                    label="Мої заявки"
+                    note="Заявки на участь у проєктах"
+                    isActive={location.pathname === '/my/applications'}
+                    onClick={() => goTo('/my/applications')}
                   />
                 </MenuSection>
 

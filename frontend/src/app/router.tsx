@@ -19,6 +19,7 @@ import {
 } from '@/features/organizations'
 import {
   CreateProjectPage,
+  MyApplicationsPage,
   ProjectsCatalogPage,
   ProjectViewPage,
 } from '@/features/projects'
@@ -102,6 +103,14 @@ export const AppRoutes = () => (
           <AdminRoute>
             <AdminPage />
           </AdminRoute>
+        }
+      />
+      <Route
+        path="/my/applications"
+        element={
+          <ProtectedRoute>
+            <MyApplicationsPage />
+          </ProtectedRoute>
         }
       />
       <Route
