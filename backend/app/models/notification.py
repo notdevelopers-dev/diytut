@@ -44,6 +44,10 @@ class NotificationTypeEnum(enum.StrEnum):
     # причина відхилення — у message
     organization_approved = enum.auto()
     organization_rejected = enum.auto()
+    # Адміністраторам платформи: нова заявка на створення організації чи повторна подача
+    # після відхилення (задача 509)
+    organization_submitted = enum.auto()
+    organization_resubmitted = enum.auto()
 
 
 class Notification(Base):

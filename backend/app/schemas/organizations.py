@@ -1,6 +1,7 @@
 from collections.abc import Iterable
 from datetime import datetime
 from typing import Annotated, Any
+from urllib.parse import urlsplit
 
 from pydantic import (
     AfterValidator,
@@ -60,6 +61,58 @@ OrganizationEmail = Annotated[
 Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 Edrpou = Annotated[str, StringConstraints(strip_whitespace=True), AfterValidator(_check_edrpou)]
 
+MAX_URL_LENGTH = 500
+MAX_SOCIAL_LINKS = 5
+
+
+def _check_url(value: str) -> str:
+    """Абсолютна адреса http(s) з доменом: її відкриває адміністратор і відвідувачі сторінки."""
+    try:
+        parts = urlsplit(value)
+        host = parts.hostname
+    except ValueError as error:
+        raise ValueError("Invalid URL") from error
+    if parts.scheme.lower() not in ("http", "https"):
+        raise ValueError("URL must start with http:// or https://")
+    if not host or "." not in host or any(char.isspace() for char in value):
+        raise ValueError("Invalid URL")
+    return value
+
+
+Url = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, max_length=MAX_URL_LENGTH),
+    AfterValidator(_check_url),
+]
+
+
+def _unique_links(links: list[str]) -> list[str]:
+    """Прибирає повтори, зберігаючи порядок, у якому посилання ввели."""
+    return list(dict.fromkeys(links))
+
+
+SocialLinks = Annotated[
+    list[Url], Field(max_length=MAX_SOCIAL_LINKS), AfterValidator(_unique_links)
+]
+
+
+def email_domain_matches_website(email: str, website: str | None) -> bool | None:
+    """Чи збігається домен пошти організації з доменом її сайту; None — сайту немає.
+
+    Піддомени з будь-якого боку теж збіг: info@kyiv.example.org і https://example.org.
+    """
+    if website is None:
+        return None
+    email_domain = email.rpartition("@")[2].lower().removeprefix("www.")
+    host = (urlsplit(website).hostname or "").lower().removeprefix("www.")
+    if not email_domain or not host:
+        return False
+    return (
+        email_domain == host
+        or email_domain.endswith(f".{host}")
+        or host.endswith(f".{email_domain}")
+    )
+
 
 class OrganizationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -70,10 +123,15 @@ class OrganizationCreate(BaseModel):
     city_id: CityId
     description: Annotated[Description | None, BeforeValidator(_empty_to_none)] = None
     edrpou: Annotated[Edrpou | None, BeforeValidator(_empty_to_none)] = None
+    website: Annotated[Url | None, BeforeValidator(_empty_to_none)] = None
+    social_links: SocialLinks = []
 
 
 # Поля, які в оновленні можна пропустити, але не можна передати як null
-_NOT_NULL_ON_UPDATE = ("email", "phone", "city_id")
+_NOT_NULL_ON_UPDATE = ("name", "email", "phone", "city_id", "social_links")
+
+# Поля, які перевіряє адміністратор: змінювати їх можна лише після відхилення (задача 509)
+REVIEWED_FIELDS = ("name", "edrpou")
 
 
 def _hide_null_in_schema(schema: dict[str, Any]) -> None:
@@ -90,17 +148,23 @@ def _hide_null_in_schema(schema: dict[str, Any]) -> None:
 class OrganizationUpdate(BaseModel):
     """Часткове оновлення: змінюються лише передані поля.
 
-    Назву й код ЄДРПОУ перевіряє адміністратор, тож змінювати їх не можна.
+    Назву й код ЄДРПОУ перевіряє адміністратор, тож змінити їх можна лише у відхиленої
+    організації (REVIEWED_FIELDS), перед повторною подачею; це перевіряє сервіс.
     """
 
     model_config = ConfigDict(extra="forbid", json_schema_extra=_hide_null_in_schema)
 
     # None тут означає лише «поле не передали»: явний null відхиляє валідатор нижче
+    name: OrganizationName | None = None
     email: OrganizationEmail | None = None
     phone: Phone | None = None
     city_id: CityId | None = None
-    # null або порожній рядок прибирає опис
+    # null або порожній рядок прибирає опис, код ЄДРПОУ чи сайт
     description: Annotated[Description | None, BeforeValidator(_empty_to_none)] = None
+    edrpou: Annotated[Edrpou | None, BeforeValidator(_empty_to_none)] = None
+    website: Annotated[Url | None, BeforeValidator(_empty_to_none)] = None
+    # Замінює весь список; [] прибирає всі посилання
+    social_links: SocialLinks | None = None
 
     @field_validator(*_NOT_NULL_ON_UPDATE)
     @classmethod
@@ -121,6 +185,8 @@ class OrganizationRead(BaseModel):
     city_id: int
     description: str | None
     edrpou: str | None
+    website: str | None
+    social_links: list[str]
     status: OrgStatusEnum
     created_at: datetime
 

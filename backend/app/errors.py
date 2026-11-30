@@ -103,6 +103,28 @@ def organization_already_reviewed() -> HTTPException:
     return HTTPException(status.HTTP_409_CONFLICT, "Organization request has already been reviewed")
 
 
+def organization_field_locked(field: str) -> HTTPException:
+    # Назву й ЄДРПОУ перевіряє адміністратор: після схвалення чи під час розгляду вони незмінні
+    return field_error(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        field,
+        "field_locked",
+        "This field can be changed only after the organization was rejected",
+    )
+
+
+def not_organization_owner() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN, "Only the organization owner can resubmit it for review"
+    )
+
+
+def organization_not_rejected() -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT, "Only a rejected organization can be resubmitted for review"
+    )
+
+
 def invalid_period(message: str) -> HTTPException:
     return HTTPException(
         status.HTTP_422_UNPROCESSABLE_CONTENT,

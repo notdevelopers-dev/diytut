@@ -7,6 +7,8 @@ from sqlalchemy.orm import joinedload
 from app import errors
 from app.models import NotificationTypeEnum, Organization, OrgStatusEnum, RoleEnum, User
 from app.notifications import (
+    REVIEW_TERM,
+    SUPPORT_EMAIL,
     create_notification,
     organization_dashboard_link,
     organization_edit_link,
@@ -79,7 +81,9 @@ def _notify_creator(db_session: AsyncSession, organization: Organization) -> Non
         link = organization_edit_link(organization.id)
         # Причина відхилення обов'язкова (OrganizationReview)
         message = (
-            f"Організацію «{organization.name}» відхилено. Причина: {organization.review_comment}"
+            f"Організацію «{organization.name}» відхилено. Причина: {organization.review_comment} "
+            "Виправте дані й подайте заявку повторно в профілі організації: повторний розгляд "
+            f"триває {REVIEW_TERM}. Питання щодо перевірки: {SUPPORT_EMAIL}."
         )
     create_notification(db_session, organization.created_by, type_, title, message, link=link)
 
