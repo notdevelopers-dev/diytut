@@ -38,9 +38,9 @@ const kyivTime = new Intl.DateTimeFormat('uk-UA', {
 
 const cellClass = 'px-2 py-2 align-middle'
 /** Колонка проєкту не зникає, коли таблицю на телефоні прокручують убік */
-const stickyCell = 'sticky left-0 z-10 w-[170px] max-w-[170px]'
+const stickyCell = 'sticky left-0 z-10 w-[140px] max-w-[140px]'
 const pagerButton =
-  'flex h-[22px] w-[33px] cursor-pointer items-center justify-center rounded-[5px] bg-[#C2D4EA] text-sm text-black transition-colors hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40'
+  'flex h-7 w-[33px] cursor-pointer items-center justify-center rounded-[5px] bg-[#C2D4EA] text-sm text-black transition-colors hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40'
 
 /**
  * «Мої заявки» (SCRUM-148, /my/applications) за макетом Figma «My applications»:
@@ -57,7 +57,7 @@ export const MyApplicationsPage = () => {
   const latest = useMyProjectRequestStatuses(projectIds)
 
   return (
-    <div className="mx-auto w-full max-w-[851px] px-3 py-6 sm:px-6">
+    <div className="mx-auto w-full max-w-[851px] px-3 py-6 lg:px-6">
       <h1 className="mb-6 w-fit rounded-[5px] bg-info px-5 py-0.5 text-3xl font-normal text-black">
         Мої заявки
       </h1>
@@ -102,7 +102,7 @@ export const MyApplicationsPage = () => {
           {/* Від планшета таблиця вміщається; на телефоні прокручується вбік, як у макеті */}
           <div className="overflow-x-auto">
             <table
-              className={`w-full min-w-[680px] border-collapse text-left text-sm text-black ${
+              className={`w-full min-w-[700px] border-collapse text-left text-sm text-black ${
                 isPlaceholderData ? 'opacity-60' : ''
               }`}
             >
@@ -143,7 +143,7 @@ export const MyApplicationsPage = () => {
                         >
                           <Link
                             to={`/projects/${request.project.id}`}
-                            className="block truncate rounded-[5px] border border-main bg-white px-3 py-0.5 text-center text-black no-underline hover:underline"
+                            className="flex min-h-7 items-center justify-center rounded-[5px] border border-main bg-white px-2 py-1 text-center leading-tight break-words text-black no-underline hover:underline"
                           >
                             {request.project.title}
                           </Link>
@@ -159,7 +159,7 @@ export const MyApplicationsPage = () => {
                                 )
                               }
                               aria-expanded={isMessageOpen}
-                              className="mt-1 h-[19px] w-[109px] cursor-pointer rounded-[5px] border border-main bg-white text-xs text-black hover:bg-[#DCECFF]"
+                              className="mt-1 flex h-6 w-[109px] cursor-pointer items-center justify-center rounded-[5px] border border-main bg-white text-xs text-black hover:bg-[#DCECFF]"
                             >
                               {isMessageOpen ? 'Сховати' : 'Переглянути'}
                             </button>
@@ -179,12 +179,12 @@ export const MyApplicationsPage = () => {
                         </td>
                         <td className={`${cellClass} text-center`}>
                           <span
-                            className={`inline-block w-[88px] rounded-[5px] py-0.5 text-xs ${badge.tone}`}
+                            className={`inline-flex h-6 w-[88px] items-center justify-center rounded-[5px] text-xs ${badge.tone}`}
                           >
                             {badge.label}
                           </span>
                         </td>
-                        <td className={`${cellClass} w-[156px] text-center`}>
+                        <td className={`${cellClass} w-[164px] text-center`}>
                           <MyRequestActions
                             request={request}
                             latest={latest.statuses.get(request.project.id)}
@@ -228,7 +228,7 @@ export const MyApplicationsPage = () => {
               >
                 ←
               </button>
-              <span className="flex h-[22px] min-w-[28px] items-center justify-center rounded-[5px] bg-[#DCECFF] px-1">
+              <span className="flex h-7 min-w-[28px] items-center justify-center rounded-[5px] bg-[#DCECFF] px-1">
                 {offset / MY_REQUESTS_PAGE_SIZE + 1}
               </span>
               <button

@@ -44,8 +44,10 @@ const formatCountdown = (seconds: number) => {
 const kyivToday = (now: number) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv' }).format(now)
 
-const outlineButton =
-  'mx-auto block h-[22px] w-[140px] cursor-pointer whitespace-nowrap rounded-[5px] border border-[#E14848] bg-white px-2 text-sm text-black transition-colors hover:bg-[#E14848]/10 disabled:cursor-wait'
+/** Кнопки дій однакового розміру: текст уміщається й стоїть по центру */
+const actionButton =
+  'mx-auto flex h-7 w-[148px] cursor-pointer items-center justify-center rounded-[5px] text-sm whitespace-nowrap text-black transition-colors'
+const outlineButton = `${actionButton} border border-[#E14848] bg-white hover:bg-[#E14848]/10 disabled:cursor-wait`
 
 interface MyRequestActionsProps {
   request: MyProjectJoinRequest
@@ -144,7 +146,7 @@ export const MyRequestActions = ({
         <p className="text-xs whitespace-nowrap text-black">
           Повторна заявка через:
         </p>
-        <p className="mx-auto mt-0.5 w-fit rounded-[5px] bg-[#C2D4EA] px-3 py-0.5 tabular-nums">
+        <p className="mx-auto mt-0.5 flex h-6 w-fit items-center rounded-[5px] bg-[#C2D4EA] px-3 tabular-nums">
           {formatCountdown(Math.ceil((reapplyAt - now) / 1000))}
         </p>
       </div>
@@ -160,7 +162,7 @@ export const MyRequestActions = ({
           createRequest.reset()
           setIsModalOpen(true)
         }}
-        className="mx-auto block h-[22px] w-[140px] cursor-pointer rounded-[5px] whitespace-nowrap bg-main px-2 text-sm text-black transition-colors hover:bg-main-hover"
+        className={`${actionButton} bg-main hover:bg-main-hover`}
       >
         Подати знову
       </button>
