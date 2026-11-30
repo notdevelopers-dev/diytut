@@ -1,7 +1,7 @@
 """Add project catalog indexes
 
 Revision ID: b778b1290f46
-Revises: 0288e417c1ea
+Revises: faa6a9221bd9
 Create Date: 2026-11-20 12:27:53.851410
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "b778b1290f46"
-down_revision: str | Sequence[str] | None = "0288e417c1ea"
+down_revision: str | Sequence[str] | None = "faa6a9221bd9"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

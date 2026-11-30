@@ -409,3 +409,32 @@ def too_many_roles(limit: int) -> HTTPException:
 
 def member_not_found() -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, "Member not found")
+
+
+# Склад організації (задача 505)
+
+
+def not_member_manager() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN,
+        "You do not have permission to manage members of this organization",
+    )
+
+
+def owner_cannot_be_removed() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN, "The owner cannot be removed from the organization"
+    )
+
+
+def owner_cannot_leave() -> HTTPException:
+    return HTTPException(status.HTTP_403_FORBIDDEN, "The owner cannot leave the organization")
+
+
+def role_requires_organization_request() -> HTTPException:
+    return field_error(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "role_id",
+        "role_not_supported",
+        "A role can be chosen only when accepting a request to join the organization",
+    )

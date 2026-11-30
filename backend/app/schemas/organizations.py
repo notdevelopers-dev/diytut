@@ -251,6 +251,34 @@ class OrganizationMemberRead(MemberRoleFields):
         )
 
 
+class MemberUser(BaseModel):
+    """Хто учасник: без контактів, як і в заявках на вступ."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    first_name: str | None
+    last_name: str
+    nickname: str | None
+    city_id: int | None
+
+
+class OrganizationMemberListItem(OrganizationMemberRead):
+    user: MemberUser
+
+    @classmethod
+    def from_membership(cls, membership: OrganizationMember) -> OrganizationMemberListItem:
+        return cls(
+            **OrganizationMemberRead.from_membership(membership).model_dump(),
+            user=MemberUser.model_validate(membership.user),
+        )
+
+
+class OrganizationMemberPage(BaseModel):
+    items: list[OrganizationMemberListItem]
+    total: int
+
+
 class OrganizationListItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
