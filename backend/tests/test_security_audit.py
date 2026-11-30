@@ -14,13 +14,13 @@ from app.models import (
     NotificationTypeEnum,
     Organization,
     OrganizationIgnoredUser,
-    OrganizationMember,
     OrgMemberRoleEnum,
     OrgStatusEnum,
     Project,
     ProjectStatusEnum,
     User,
 )
+from tests.conftest import add_org_member, org_member
 
 
 def _sign_in(client: TestClient, user_id: int) -> None:
@@ -87,7 +87,7 @@ def make_org(db, city_id: int, make_user):
                 status=status,
                 created_by=uid,
             )
-            org.members.append(OrganizationMember(user_id=uid, role=OrgMemberRoleEnum.owner))
+            org.members.append(org_member(org, uid, OrgMemberRoleEnum.owner))
             session.add(org)
             await session.flush()
             return org.id, uid
@@ -219,11 +219,7 @@ def test_unapproved_organization_projects_hidden_from_public_and_outsiders(
     member_id = make_user()
 
     async def add_member(session) -> None:
-        session.add(
-            OrganizationMember(
-                organization_id=hidden_org, user_id=member_id, role=OrgMemberRoleEnum.member
-            )
-        )
+        await add_org_member(session, hidden_org, member_id, OrgMemberRoleEnum.member)
 
     db(add_member)
     visible_id = _make_project(db, approved_org, title="Видимий проєкт")
@@ -236,7 +232,7 @@ def test_unapproved_organization_projects_hidden_from_public_and_outsiders(
     db(update_org_status)
 
     # Каталог показує лише проєкт схваленої організації
-    catalog_ids = [item["id"] for item in client.get("/api/projects").json()]
+    catalog_ids = [item["id"] for item in client.get("/api/projects").json()["items"]]
     assert catalog_ids == [visible_id]
 
     # Гість і сторонній користувач не бачать проєкт несхваленої/заблокованої організації

@@ -2,7 +2,8 @@ from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import event
+from sqlalchemy import event, select
+from sqlalchemy.orm import joinedload
 
 from app import auth
 from app.db import engine
@@ -11,12 +12,15 @@ from app.models import (
     City,
     Organization,
     OrganizationMember,
+    OrganizationRole,
     OrgMemberRoleEnum,
+    OrgPermissionEnum,
     OrgStatusEnum,
     User,
 )
 from app.schemas.organizations import _check_edrpou
 from app.services import organizations as organizations_service
+from tests.conftest import add_org_member, org_member
 
 # Справжні коди ЄДРПОУ з різних діапазонів алгоритму контрольної цифри
 VALID_EDRPOU = ["14360570", "21133352", "40075815", "00032106"]
@@ -108,8 +112,22 @@ def test_organization_is_created_and_linked_to_creator(
 
     organization = db(lambda session: session.get(Organization, body["id"]))
     assert organization.created_by == user_id
-    member = db(lambda session: session.get(OrganizationMember, (body["id"], user_id)))
-    assert member.role == "owner"
+    member = db(
+        lambda session: session.get(
+            OrganizationMember, (body["id"], user_id), options=[joinedload(OrganizationMember.role)]
+        )
+    )
+    assert member.role.system_key == "owner"
+    assert member.role.name == "Власник"
+    # Разом з організацією створюються всі її вбудовані ролі
+    roles = db(
+        lambda session: session.scalars(
+            select(OrganizationRole.system_key)
+            .where(OrganizationRole.organization_id == body["id"])
+            .order_by(OrganizationRole.system_key)
+        )
+    )
+    assert list(roles) == ["owner", "admin", "member"]
 
 
 def test_optional_fields_can_be_omitted(client: TestClient, form: dict, user_id: int) -> None:
@@ -149,10 +167,13 @@ def test_user_can_create_several_organizations(client: TestClient, form: dict) -
     assert first.status_code == 201
     assert second.status_code == 201
     # Творець — власник кожної з них; список іде від найдавнішої
-    assert client.get("/api/users/me/organizations").json() == [
-        {"id": first.json()["id"], "name": form["name"], "status": "pending", "role": "owner"},
-        {"id": second.json()["id"], "name": "Інший фонд", "status": "pending", "role": "owner"},
+    organizations = client.get("/api/users/me/organizations").json()
+    assert [(o["id"], o["name"], o["status"], o["role"]) for o in organizations] == [
+        (first.json()["id"], form["name"], "pending", "owner"),
+        (second.json()["id"], "Інший фонд", "pending", "owner"),
     ]
+    # Ролі в кожної організації свої
+    assert organizations[0]["role_id"] != organizations[1]["role_id"]
 
 
 def test_edrpou_must_be_unique(client: TestClient, form: dict, make_user) -> None:
@@ -254,7 +275,7 @@ def organization_id(client: TestClient, form: dict, user_id: int) -> int:
 
 def add_member(db, organization_id: int, user_id: int, role: OrgMemberRoleEnum) -> None:
     async def add(session) -> None:
-        session.add(OrganizationMember(organization_id=organization_id, user_id=user_id, role=role))
+        await add_org_member(session, organization_id, user_id, role)
 
     db(add)
 
@@ -349,6 +370,7 @@ def test_role_and_status_are_checked_per_organization(
             status=OrgStatusEnum.blocked,
             created_by=other_owner,
         )
+        other.members.append(org_member(other, other_owner, OrgMemberRoleEnum.owner))
         session.add(other)
         await session.flush()
         return other.id
@@ -575,11 +597,17 @@ def test_me_reports_organization_and_role(
 ) -> None:
     me = client.get("/api/auth/me").json()
 
-    assert me["organization"] == {
+    organization = me["organization"]
+    role_id = organization.pop("role_id")
+    assert isinstance(role_id, int)
+    assert organization == {
         "id": organization_id,
         "name": form["name"],
         "status": "pending",
         "role": "owner",
+        "role_name": "Власник",
+        # Власник має всі права
+        "permissions": [permission.value for permission in OrgPermissionEnum],
     }
 
 

@@ -7,13 +7,13 @@ from fastapi.testclient import TestClient
 from app.models import (
     City,
     Organization,
-    OrganizationMember,
     OrgMemberRoleEnum,
     OrgStatusEnum,
     Project,
     ProjectStatusEnum,
     User,
 )
+from tests.conftest import org_member
 
 STARTS_AT = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
 
@@ -78,7 +78,7 @@ def make_org(db, cities: tuple[int, int], make_user):
                 status=status,
                 created_by=user_id,
             )
-            org.members.append(OrganizationMember(user_id=user_id, role=OrgMemberRoleEnum.owner))
+            org.members.append(org_member(org, user_id, OrgMemberRoleEnum.owner))
             session.add(org)
             await session.flush()
             return org.id
@@ -120,7 +120,8 @@ def test_list_organizations_excludes_pending_and_other_unapproved(
 
     response = client.get("/api/organizations")
     assert response.status_code == 200
-    data = response.json()
+    assert response.json()["total"] == 1
+    data = response.json()["items"]
     org_ids = [item["id"] for item in data]
 
     assert org_approved in org_ids
@@ -136,19 +137,21 @@ def test_list_organizations_pagination(client: TestClient, make_org) -> None:
     for i in range(5):
         make_org(status=OrgStatusEnum.approved, name=f"Організація {i}")
 
-    res_all = client.get("/api/organizations?limit=10").json()
+    res_all = client.get("/api/organizations?limit=10").json()["items"]
     assert len(res_all) == 5
+    # total — уся кількість під фільтром, незалежно від limit і offset
+    assert client.get("/api/organizations?limit=2&offset=4").json()["total"] == 5
 
-    res_limit = client.get("/api/organizations?limit=2").json()
+    res_limit = client.get("/api/organizations?limit=2").json()["items"]
     assert len(res_limit) == 2
     assert res_limit[0]["id"] == res_all[0]["id"]
     assert res_limit[1]["id"] == res_all[1]["id"]
 
-    res_offset = client.get("/api/organizations?limit=2&offset=2").json()
+    res_offset = client.get("/api/organizations?limit=2&offset=2").json()["items"]
     assert len(res_offset) == 2
     assert res_offset[0]["id"] == res_all[2]["id"]
 
-    res_empty = client.get("/api/organizations?limit=2&offset=10").json()
+    res_empty = client.get("/api/organizations?limit=2&offset=10").json()["items"]
     assert res_empty == []
 
 
@@ -175,13 +178,13 @@ def test_list_organizations_filter_by_city(
     org1 = make_org(status=OrgStatusEnum.approved, city_id=c1)
     org2 = make_org(status=OrgStatusEnum.approved, city_id=c2)
 
-    res_c1 = client.get(f"/api/organizations?city_id={c1}").json()
+    res_c1 = client.get(f"/api/organizations?city_id={c1}").json()["items"]
     assert [o["id"] for o in res_c1] == [org1]
 
-    res_c2 = client.get(f"/api/organizations?city_id={c2}").json()
+    res_c2 = client.get(f"/api/organizations?city_id={c2}").json()["items"]
     assert [o["id"] for o in res_c2] == [org2]
 
-    res_empty = client.get("/api/organizations?city_id=999999").json()
+    res_empty = client.get("/api/organizations?city_id=999999").json()["items"]
     assert res_empty == []
 
 
@@ -213,7 +216,7 @@ def test_get_organization_details_200_with_projects(
             status=OrgStatusEnum.approved,
             created_by=owner_id,
         )
-        org.members.append(OrganizationMember(user_id=owner_id, role=OrgMemberRoleEnum.owner))
+        org.members.append(org_member(org, owner_id, OrgMemberRoleEnum.owner))
 
         p_published = _project(
             organization_id=0,
@@ -281,7 +284,7 @@ def test_get_organization_details_projects_isolated_by_organization(
             status=OrgStatusEnum.approved,
             created_by=u1,
         )
-        org1.members.append(OrganizationMember(user_id=u1, role=OrgMemberRoleEnum.owner))
+        org1.members.append(org_member(org1, u1, OrgMemberRoleEnum.owner))
         p1 = _project(organization_id=0, title="Проєкт 1", status=ProjectStatusEnum.published)
         org1.projects.append(p1)
 
@@ -293,7 +296,7 @@ def test_get_organization_details_projects_isolated_by_organization(
             status=OrgStatusEnum.approved,
             created_by=u2,
         )
-        org2.members.append(OrganizationMember(user_id=u2, role=OrgMemberRoleEnum.owner))
+        org2.members.append(org_member(org2, u2, OrgMemberRoleEnum.owner))
         p2 = _project(organization_id=0, title="Проєкт 2", status=ProjectStatusEnum.published)
         org2.projects.append(p2)
 

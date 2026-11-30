@@ -1,18 +1,27 @@
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Annotated, Any
+from urllib.parse import urlsplit
 
 from pydantic import (
     AfterValidator,
     BaseModel,
     BeforeValidator,
     ConfigDict,
+    Field,
     StringConstraints,
     field_validator,
 )
 
-from app.models import OrganizationMember, OrgMemberRoleEnum, OrgStatusEnum
+from app.models import (
+    OrganizationMember,
+    OrganizationRole,
+    OrgMemberRoleEnum,
+    OrgPermissionEnum,
+    OrgStatusEnum,
+)
 from app.schemas.projects import ProjectListItem
-from app.schemas.users import CityId, Phone, _empty_to_none
+from app.schemas.users import MAX_BIGINT, CityId, Phone, _empty_to_none
 
 EDRPOU_LENGTH = 8
 
@@ -52,6 +61,58 @@ OrganizationEmail = Annotated[
 Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 Edrpou = Annotated[str, StringConstraints(strip_whitespace=True), AfterValidator(_check_edrpou)]
 
+MAX_URL_LENGTH = 500
+MAX_SOCIAL_LINKS = 5
+
+
+def _check_url(value: str) -> str:
+    """Абсолютна адреса http(s) з доменом: її відкриває адміністратор і відвідувачі сторінки."""
+    try:
+        parts = urlsplit(value)
+        host = parts.hostname
+    except ValueError as error:
+        raise ValueError("Invalid URL") from error
+    if parts.scheme.lower() not in ("http", "https"):
+        raise ValueError("URL must start with http:// or https://")
+    if not host or "." not in host or any(char.isspace() for char in value):
+        raise ValueError("Invalid URL")
+    return value
+
+
+Url = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, max_length=MAX_URL_LENGTH),
+    AfterValidator(_check_url),
+]
+
+
+def _unique_links(links: list[str]) -> list[str]:
+    """Прибирає повтори, зберігаючи порядок, у якому посилання ввели."""
+    return list(dict.fromkeys(links))
+
+
+SocialLinks = Annotated[
+    list[Url], Field(max_length=MAX_SOCIAL_LINKS), AfterValidator(_unique_links)
+]
+
+
+def email_domain_matches_website(email: str, website: str | None) -> bool | None:
+    """Чи збігається домен пошти організації з доменом її сайту; None — сайту немає.
+
+    Піддомени з будь-якого боку теж збіг: info@kyiv.example.org і https://example.org.
+    """
+    if website is None:
+        return None
+    email_domain = email.rpartition("@")[2].lower().removeprefix("www.")
+    host = (urlsplit(website).hostname or "").lower().removeprefix("www.")
+    if not email_domain or not host:
+        return False
+    return (
+        email_domain == host
+        or email_domain.endswith(f".{host}")
+        or host.endswith(f".{email_domain}")
+    )
+
 
 class OrganizationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -62,10 +123,15 @@ class OrganizationCreate(BaseModel):
     city_id: CityId
     description: Annotated[Description | None, BeforeValidator(_empty_to_none)] = None
     edrpou: Annotated[Edrpou | None, BeforeValidator(_empty_to_none)] = None
+    website: Annotated[Url | None, BeforeValidator(_empty_to_none)] = None
+    social_links: SocialLinks = []
 
 
 # Поля, які в оновленні можна пропустити, але не можна передати як null
-_NOT_NULL_ON_UPDATE = ("email", "phone", "city_id")
+_NOT_NULL_ON_UPDATE = ("name", "email", "phone", "city_id", "social_links")
+
+# Поля, які перевіряє адміністратор: змінювати їх можна лише після відхилення (задача 509)
+REVIEWED_FIELDS = ("name", "edrpou")
 
 
 def _hide_null_in_schema(schema: dict[str, Any]) -> None:
@@ -82,17 +148,23 @@ def _hide_null_in_schema(schema: dict[str, Any]) -> None:
 class OrganizationUpdate(BaseModel):
     """Часткове оновлення: змінюються лише передані поля.
 
-    Назву й код ЄДРПОУ перевіряє адміністратор, тож змінювати їх не можна.
+    Назву й код ЄДРПОУ перевіряє адміністратор, тож змінити їх можна лише у відхиленої
+    організації (REVIEWED_FIELDS), перед повторною подачею; це перевіряє сервіс.
     """
 
     model_config = ConfigDict(extra="forbid", json_schema_extra=_hide_null_in_schema)
 
     # None тут означає лише «поле не передали»: явний null відхиляє валідатор нижче
+    name: OrganizationName | None = None
     email: OrganizationEmail | None = None
     phone: Phone | None = None
     city_id: CityId | None = None
-    # null або порожній рядок прибирає опис
+    # null або порожній рядок прибирає опис, код ЄДРПОУ чи сайт
     description: Annotated[Description | None, BeforeValidator(_empty_to_none)] = None
+    edrpou: Annotated[Edrpou | None, BeforeValidator(_empty_to_none)] = None
+    website: Annotated[Url | None, BeforeValidator(_empty_to_none)] = None
+    # Замінює весь список; [] прибирає всі посилання
+    social_links: SocialLinks | None = None
 
     @field_validator(*_NOT_NULL_ON_UPDATE)
     @classmethod
@@ -113,28 +185,55 @@ class OrganizationRead(BaseModel):
     city_id: int
     description: str | None
     edrpou: str | None
+    website: str | None
+    social_links: list[str]
     status: OrgStatusEnum
     created_at: datetime
 
 
-class OrganizationProfile(OrganizationRead):
-    """Профіль організації для її учасника разом із його роллю в ній."""
+_PERMISSION_ORDER = {permission: index for index, permission in enumerate(OrgPermissionEnum)}
 
-    role: OrgMemberRoleEnum
+
+def sorted_permissions(permissions: Iterable[OrgPermissionEnum]) -> list[OrgPermissionEnum]:
+    """Права в порядку OrgPermissionEnum: відповідь не залежить від порядку в запиті."""
+    return sorted(set(permissions), key=_PERMISSION_ORDER.__getitem__)
+
+
+class MemberRoleFields(BaseModel):
+    """Роль учасника в організації: що показати й що дозволити на фронтенді."""
+
+    # Ключ вбудованої ролі (owner, admin, member); null — власна роль організації. Права
+    # перевіряйте за permissions, а не за ключем: права адміністратора можна змінити
+    role: OrgMemberRoleEnum | None
+    role_id: int
+    role_name: str
+    permissions: list[OrgPermissionEnum]
+
+    @staticmethod
+    def of(role: OrganizationRole) -> dict[str, Any]:
+        return {
+            "role": role.system_key,
+            "role_id": role.id,
+            "role_name": role.name,
+            "permissions": sorted_permissions(role.effective_permissions),
+        }
+
+
+class OrganizationProfile(OrganizationRead, MemberRoleFields):
+    """Профіль організації для її учасника разом із його роллю й правами в ній."""
 
     @classmethod
     def from_membership(cls, membership: OrganizationMember) -> OrganizationProfile:
         organization = OrganizationRead.model_validate(membership.organization)
-        return cls(**organization.model_dump(), role=membership.role)
+        return cls(**organization.model_dump(), **MemberRoleFields.of(membership.role))
 
 
-class OrganizationMembership(BaseModel):
+class OrganizationMembership(MemberRoleFields):
     """Коротко про організацію користувача: чи показувати фронтенду режим організації."""
 
     id: int
     name: str
     status: OrgStatusEnum
-    role: OrgMemberRoleEnum
 
     @classmethod
     def from_membership(cls, membership: OrganizationMember) -> OrganizationMembership:
@@ -143,8 +242,107 @@ class OrganizationMembership(BaseModel):
             id=organization.id,
             name=organization.name,
             status=organization.status,
-            role=membership.role,
+            **MemberRoleFields.of(membership.role),
         )
+
+
+RoleName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
+Permissions = Annotated[
+    list[OrgPermissionEnum],
+    Field(max_length=len(OrgPermissionEnum) * 2),
+    AfterValidator(sorted_permissions),
+]
+
+
+class OrganizationRoleCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: RoleName
+    permissions: Permissions = []
+
+
+class OrganizationRoleUpdate(BaseModel):
+    """Часткове оновлення ролі: змінюються лише передані поля."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: RoleName | None = None
+    permissions: Permissions | None = None
+
+    @field_validator("name", "permissions")
+    @classmethod
+    def _not_null(cls, value: object) -> object:
+        # Не викликається для пропущених полів, лише для явно переданого null
+        if value is None:
+            raise ValueError("Field cannot be null")
+        return value
+
+
+class OrganizationRoleRead(BaseModel):
+    id: int
+    name: str
+    # Ключ вбудованої ролі; null — роль, яку створила сама організація
+    system_key: OrgMemberRoleEnum | None
+    # Для власника — усі права: його роль не змінюється
+    permissions: list[OrgPermissionEnum]
+    members_count: int
+
+    @classmethod
+    def from_role(cls, role: OrganizationRole, members_count: int) -> OrganizationRoleRead:
+        return cls(
+            id=role.id,
+            name=role.name,
+            system_key=role.system_key,
+            permissions=sorted_permissions(role.effective_permissions),
+            members_count=members_count,
+        )
+
+
+class MemberRoleUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role_id: Annotated[int, Field(gt=0, le=MAX_BIGINT)]
+
+
+class OrganizationMemberRead(MemberRoleFields):
+    user_id: int
+    joined_at: datetime
+
+    @classmethod
+    def from_membership(cls, membership: OrganizationMember) -> OrganizationMemberRead:
+        return cls(
+            user_id=membership.user_id,
+            joined_at=membership.joined_at,
+            **MemberRoleFields.of(membership.role),
+        )
+
+
+class MemberUser(BaseModel):
+    """Хто учасник: без контактів, як і в заявках на вступ."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    first_name: str | None
+    last_name: str
+    nickname: str | None
+    city_id: int | None
+
+
+class OrganizationMemberListItem(OrganizationMemberRead):
+    user: MemberUser
+
+    @classmethod
+    def from_membership(cls, membership: OrganizationMember) -> OrganizationMemberListItem:
+        return cls(
+            **OrganizationMemberRead.from_membership(membership).model_dump(),
+            user=MemberUser.model_validate(membership.user),
+        )
+
+
+class OrganizationMemberPage(BaseModel):
+    items: list[OrganizationMemberListItem]
+    total: int
 
 
 class OrganizationListItem(BaseModel):
@@ -160,7 +358,16 @@ class OrganizationListItem(BaseModel):
     created_at: datetime
 
 
+class OrganizationPage(BaseModel):
+    items: list[OrganizationListItem]
+    # Скільки всього схвалених організацій під фільтром, для пагінації
+    total: int
+
+
 class OrganizationDetailRead(OrganizationRead):
-    """Публічна сторінка організації (R-16): профіль і опубліковані проєкти."""
+    """Публічна сторінка організації (R-16): профіль і опубліковані проєкти.
+
+    Точні час і місце проєктів — лише для тих, хто має до них доступ (R-22).
+    """
 
     projects: list[ProjectListItem] = []

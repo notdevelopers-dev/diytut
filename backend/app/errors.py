@@ -103,6 +103,28 @@ def organization_already_reviewed() -> HTTPException:
     return HTTPException(status.HTTP_409_CONFLICT, "Organization request has already been reviewed")
 
 
+def organization_field_locked(field: str) -> HTTPException:
+    # Назву й ЄДРПОУ перевіряє адміністратор: після схвалення чи під час розгляду вони незмінні
+    return field_error(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        field,
+        "field_locked",
+        "This field can be changed only after the organization was rejected",
+    )
+
+
+def not_organization_owner() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN, "Only the organization owner can resubmit it for review"
+    )
+
+
+def organization_not_rejected() -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT, "Only a rejected organization can be resubmitted for review"
+    )
+
+
 def invalid_period(message: str) -> HTTPException:
     return HTTPException(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -297,4 +319,144 @@ def participants_miss_requirements(count: int) -> HTTPException:
 def applicant_already_member() -> HTTPException:
     return HTTPException(
         status.HTTP_409_CONFLICT, "Volunteer is already a member of this organization"
+    )
+
+
+def not_attendance_manager() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN, "Only organization owner or admin can confirm attendance"
+    )
+
+
+def project_not_finished() -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT, "Attendance can be confirmed only after the project has finished"
+    )
+
+
+def project_cancelled_no_attendance() -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT, "Attendance cannot be confirmed for a cancelled project"
+    )
+
+
+def attendance_not_found() -> HTTPException:
+    return HTTPException(status.HTTP_404_NOT_FOUND, "Attendance not found")
+
+
+def not_accepted_participants(user_ids: list[int]) -> HTTPException:
+    return field_error(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "entries",
+        "not_accepted_participants",
+        f"Users without an accepted application to this project: {user_ids}",
+    )
+
+
+def attendance_already_confirmed(user_ids: list[int]) -> HTTPException:
+    return field_error(
+        status.HTTP_409_CONFLICT,
+        "entries",
+        "attendance_already_confirmed",
+        f"Attendance is already confirmed for users: {user_ids}",
+    )
+
+
+# Ролі й права в організації (задача 508)
+
+
+def not_role_manager() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN, "You do not have permission to manage roles in this organization"
+    )
+
+
+def permission_not_held() -> HTTPException:
+    # Інакше учасник із правом призначати ролі видав би собі чи іншим будь-яке право
+    return field_error(
+        status.HTTP_403_FORBIDDEN,
+        "permissions",
+        "permission_not_held",
+        "You cannot grant permissions you do not have",
+    )
+
+
+def role_above_actor() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN, "You cannot manage a role with permissions you do not have"
+    )
+
+
+def owner_role_immutable() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN, "The owner role cannot be changed, assigned or deleted"
+    )
+
+
+def owner_membership_immutable() -> HTTPException:
+    return HTTPException(status.HTTP_403_FORBIDDEN, "The owner's role cannot be changed")
+
+
+def builtin_role_not_deletable() -> HTTPException:
+    return HTTPException(status.HTTP_403_FORBIDDEN, "Built-in roles cannot be deleted")
+
+
+def role_not_found() -> HTTPException:
+    return HTTPException(status.HTTP_404_NOT_FOUND, "Role not found")
+
+
+def unknown_role() -> HTTPException:
+    return field_error(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "role_id",
+        "role_not_found",
+        "Role not found in this organization",
+    )
+
+
+def role_name_taken() -> HTTPException:
+    return field_error(
+        status.HTTP_409_CONFLICT,
+        "name",
+        "role_name_taken",
+        "Organization already has a role with this name",
+    )
+
+
+def too_many_roles(limit: int) -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT, f"Organization cannot have more than {limit} custom roles"
+    )
+
+
+def member_not_found() -> HTTPException:
+    return HTTPException(status.HTTP_404_NOT_FOUND, "Member not found")
+
+
+# Склад організації (задача 505)
+
+
+def not_member_manager() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN,
+        "You do not have permission to manage members of this organization",
+    )
+
+
+def owner_cannot_be_removed() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN, "The owner cannot be removed from the organization"
+    )
+
+
+def owner_cannot_leave() -> HTTPException:
+    return HTTPException(status.HTTP_403_FORBIDDEN, "The owner cannot leave the organization")
+
+
+def role_requires_organization_request() -> HTTPException:
+    return field_error(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "role_id",
+        "role_not_supported",
+        "A role can be chosen only when accepting a request to join the organization",
     )
