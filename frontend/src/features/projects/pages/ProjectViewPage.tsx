@@ -26,18 +26,7 @@ import {
   projectsCatalogUrl,
 } from '@/features/projects/utils'
 import { getErrorStatus } from '@/lib/errors'
-import type { ProjectDetail, ProjectStatus } from '@/types/project'
-
-/**
- * Поля відповіді, які бекенд додає разом із приховуванням часу й місця (SCRUM-175,
- * R-22). Поки їх немає, дні беремо зі starts_at/ends_at, а приховуємо на фронтенді.
- */
-type ProjectWithEventDays = ProjectDetail &
-  Partial<{
-    starts_on: string | null
-    ends_on: string | null
-    details_hidden: boolean
-  }>
+import type { ProjectStatus } from '@/types/project'
 
 /** Позначка для проєкту, на який заявки вже не приймаються */
 const STATUS_NOTES: Partial<Record<ProjectStatus, string>> = {
@@ -60,12 +49,11 @@ export const ProjectViewPage = () => {
   const canHaveRequests = isAuthenticated && isProfileComplete
 
   const {
-    data: fetchedProject,
+    data: project,
     isLoading,
     error,
     refetch,
   } = useProject(Number.isInteger(projectId) ? projectId : 0)
-  const project = fetchedProject as ProjectWithEventDays | undefined
   const { data: organization } = useOrganization(project?.organization_id ?? 0)
   const { cities } = useCities()
   const { data: categoryItems = [] } = useCategories()
@@ -137,12 +125,9 @@ export const ProjectViewPage = () => {
     ? memberships?.find((m) => m.id === project.organization_id)
     : undefined
   const joinStatus = joinStatuses.statuses.get(project.id) ?? null
-  // Точні час і місце (R-22) бачать учасники організації й прийняті волонтери; так
-  // само їх приховує бекенд (details_hidden), коли повертає null
-  const showDetails =
-    project.details_hidden === undefined
-      ? Boolean(membership) || joinStatus?.status === 'accepted'
-      : !project.details_hidden
+  // Точні час і місце (R-22) бекенд віддає лише учасникам організації й прийнятим
+  // волонтерам; решті — null і details_hidden
+  const showDetails = !project.details_hidden
   const isOrganizer =
     membership?.role === 'owner' || membership?.role === 'admin'
   const statusNote = STATUS_NOTES[project.status]
@@ -150,10 +135,7 @@ export const ProjectViewPage = () => {
     isAuthLoading ||
     (canHaveRequests && (isMembershipsLoading || joinStatuses.isLoading))
 
-  const days = formatEventDays(
-    project.starts_on ?? project.starts_at,
-    project.ends_on ?? project.ends_at,
-  )
+  const days = formatEventDays(project.starts_on, project.ends_on)
   const time = formatEventTime(project.starts_at, project.ends_at)
   const workHours = formatWorkHours(project.volunteer_hours)
   const cityName = cities.find((city) => city.id === project.city_id)?.name
