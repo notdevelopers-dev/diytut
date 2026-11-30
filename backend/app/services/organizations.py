@@ -1,7 +1,7 @@
 from collections.abc import Callable
 
 from fastapi import HTTPException
-from sqlalchemy import Select, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -21,6 +21,7 @@ from app.models import (
 )
 from app.schemas.organizations import OrganizationCreate, OrganizationUpdate
 from app.services.cities import ensure_city_exists
+from app.services.project_visibility import projects_with_details
 
 # Вбудовані ролі нової організації: назва й права. Ті самі ролі міграція 0288e417c1ea
 # створила організаціям, що вже були. Права власника не зберігаються: він має всі
@@ -264,17 +265,21 @@ async def update_organization(
 
 async def list_approved_organizations(
     db_session: AsyncSession, *, limit: int, offset: int, city_id: int | None = None
-) -> list[Organization]:
-    """Публічний каталог (R-15): лише схвалені організації, нові спершу."""
-    query = select(Organization).where(Organization.status == OrgStatusEnum.approved)
+) -> tuple[list[Organization], int]:
+    """Публічний каталог (R-15): лише схвалені організації, нові спершу, і їх загальна
+    кількість під фільтром."""
+    filters = [Organization.status == OrgStatusEnum.approved]
     if city_id is not None:
-        query = query.where(Organization.city_id == city_id)
-    query = (
-        query.order_by(Organization.created_at.desc(), Organization.id.desc())
+        filters.append(Organization.city_id == city_id)
+    total = await db_session.scalar(select(func.count()).select_from(Organization).where(*filters))
+    organizations = await db_session.scalars(
+        select(Organization)
+        .where(*filters)
+        .order_by(Organization.created_at.desc(), Organization.id.desc())
         .limit(limit)
         .offset(offset)
     )
-    return list(await db_session.scalars(query))
+    return list(organizations), total or 0
 
 
 async def get_approved_organization(db_session: AsyncSession, organization_id: int) -> Organization:
@@ -291,8 +296,15 @@ async def get_approved_organization(db_session: AsyncSession, organization_id: i
 
 
 async def list_published_projects(
-    db_session: AsyncSession, organization_id: int, *, limit: int = 20, offset: int = 0
-) -> list[Project]:
+    db_session: AsyncSession,
+    organization_id: int,
+    user_id: int | None,
+    *,
+    limit: int = 20,
+    offset: int = 0,
+) -> tuple[list[Project], set[int]]:
+    """Опубліковані проєкти організації та id тих, чиї точні час і місце бачить
+    користувач (R-22)."""
     query = (
         select(Project)
         .where(
@@ -303,4 +315,5 @@ async def list_published_projects(
         .limit(limit)
         .offset(offset)
     )
-    return list(await db_session.scalars(query))
+    projects = list(await db_session.scalars(query))
+    return projects, await projects_with_details(db_session, user_id, projects)
