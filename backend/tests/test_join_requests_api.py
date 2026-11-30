@@ -12,11 +12,11 @@ from app.models import (
     Notification,
     NotificationTypeEnum,
     Organization,
-    OrganizationMember,
     OrgMemberRoleEnum,
     OrgStatusEnum,
     User,
 )
+from tests.conftest import add_org_member, org_member
 
 
 def sign_in(client: TestClient, user_id: int) -> None:
@@ -91,7 +91,7 @@ def make_org(db, city_id: int, make_user):
                 status=status,
                 created_by=owner_id,
             )
-            org.members.append(OrganizationMember(user_id=owner_id, role=OrgMemberRoleEnum.owner))
+            org.members.append(org_member(org, owner_id, OrgMemberRoleEnum.owner))
             session.add(org)
             await session.flush()
             return org.id
@@ -103,7 +103,7 @@ def make_org(db, city_id: int, make_user):
 
 def add_member(db, organization_id: int, user_id: int, role: OrgMemberRoleEnum) -> None:
     async def create(session) -> None:
-        session.add(OrganizationMember(organization_id=organization_id, user_id=user_id, role=role))
+        await add_org_member(session, organization_id, user_id, role)
         await session.flush()
 
     db(create)
@@ -286,22 +286,26 @@ def get_notifications(db, user_id: int) -> list[Notification]:
     return db(fetch)
 
 
-def test_owner_notified_about_new_request(client, make_org, make_user, db) -> None:
+def test_reviewers_notified_about_new_request(client, make_org, make_user, db) -> None:
     org_id, owner_id = make_org()
     admin_id = make_user()
     add_member(db, org_id, admin_id, OrgMemberRoleEnum.admin)
+    member_id = make_user()
+    add_member(db, org_id, member_id, OrgMemberRoleEnum.member)
     volunteer_id = make_user()
     sign_in(client, volunteer_id)
 
     client.post(join_url(org_id), json={})
 
-    [notification] = get_notifications(db, owner_id)
-    assert notification.type is NotificationTypeEnum.join_request_received
-    assert notification.link == f"/organization/join-requests?organization_id={org_id}"
-    assert "Фонд" in notification.message
-    assert notification.is_read is False
-    # Лише власнику (за задачею); волонтер сповіщення про власну дію не отримує
-    assert get_notifications(db, admin_id) == []
+    # Ті, хто може розглянути заявку: власник і адміністратор (право review_requests)
+    for reviewer_id in (owner_id, admin_id):
+        [notification] = get_notifications(db, reviewer_id)
+        assert notification.type is NotificationTypeEnum.join_request_received
+        assert notification.link == f"/organization/join-requests?organization_id={org_id}"
+        assert "Фонд" in notification.message
+        assert notification.is_read is False
+    # Учасник без права й волонтер (про власну дію) сповіщень не отримують
+    assert get_notifications(db, member_id) == []
     assert get_notifications(db, volunteer_id) == []
 
 

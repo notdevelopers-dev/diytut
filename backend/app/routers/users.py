@@ -6,6 +6,7 @@ from app.auth import CurrentUserId
 from app.db import DbSessionDep
 from app.schemas.join_requests import MyProjectJoinRequestRead
 from app.schemas.organizations import OrganizationMembership
+from app.schemas.projects import SHOW_DETAILS
 from app.schemas.users import MAX_INT32, UserProfileRead, UserUpdate
 from app.services.organizations import get_user_memberships
 from app.services.project_join_requests import list_my_project_requests
@@ -28,9 +29,12 @@ async def update_my_profile(
 
 @router.get("/me/organizations")
 async def read_my_organizations(
-    db_session: DbSessionDep, user_id: CurrentUserId
+    db_session: DbSessionDep,
+    user_id: CurrentUserId,
+    limit: Annotated[int, Query(ge=1, le=100)] = 100,
+    offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> list[OrganizationMembership]:
-    memberships = await get_user_memberships(db_session, user_id)
+    memberships = await get_user_memberships(db_session, user_id, limit=limit, offset=offset)
     return [OrganizationMembership.from_membership(m) for m in memberships]
 
 
@@ -41,5 +45,13 @@ async def read_my_project_requests(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> list[MyProjectJoinRequestRead]:
-    join_requests = await list_my_project_requests(db_session, user_id, limit=limit, offset=offset)
-    return [MyProjectJoinRequestRead.model_validate(request) for request in join_requests]
+    join_requests, visible = await list_my_project_requests(
+        db_session, user_id, limit=limit, offset=offset
+    )
+    # Контекст доходить до вкладеного project: точний час — лише для доступних проєктів
+    return [
+        MyProjectJoinRequestRead.model_validate(
+            request, context={SHOW_DETAILS: request.project_id in visible}
+        )
+        for request in join_requests
+    ]

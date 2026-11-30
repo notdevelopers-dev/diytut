@@ -1,15 +1,23 @@
 """Обкладинка проєкту (R-13): одне фото на проєкт, змінюють власник і адміни організації."""
 
 from fastapi import UploadFile
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import errors, storage
-from app.models import NotificationTypeEnum, OrganizationMember, OrgStatusEnum, Project
+from app.models import (
+    NotificationTypeEnum,
+    OrganizationMember,
+    OrgPermissionEnum,
+    OrgStatusEnum,
+    Project,
+)
 from app.notifications import create_notification, project_page_link
-from app.services.organizations import EDITOR_ROLES
+from app.services.organizations import permitted_member_ids, require_permission
 from app.services.project_join_requests import count_accepted, lock_project
-from app.services.projects import NOT_EDITABLE_STATUSES, get_managed_project
+from app.services.projects import NOT_EDITABLE_STATUSES, lock_managed_project
+
+# Фото — частина проєкту, тож його змінюють ті, хто може змінювати проєкт
+PHOTO_PERMISSION = OrgPermissionEnum.manage_projects
 
 # Тека для обкладинок у MEDIA_ROOT
 COVERS_FOLDER = "projects"
@@ -100,11 +108,9 @@ async def remove_photo_as_admin(
         return project, await count_accepted(db_session, project.id)
 
     project.cover_key = None
+    # Ті, хто може змінювати фото проєкту: саме їм треба знати, що з ним не так
     organizer_ids = await db_session.scalars(
-        select(OrganizationMember.user_id).where(
-            OrganizationMember.organization_id == project.organization_id,
-            OrganizationMember.role.in_(EDITOR_ROLES),
-        )
+        permitted_member_ids(project.organization_id, PHOTO_PERMISSION)
     )
     for organizer_id in organizer_ids:
         create_notification(
@@ -126,14 +132,32 @@ async def remove_photo_as_admin(
 async def _photo_project(
     db_session: AsyncSession, user_id: int, project_id: int, *, lock: bool
 ) -> tuple[OrganizationMember, Project]:
-    """Проєкт, обкладинку якого користувач може змінити: права як на редагування проєкту.
+    """Проєкт, обкладинку якого користувач може змінити: право manage_projects.
 
-    З lock=True рядки заблоковані до кінця транзакції, тож дві заміни фото не виконаються
-    одночасно й не видалять файл одна одної.
+    З lock=True — та сама перевірка, що й для редагування проєкту: рядки заблоковані до
+    кінця транзакції, тож дві заміни фото не виконаються одночасно й не видалять файл одна
+    одної. lock=False — попередня перевірка без блокувань перед обробкою зображення; перед
+    записом її повторюють з блокуванням.
     """
-    membership, project = await get_managed_project(
-        db_session, user_id, project_id, errors.not_project_editor, lock=lock
-    )
+    if lock:
+        membership, project = await lock_managed_project(
+            db_session, user_id, project_id, PHOTO_PERMISSION, errors.not_project_editor
+        )
+    else:
+        project = await db_session.get(Project, project_id)
+        if project is None:
+            raise errors.project_not_found()
+        membership = await require_permission(
+            db_session,
+            user_id,
+            project.organization_id,
+            PHOTO_PERMISSION,
+            errors.not_project_editor,
+            not_member=errors.project_not_found,
+        )
+        # require_permission без блокування статус організації не перевіряє
+        if membership.organization.status == OrgStatusEnum.blocked:
+            raise errors.organization_blocked()
     # Обкладинка завершеного чи скасованого проєкту вже нікого не залучить
     if project.status in NOT_EDITABLE_STATUSES:
         raise errors.project_not_editable()

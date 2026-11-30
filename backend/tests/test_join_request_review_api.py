@@ -3,6 +3,7 @@ from datetime import date
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from sqlalchemy.orm import joinedload
 
 from app import auth
 from app.models import (
@@ -17,6 +18,7 @@ from app.models import (
     OrgStatusEnum,
     User,
 )
+from tests.conftest import add_org_member, org_member
 
 
 def sign_in(client: TestClient, user_id: int) -> None:
@@ -84,7 +86,7 @@ def make_org(db, city_id: int, make_user):
                 status=status,
                 created_by=owner_id,
             )
-            org.members.append(OrganizationMember(user_id=owner_id, role=OrgMemberRoleEnum.owner))
+            org.members.append(org_member(org, owner_id, OrgMemberRoleEnum.owner))
             session.add(org)
             await session.flush()
             return org.id
@@ -96,7 +98,7 @@ def make_org(db, city_id: int, make_user):
 
 def add_member(db, organization_id: int, user_id: int, role: OrgMemberRoleEnum) -> None:
     async def create(session) -> None:
-        session.add(OrganizationMember(organization_id=organization_id, user_id=user_id, role=role))
+        await add_org_member(session, organization_id, user_id, role)
         await session.flush()
 
     db(create)
@@ -125,6 +127,7 @@ def get_membership(db, user_id: int, organization_id: int) -> OrganizationMember
     async def fetch(session) -> OrganizationMember | None:
         return await session.scalar(
             select(OrganizationMember)
+            .options(joinedload(OrganizationMember.role))
             .where(
                 OrganizationMember.user_id == user_id,
                 OrganizationMember.organization_id == organization_id,
@@ -167,7 +170,7 @@ def test_accept_adds_member_and_notifies(client, db, pending) -> None:
     membership = get_membership(db, pending["volunteer"], pending["org"])
     assert membership is not None
     assert membership.organization_id == pending["org"]
-    assert membership.role is OrgMemberRoleEnum.member
+    assert membership.role.system_key is OrgMemberRoleEnum.member
 
     [notification] = get_notifications(db, pending["volunteer"])
     assert notification.type is NotificationTypeEnum.join_request_accepted
@@ -340,7 +343,7 @@ def test_accept_when_applicant_already_member_here(client, db, pending) -> None:
     assert response.json() == {"detail": "Volunteer is already a member of this organization"}
     # Транзакцію відкочено: роль не змінилася, заявка на розгляді, сповіщення немає
     membership = get_membership(db, pending["volunteer"], pending["org"])
-    assert membership.role is OrgMemberRoleEnum.admin
+    assert membership.role.system_key is OrgMemberRoleEnum.admin
     assert get_request(db, pending["request"]).status is JoinRequestStatusEnum.pending
     assert get_notifications(db, pending["volunteer"]) == []
 

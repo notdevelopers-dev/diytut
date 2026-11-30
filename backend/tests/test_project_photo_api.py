@@ -18,13 +18,16 @@ from app.models import (
     NotificationTypeEnum,
     Organization,
     OrganizationMember,
+    OrganizationRole,
     OrgMemberRoleEnum,
+    OrgPermissionEnum,
     OrgStatusEnum,
     Project,
     ProjectStatusEnum,
     RoleEnum,
     User,
 )
+from tests.conftest import org_member
 
 pytestmark = pytest.mark.usefixtures("media_root")
 
@@ -96,7 +99,7 @@ def make_org(db, city_id: int):
                 created_by=next(iter(members)),
             )
             for user_id, role in members.items():
-                org.members.append(OrganizationMember(user_id=user_id, role=role))
+                org.members.append(org_member(org, user_id, role))
             session.add(org)
             await session.flush()
             return org.id
@@ -672,6 +675,46 @@ def test_finished_project_cover_cannot_change(
     assert load_project(db, project_id).cover_key == "projects/old.webp"
 
 
+def add_custom_member(db, organization_id: int, user_id: int, permissions: list[str]) -> None:
+    async def add(session) -> None:
+        role = OrganizationRole(
+            organization_id=organization_id, name=f"Роль {user_id}", permissions=permissions
+        )
+        session.add(role)
+        await session.flush()
+        session.add(
+            OrganizationMember(organization_id=organization_id, user_id=user_id, role_id=role.id)
+        )
+
+    db(add)
+
+
+@pytest.mark.parametrize(
+    ("permissions", "expected_status"),
+    [
+        ([OrgPermissionEnum.manage_projects.value], 200),
+        # Інші права, навіть широкі, фото змінювати не дозволяють
+        ([OrgPermissionEnum.edit_organization.value, OrgPermissionEnum.review_requests.value], 403),
+    ],
+    ids=["manage-projects", "other-permissions"],
+)
+def test_custom_role_needs_manage_projects(
+    client: TestClient,
+    db,
+    org,
+    make_user,
+    make_project,
+    permissions: list[str],
+    expected_status: int,
+) -> None:
+    user_id = make_user()
+    add_custom_member(db, org["org"], user_id, permissions)
+    project_id = make_project(org["org"])
+    sign_in(client, user_id)
+
+    assert upload(client, project_id, make_image()).status_code == expected_status
+
+
 def test_member_without_editor_role_gets_403(
     client: TestClient, org, make_project, media_root: Path
 ) -> None:
@@ -774,7 +817,7 @@ def test_cover_url_in_catalog_and_organization_page(client: TestClient, org, mak
     )
     without_cover = make_project(org["org"], status=ProjectStatusEnum.published)
 
-    catalog = client.get("/api/projects").json()
+    catalog = client.get("/api/projects").json()["items"]
     organization = client.get(f"/api/organizations/{org['org']}").json()
 
     for projects in (catalog, organization["projects"]):
@@ -825,8 +868,11 @@ def photo_notifications(db) -> list[Notification]:
 
 
 def test_platform_admin_removes_photo_and_notifies_organizers(
-    client: TestClient, db, org, make_project, media_root: Path, platform_admin: int
+    client: TestClient, db, org, make_user, make_project, media_root: Path, platform_admin: int
 ) -> None:
+    photographer = make_user()
+    add_custom_member(db, org["org"], photographer, [OrgPermissionEnum.manage_projects.value])
+    add_custom_member(db, org["org"], make_user(), [OrgPermissionEnum.review_requests.value])
     project_id = make_project(org["org"], status=ProjectStatusEnum.published)
     sign_in(client, org["owner"])
     cover_url = upload(client, project_id, make_image()).json()["cover_url"]
@@ -839,8 +885,9 @@ def test_platform_admin_removes_photo_and_notifies_organizers(
     assert not stored_file_path(media_root, cover_url).exists()
     assert load_project(db, project_id).cover_key is None
     notifications = photo_notifications(db)
-    # Власник і адмін організації, але не звичайний учасник
-    assert {n.user_id for n in notifications} == {org["owner"], org["admin"]}
+    # Ті, хто може змінювати фото: власник, адмін і учасник кастомної ролі з manage_projects,
+    # але не звичайний учасник і не роль без цього права
+    assert {n.user_id for n in notifications} == {org["owner"], org["admin"], photographer}
     for notification in notifications:
         assert notification.title == "Фото проєкту видалено"
         assert "«Прибирання парку»" in notification.message

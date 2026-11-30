@@ -20,7 +20,9 @@ from app import auth
 from app.config import settings
 from app.db import engine, get_db_session
 from app.main import app
+from app.models import Organization, OrganizationMember, OrgMemberRoleEnum
 from app.services import stats as stats_service
+from app.services.organizations import add_default_roles, get_system_role
 
 GOOGLE_CLAIMS = {
     "sub": "google-123",
@@ -116,3 +118,26 @@ def google_returns(monkeypatch: pytest.MonkeyPatch) -> Callable[[dict], None]:
         )
 
     return _set
+
+
+def org_member(
+    organization: Organization, user_id: int, key: OrgMemberRoleEnum = OrgMemberRoleEnum.member
+) -> OrganizationMember:
+    """Учасник нової, ще не збереженої організації з її вбудованою роллю key.
+
+    За першого виклику для організації створює її вбудовані ролі, як POST /api/organizations.
+    """
+    roles = {role.system_key: role for role in organization.roles} or add_default_roles(
+        organization
+    )
+    return OrganizationMember(user_id=user_id, role=roles[key])
+
+
+async def add_org_member(
+    session: AsyncSession, organization_id: int, user_id: int, key: OrgMemberRoleEnum
+) -> None:
+    """Додає учасника вже збереженої організації з її вбудованою роллю key."""
+    role = await get_system_role(session, organization_id, key)
+    session.add(
+        OrganizationMember(organization_id=organization_id, user_id=user_id, role_id=role.id)
+    )

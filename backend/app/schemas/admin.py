@@ -2,10 +2,17 @@ from datetime import date, datetime
 from ipaddress import IPv4Address, IPv6Address
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    StringConstraints,
+    computed_field,
+    model_validator,
+)
 
 from app.models import LoginMethodEnum, OrgStatusEnum, RoleEnum
-from app.schemas.organizations import OrganizationRead
+from app.schemas.organizations import OrganizationRead, email_domain_matches_website
 from app.schemas.users import CityRead, _empty_to_none
 
 ReviewComment = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
@@ -25,7 +32,11 @@ class UserBrief(BaseModel):
 
 
 class OrganizationRequest(OrganizationRead):
-    """Заявка на створення організації в тому вигляді, у якому її бачить адміністратор."""
+    """Заявка на створення організації в тому вигляді, у якому її бачить адміністратор.
+
+    Після повторної подачі (задача 509) reviewed_* описують попереднє рішення: так видно,
+    що заявку вже відхиляли й чому.
+    """
 
     city: CityRead
     creator: UserBrief
@@ -33,6 +44,13 @@ class OrganizationRequest(OrganizationRead):
     reviewed_at: datetime | None
     review_comment: str | None
     updated_at: datetime
+
+    @computed_field
+    @property
+    def email_domain_matches_website(self) -> bool | None:
+        """Підказка для перевірки: домен пошти організації збігається з її сайтом; None — сайту
+        немає. Безкоштовні поштові скриньки (gmail.com тощо) з сайтом не збігаються."""
+        return email_domain_matches_website(self.email, self.website)
 
 
 class OrganizationRequestPage(BaseModel):

@@ -79,7 +79,7 @@ async def remove_project_photo(
     project, accepted_count = await photos_service.remove_photo_as_admin(
         db_session, project_id, removal.reason
     )
-    return ProjectRead.from_project(project, accepted_count)
+    return ProjectRead.from_project(project, accepted_count, show_details=True)
 
 
 @router.get("/stats")

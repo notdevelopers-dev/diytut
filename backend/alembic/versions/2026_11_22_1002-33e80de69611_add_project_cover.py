@@ -1,7 +1,7 @@
 """Add project cover photo and notification about its removal
 
 Revision ID: 33e80de69611
-Revises: 021fe9d045e3
+Revises: b84f35a842d1
 Create Date: 2026-11-22 10:02:01.547199
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "33e80de69611"
-down_revision: str | Sequence[str] | None = "021fe9d045e3"
+down_revision: str | Sequence[str] | None = "b84f35a842d1"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -26,10 +26,10 @@ def upgrade() -> None:
     op.add_column("projects", sa.Column("cover_key", sa.Text(), nullable=True))
     # Нове значення enum автогенерація не бачить. У цій самій транзакції воно не
     # використовується, тож ADD VALUE тут безпечний. Порядок значень у БД — як у моделі
-    # (це перевіряє test_db_enum_matches_model): у кінці, після рішень адміністратора
+    # (це перевіряє test_db_enum_matches_model): у кінці
     op.execute(
         f"ALTER TYPE notificationtypeenum ADD VALUE IF NOT EXISTS '{NEW_NOTIFICATION_TYPE}' "
-        "AFTER 'organization_rejected'"
+        "AFTER 'organization_resubmitted'"
     )
 
 

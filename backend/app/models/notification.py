@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Text, false
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Text, desc, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
@@ -34,14 +34,22 @@ class NotificationTypeEnum(enum.StrEnum):
     hours_credited = enum.auto()
     # Волонтеру: сума підтверджених годин перейшла на новий рівень досвіду (R-27)
     level_up = enum.auto()
+    # Учаснику організації: йому призначили іншу роль або його роль видалили (задачі 505, 508)
+    member_role_changed = enum.auto()
+    # Колишньому учаснику: організація видалила його зі складу (задача 505)
+    member_removed = enum.auto()
     # Волонтеру й власнику організації: після нарахування годин можна залишити відгук (R-28)
     review_available = enum.auto()
     # Творцю організації: адміністратор платформи розглянув її за ЄДРПОУ (R-10);
     # причина відхилення — у message
     organization_approved = enum.auto()
     organization_rejected = enum.auto()
-    # Власнику й адмінам організації: адміністратор платформи видалив обкладинку проєкту
-    # (R-13), наприклад за скаргою; причина — у message
+    # Адміністраторам платформи: нова заявка на створення організації чи повторна подача
+    # після відхилення (задача 509)
+    organization_submitted = enum.auto()
+    organization_resubmitted = enum.auto()
+    # Учасникам організації з правом manage_projects: адміністратор платформи видалив
+    # обкладинку проєкту (R-13), наприклад за скаргою; причина — у message
     project_photo_removed = enum.auto()
 
 
@@ -54,6 +62,8 @@ class Notification(Base):
         # не потрібен, бо його покриває перший стовпець цього. Ім'я задане явно: конвенція
         # бере лише перший стовпець і дала б оманливе ix_notifications_user_id
         Index("ix_notifications_user_id_is_read", "user_id", "is_read"),
+        # Список сповіщень користувача, нові першими
+        Index("ix_notifications_user_created_id", "user_id", desc("created_at"), desc("id")),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
