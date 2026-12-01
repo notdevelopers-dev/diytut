@@ -13,6 +13,7 @@ from app.schemas.attendances import (
     AttendanceUpdate,
     ProjectParticipantAttendanceRead,
 )
+from app.schemas.feedbacks import ProjectFeedbackItem, ProjectFeedbackPage
 from app.schemas.join_requests import (
     JoinRequestCreate,
     JoinRequestRead,
@@ -30,6 +31,7 @@ from app.schemas.projects import (
 )
 from app.schemas.users import MAX_BIGINT, MAX_INT32
 from app.services import attendances as attendances_service
+from app.services import feedbacks as feedbacks_service
 from app.services import project_join_requests as join_requests_service
 from app.services import projects as service
 
@@ -253,3 +255,21 @@ async def update_attendance(
         db_session, user_id, project_id, volunteer_id, data
     )
     return AttendanceRead.model_validate(attendance)
+
+
+@router.get("/{project_id}/feedbacks")
+async def list_project_feedbacks(
+    project_id: ProjectId,
+    db_session: DbSessionDep,
+    user_id: OptionalUserId,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
+) -> ProjectFeedbackPage:
+    average_rating, total, items = await feedbacks_service.list_project_feedbacks(
+        db_session, project_id, user_id, limit=limit, offset=offset
+    )
+    return ProjectFeedbackPage(
+        average_rating=average_rating,
+        total=total,
+        items=[ProjectFeedbackItem.model_validate(feedback) for feedback in items],
+    )

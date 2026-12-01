@@ -460,3 +460,49 @@ def role_requires_organization_request() -> HTTPException:
         "role_not_supported",
         "A role can be chosen only when accepting a request to join the organization",
     )
+
+
+def not_project_feedback_author() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN,
+        "Only the participating volunteer can leave feedback about the project",
+    )
+
+
+def not_volunteer_feedback_author() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN,
+        "You do not have permission to leave feedback about volunteers of this organization",
+    )
+
+
+def feedback_about_self() -> HTTPException:
+    return HTTPException(status.HTTP_403_FORBIDDEN, "You cannot leave feedback about yourself")
+
+
+def feedback_requires_hours() -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT,
+        "Feedback can only be left when credited hours are greater than 0",
+    )
+
+
+def feedback_already_exists() -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT,
+        "Feedback for this side has already been submitted",
+    )
+
+
+def attendance_volunteer_deleted() -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT,
+        "Cannot leave feedback for a deleted user",
+    )
+
+
+def not_volunteer_feedback_viewer() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN,
+        "You do not have permission to view feedback about this volunteer",
+    )
