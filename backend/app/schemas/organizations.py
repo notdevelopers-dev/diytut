@@ -1,5 +1,6 @@
 from collections.abc import Iterable
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated, Any
 from urllib.parse import urlsplit
 
@@ -369,13 +370,22 @@ class OrganizationCardFields(BaseModel):
     created_at: datetime
 
 
-class OrganizationListItem(OrganizationCardFields):
+class OrganizationReputation(BaseModel):
+    """Репутація організації за її проєктами, крім прихованих (задача 512); рахує
+    app/services/organization_reputation.py. Значення за замовчуванням — «ще нічого немає»."""
+
+    # Відгуки волонтерів про проєкти; без відгуків average_rating — null, а не 0
+    average_rating: float | None = None
+    reviews_count: int = 0
+    # Підтверджені волонтерські години в її проєктах, зокрема знеособлені після видалення
+    # акаунта, і скільки різних волонтерів їх відпрацювали (участь із 0 годин не рахується)
+    volunteer_hours: Decimal = Decimal("0.00")
+    volunteers_count: int = 0
+
+
+class OrganizationListItem(OrganizationCardFields, OrganizationReputation):
     # Активних проєктів (опублікованих і ще не завершених), як у каталозі (задача 507)
     projects_count: int
-    # Відгуки волонтерів про проєкти організації, крім прихованих (задача 512); без відгуків
-    # average_rating — null, а не 0
-    average_rating: float | None
-    reviews_count: int
 
     @classmethod
     def from_organization(
@@ -383,17 +393,11 @@ class OrganizationListItem(OrganizationCardFields):
         organization: Organization,
         *,
         projects_count: int,
-        average_rating: float | None,
-        reviews_count: int,
+        reputation: OrganizationReputation,
     ) -> OrganizationListItem:
         """Картка каталогу: поля організації й пораховані для всієї сторінки лічильники."""
         fields = OrganizationCardFields.model_validate(organization).model_dump()
-        return cls(
-            **fields,
-            projects_count=projects_count,
-            average_rating=average_rating,
-            reviews_count=reviews_count,
-        )
+        return cls(**fields, **reputation.model_dump(), projects_count=projects_count)
 
 
 class OrganizationPage(BaseModel):
@@ -402,13 +406,10 @@ class OrganizationPage(BaseModel):
     total: int
 
 
-class OrganizationDetailRead(OrganizationRead):
+class OrganizationDetailRead(OrganizationRead, OrganizationReputation):
     """Публічна сторінка організації (R-16): профіль і опубліковані проєкти.
 
     Точні час і місце проєктів — лише для тих, хто має до них доступ (R-22).
     """
 
     projects: list[ProjectListItem] = []
-    # Як у списку організацій (задача 512); без відгуків average_rating — null
-    average_rating: float | None
-    reviews_count: int

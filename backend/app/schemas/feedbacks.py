@@ -136,4 +136,6 @@ class OrganizationFeedbackItem(ProjectFeedbackItem):
 class OrganizationFeedbackPage(BaseModel):
     average_rating: float | None
     total: int
+    # Скільки відгуків з кожною оцінкою (ключі "1"…"5" є завжди): для гістограми зірок
+    rating_distribution: dict[int, int]
     items: list[OrganizationFeedbackItem]

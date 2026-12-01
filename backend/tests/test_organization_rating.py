@@ -304,3 +304,72 @@ def test_feedbacks_of_not_approved_organization_are_404(
 
 def test_feedbacks_of_unknown_organization_are_404(client: TestClient) -> None:
     assert client.get("/api/organizations/999999999/feedbacks").status_code == 404
+
+
+# --- Години й волонтери ---
+
+
+def add_attendance(db, project_id: int, user_id: int | None, hours: str) -> None:
+    async def create(session) -> None:
+        session.add(Attendance(project_id=project_id, user_id=user_id, hours=Decimal(hours)))
+
+    db(create)
+
+
+def test_volunteer_hours_and_volunteers(
+    client: TestClient, db, make_user, make_org, make_project
+) -> None:
+    org_id = make_org()
+    first, second = make_project(org_id), make_project(org_id, ProjectStatusEnum.published)
+    regular, other = make_user(), make_user()
+    add_attendance(db, first, regular, "3")
+    # Той самий волонтер в іншому проєкті — одна людина
+    add_attendance(db, second, regular, "2.5")
+    add_attendance(db, second, other, "1")
+    # Знеособлений запис (акаунт видалено): години лишаються, людини немає
+    add_attendance(db, second, None, "4")
+    # 0 годин — не прийшов: ні годин, ні участі
+    add_attendance(db, first, make_user(), "0")
+    # Прихований проєкт не рахується
+    add_attendance(db, make_project(org_id, ProjectStatusEnum.hidden), make_user(), "10")
+
+    item = list_item(client, org_id)
+    detail = client.get(f"/api/organizations/{org_id}").json()
+
+    assert (item["volunteer_hours"], item["volunteers_count"]) == ("10.50", 2)
+    assert (detail["volunteer_hours"], detail["volunteers_count"]) == ("10.50", 2)
+
+
+def test_organization_without_participation(client: TestClient, make_org) -> None:
+    org_id = make_org()
+
+    item = list_item(client, org_id)
+
+    assert (item["volunteer_hours"], item["volunteers_count"]) == ("0.00", 0)
+
+
+# --- Розподіл оцінок ---
+
+
+def test_rating_distribution(client: TestClient, make_org, make_project, add_feedback) -> None:
+    org_id = make_org()
+    project_id = make_project(org_id)
+    for rating in (5, 5, 4, 1):
+        add_feedback(project_id, rating)
+    add_feedback(make_project(org_id, ProjectStatusEnum.hidden), 2)
+    add_feedback(project_id, 3, target=FeedbackTargetEnum.volunteer)
+
+    page = client.get(f"/api/organizations/{org_id}/feedbacks", params={"limit": 1}).json()
+
+    # Розподіл — за всіма відгуками, а не лише за сторінкою; ключі є для кожної оцінки
+    assert page["rating_distribution"] == {"1": 1, "2": 0, "3": 0, "4": 1, "5": 2}
+    assert page["total"] == 4
+
+
+def test_rating_distribution_without_reviews(client: TestClient, make_org) -> None:
+    org_id = make_org()
+
+    page = client.get(f"/api/organizations/{org_id}/feedbacks").json()
+
+    assert page["rating_distribution"] == {"1": 0, "2": 0, "3": 0, "4": 0, "5": 0}
+    assert (page["average_rating"], page["total"], page["items"]) == (None, 0, [])

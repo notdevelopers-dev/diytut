@@ -24,8 +24,8 @@ from app.schemas.organizations import (
 )
 from app.schemas.projects import ProjectListItem, ProjectPage
 from app.schemas.users import MAX_BIGINT, MAX_INT32
-from app.services import feedbacks as feedbacks_service
 from app.services import join_requests as join_requests_service
+from app.services import organization_reputation as reputation_service
 from app.services import organizations as service
 from app.services import project_join_requests as project_join_requests_service
 from app.services import projects as projects_service
@@ -99,19 +99,18 @@ async def list_organizations(
     )
     ids = [organization.id for organization in organizations]
     counts = await projects_service.count_active_projects(db_session, ids)
-    ratings = await feedbacks_service.organization_ratings(db_session, ids)
-    items = []
-    for organization in organizations:
-        rating = ratings.get(organization.id, feedbacks_service.NO_RATING)
-        items.append(
+    reputation = await reputation_service.organization_reputation(db_session, ids)
+    return OrganizationPage(
+        items=[
             OrganizationListItem.from_organization(
                 organization,
                 projects_count=counts.get(organization.id, 0),
-                average_rating=rating.average_rating,
-                reviews_count=rating.reviews_count,
+                reputation=reputation[organization.id],
             )
-        )
-    return OrganizationPage(items=items, total=total)
+            for organization in organizations
+        ],
+        total=total,
+    )
 
 
 @router.get("/me")
@@ -211,12 +210,10 @@ async def get_organization(
     projects, visible = await service.list_published_projects(
         db_session, organization_id, user_id, limit=projects_limit, offset=projects_offset
     )
-    ratings = await feedbacks_service.organization_ratings(db_session, [organization.id])
-    rating = ratings.get(organization.id, feedbacks_service.NO_RATING)
+    reputation = await reputation_service.organization_reputation(db_session, [organization.id])
     return OrganizationDetailRead(
         **OrganizationRead.model_validate(organization).model_dump(),
-        average_rating=rating.average_rating,
-        reviews_count=rating.reviews_count,
+        **reputation[organization.id].model_dump(),
         projects=[
             ProjectListItem.for_viewer(project, show_details=project.id in visible)
             for project in projects
@@ -231,12 +228,18 @@ async def list_organization_feedbacks(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> OrganizationFeedbackPage:
-    average_rating, total, items = await feedbacks_service.list_organization_feedbacks(
+    (
+        average_rating,
+        total,
+        distribution,
+        items,
+    ) = await reputation_service.list_organization_feedbacks(
         db_session, organization_id, limit=limit, offset=offset
     )
     return OrganizationFeedbackPage(
         average_rating=average_rating,
         total=total,
+        rating_distribution=distribution,
         items=[OrganizationFeedbackItem.from_feedback(feedback) for feedback in items],
     )
 
