@@ -1,6 +1,7 @@
 """Відгуки після підтвердженої участі з ненульовими годинами (R-28)."""
 
-from typing import Any
+from collections.abc import Iterable
+from typing import Any, NamedTuple
 
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.exc import IntegrityError
@@ -19,10 +20,15 @@ from app.models import (
     OrgPermissionEnum,
     OrgStatusEnum,
     Project,
+    ProjectStatusEnum,
     User,
 )
 from app.schemas.feedbacks import FeedbackCreate
-from app.services.organizations import get_user_membership, role_grants_any
+from app.services.organizations import (
+    get_approved_organization,
+    get_user_membership,
+    role_grants_any,
+)
 from app.services.project_join_requests import ensure_not_hidden, lock_project
 from app.services.projects import get_visible_project
 
@@ -123,6 +129,11 @@ async def create_feedback(
     return feedback
 
 
+def _rounded(average: Any) -> float | None:
+    """Середня оцінка з двома знаками після коми; без відгуків — None, а не 0."""
+    return round(float(average), 2) if average is not None else None
+
+
 async def _feedback_summary_and_items(
     db_session: AsyncSession,
     *filters: ColumnElement[bool],
@@ -139,7 +150,7 @@ async def _feedback_summary_and_items(
             .where(*filters)
         )
     ).one()
-    average = round(float(avg_rating), 2) if avg_rating is not None else None
+    average = _rounded(avg_rating)
     if total == 0 or offset >= total:
         return average, total, []
 
@@ -213,6 +224,75 @@ async def list_volunteer_feedbacks(
             joinedload(Feedback.attendance, innerjoin=True)
             .joinedload(Attendance.project, innerjoin=True)
             .joinedload(Project.organization, innerjoin=True),
+        ),
+        limit=limit,
+        offset=offset,
+    )
+
+
+# --- Рейтинг організації (задача 512) ---
+
+
+def _rated_project() -> ColumnElement[bool]:
+    """Чиї відгуки складають рейтинг організації: усіх її проєктів, крім прихованих —
+    прихований адміністратором проєкт публічно не існує, тож і його відгуки не рахуються й не
+    показуються. Запит має приєднати Project."""
+    return Project.status != ProjectStatusEnum.hidden
+
+
+class OrganizationRating(NamedTuple):
+    average_rating: float | None
+    reviews_count: int
+
+
+NO_RATING = OrganizationRating(None, 0)
+
+
+async def organization_ratings(
+    db_session: AsyncSession, organization_ids: Iterable[int]
+) -> dict[int, OrganizationRating]:
+    """Середня оцінка й кількість відгуків волонтерів про проєкти кожної з організацій, одним
+    запитом на всю сторінку списку; організацій без відгуків у словнику немає (NO_RATING)."""
+    ids = list(organization_ids)
+    if not ids:
+        return {}
+    rows = await db_session.execute(
+        select(Project.organization_id, func.avg(Feedback.rating), func.count(Feedback.id))
+        .select_from(Feedback)
+        .join(Feedback.attendance)
+        .join(Attendance.project)
+        .where(
+            Project.organization_id.in_(ids),
+            _rated_project(),
+            Feedback.target == FeedbackTargetEnum.project,
+        )
+        .group_by(Project.organization_id)
+    )
+    return {
+        organization_id: OrganizationRating(_rounded(average), count)
+        for organization_id, average, count in rows
+    }
+
+
+async def list_organization_feedbacks(
+    db_session: AsyncSession, organization_id: int, *, limit: int, offset: int
+) -> tuple[float | None, int, list[Feedback]]:
+    """Публічні відгуки волонтерів про проєкти схваленої організації, свіжіші першими.
+
+    Несхвалена організація публічно не існує: 404, як і для її сторінки (R-07).
+    """
+    await get_approved_organization(db_session, organization_id)
+    return await _feedback_summary_and_items(
+        db_session,
+        Attendance.project_id.in_(
+            select(Project.id).where(Project.organization_id == organization_id, _rated_project())
+        ),
+        Feedback.target == FeedbackTargetEnum.project,
+        load_options=(
+            joinedload(Feedback.author),
+            joinedload(Feedback.attendance, innerjoin=True).joinedload(
+                Attendance.project, innerjoin=True
+            ),
         ),
         limit=limit,
         offset=offset,

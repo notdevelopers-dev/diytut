@@ -372,14 +372,28 @@ class OrganizationCardFields(BaseModel):
 class OrganizationListItem(OrganizationCardFields):
     # Активних проєктів (опублікованих і ще не завершених), як у каталозі (задача 507)
     projects_count: int
+    # Відгуки волонтерів про проєкти організації, крім прихованих (задача 512); без відгуків
+    # average_rating — null, а не 0
+    average_rating: float | None
+    reviews_count: int
 
     @classmethod
     def from_organization(
-        cls, organization: Organization, *, projects_count: int
+        cls,
+        organization: Organization,
+        *,
+        projects_count: int,
+        average_rating: float | None,
+        reviews_count: int,
     ) -> OrganizationListItem:
-        """Картка каталогу: поля організації й порахована для всієї сторінки кількість."""
+        """Картка каталогу: поля організації й пораховані для всієї сторінки лічильники."""
         fields = OrganizationCardFields.model_validate(organization).model_dump()
-        return cls(**fields, projects_count=projects_count)
+        return cls(
+            **fields,
+            projects_count=projects_count,
+            average_rating=average_rating,
+            reviews_count=reviews_count,
+        )
 
 
 class OrganizationPage(BaseModel):
@@ -395,3 +409,6 @@ class OrganizationDetailRead(OrganizationRead):
     """
 
     projects: list[ProjectListItem] = []
+    # Як у списку організацій (задача 512); без відгуків average_rating — null
+    average_rating: float | None
+    reviews_count: int

@@ -6,6 +6,7 @@ from app import errors
 from app.auth import CurrentUserId, OptionalUserId
 from app.db import DbSessionDep
 from app.models import OrganizationMember, OrgPermissionEnum, ProjectStatusEnum
+from app.schemas.feedbacks import OrganizationFeedbackItem, OrganizationFeedbackPage
 from app.schemas.join_requests import (
     IgnoredUserRead,
     JoinRequestCreate,
@@ -23,6 +24,7 @@ from app.schemas.organizations import (
 )
 from app.schemas.projects import ProjectListItem, ProjectPage
 from app.schemas.users import MAX_BIGINT, MAX_INT32
+from app.services import feedbacks as feedbacks_service
 from app.services import join_requests as join_requests_service
 from app.services import organizations as service
 from app.services import project_join_requests as project_join_requests_service
@@ -95,14 +97,21 @@ async def list_organizations(
     organizations, total = await service.list_approved_organizations(
         db_session, limit=limit, offset=offset, city_id=city_id
     )
-    counts = await projects_service.count_active_projects(db_session, (o.id for o in organizations))
-    return OrganizationPage(
-        items=[
-            OrganizationListItem.from_organization(org, projects_count=counts.get(org.id, 0))
-            for org in organizations
-        ],
-        total=total,
-    )
+    ids = [organization.id for organization in organizations]
+    counts = await projects_service.count_active_projects(db_session, ids)
+    ratings = await feedbacks_service.organization_ratings(db_session, ids)
+    items = []
+    for organization in organizations:
+        rating = ratings.get(organization.id, feedbacks_service.NO_RATING)
+        items.append(
+            OrganizationListItem.from_organization(
+                organization,
+                projects_count=counts.get(organization.id, 0),
+                average_rating=rating.average_rating,
+                reviews_count=rating.reviews_count,
+            )
+        )
+    return OrganizationPage(items=items, total=total)
 
 
 @router.get("/me")
@@ -202,12 +211,33 @@ async def get_organization(
     projects, visible = await service.list_published_projects(
         db_session, organization_id, user_id, limit=projects_limit, offset=projects_offset
     )
+    ratings = await feedbacks_service.organization_ratings(db_session, [organization.id])
+    rating = ratings.get(organization.id, feedbacks_service.NO_RATING)
     return OrganizationDetailRead(
         **OrganizationRead.model_validate(organization).model_dump(),
+        average_rating=rating.average_rating,
+        reviews_count=rating.reviews_count,
         projects=[
             ProjectListItem.for_viewer(project, show_details=project.id in visible)
             for project in projects
         ],
+    )
+
+
+@router.get("/{organization_id}/feedbacks")
+async def list_organization_feedbacks(
+    organization_id: OrganizationId,
+    db_session: DbSessionDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
+) -> OrganizationFeedbackPage:
+    average_rating, total, items = await feedbacks_service.list_organization_feedbacks(
+        db_session, organization_id, limit=limit, offset=offset
+    )
+    return OrganizationFeedbackPage(
+        average_rating=average_rating,
+        total=total,
+        items=[OrganizationFeedbackItem.from_feedback(feedback) for feedback in items],
     )
 
 

@@ -629,9 +629,9 @@ def test_get_project_feedbacks_keeps_anonymised_author(client: TestClient, db, s
 
 @pytest.mark.parametrize(
     "status",
-    [ProjectStatusEnum.draft, ProjectStatusEnum.completed, ProjectStatusEnum.cancelled],
+    [ProjectStatusEnum.draft, ProjectStatusEnum.cancelled, ProjectStatusEnum.hidden],
 )
-def test_get_project_feedbacks_hides_non_published_projects_from_outsiders(
+def test_get_project_feedbacks_hides_non_public_projects_from_outsiders(
     client: TestClient, scenario, make_project, status: ProjectStatusEnum
 ) -> None:
     project_id = make_project(
@@ -644,6 +644,17 @@ def test_get_project_feedbacks_hides_non_published_projects_from_outsiders(
     sign_in(client, scenario["outsider"])
     assert client.get(f"/api/projects/{project_id}/feedbacks").status_code == 404
     sign_in(client, scenario["member"])
+    assert client.get(f"/api/projects/{project_id}/feedbacks").status_code == 200
+
+
+def test_get_project_feedbacks_of_completed_project_are_public(
+    client: TestClient, scenario, make_project
+) -> None:
+    """Відгуки завершеного проєкту показуються й на сторінці організації (задача 512)."""
+    project_id = make_project(
+        scenario["org"], status=ProjectStatusEnum.completed, published_at=STARTED_AT
+    )
+
     assert client.get(f"/api/projects/{project_id}/feedbacks").status_code == 200
 
 
