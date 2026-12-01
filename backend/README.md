@@ -347,7 +347,7 @@ Python + FastAPI + SQLAlchemy (async) + Alembic. Як підняти весь с
 
 Усі ендпоінти вимагають входу й працюють лише зі сповіщеннями поточного користувача: чуже сповіщення відповідає 404, як неіснуюче.
 
-- `GET /api/notifications?limit=50&offset=0` — сповіщення, нові першими; не більше 50 за запит.
+- `GET /api/notifications?unread=false&limit=50&offset=0` — сповіщення, нові першими; не більше 50 за запит. `unread=true` — лише непрочитані: центр сповіщень показує нове, не завантажуючи весь список.
 - `GET /api/notifications/unread-count` — `{"count": n}` для лічильника в шапці.
 - `PATCH /api/notifications/{id}/read` — позначити прочитаним; повторний виклик не є помилкою.
 - `POST /api/notifications/read-all` — позначити прочитаними всі; відповідь `{"updated": n}`.
