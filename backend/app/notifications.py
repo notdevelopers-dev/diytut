@@ -12,6 +12,11 @@ from app.models import Notification, NotificationTypeEnum
 # project_id… або JSONB payload), а шлях з type та id будує фронтенд; це потребує
 # міграції. Докладніше — у README, розділ «Сповіщення».
 #
+# Куди писати з питаннями щодо перевірки організації; показується у сповіщенні про відмову
+SUPPORT_EMAIL = "diytut-support@googlegroups.com"
+# Скільки триває розгляд заявки, зокрема повторної
+REVIEW_TERM = "до 3 робочих днів"
+
 # Сторінки кабінету організації отримують ?organization_id= так само, як /api/organizations/me:
 # користувач може належати до кількох організацій, і без id незрозуміло, котрої стосується
 # сповіщення.
@@ -35,6 +40,11 @@ def organization_join_requests_link(organization_id: int) -> str:
 def organization_page_link(organization_id: int) -> str:
     """Публічна сторінка організації (R-16)."""
     return f"/organizations/{organization_id}"
+
+
+def admin_organization_request_link(organization_id: int) -> str:
+    """Заявка на створення організації в адмін-панелі."""
+    return f"/admin?organization_id={organization_id}"
 
 
 def project_page_link(project_id: int) -> str:

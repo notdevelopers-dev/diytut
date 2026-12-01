@@ -1,4 +1,4 @@
-"""Ролі й права учасників організації (задача 508).
+"""Ролі й права учасників організації (задачі 508, 505).
 
 Кожна організація має вбудовані ролі (OrgMemberRoleEnum) і власні ролі з набором прав.
 Усі зміни ролей блокують спершу організацію, потім членство того, хто їх змінює
@@ -18,11 +18,14 @@ from sqlalchemy.orm import joinedload
 from app import errors
 from app.db import violated_constraint
 from app.models import (
+    NotificationTypeEnum,
+    Organization,
     OrganizationMember,
     OrganizationRole,
     OrgMemberRoleEnum,
     OrgPermissionEnum,
 )
+from app.notifications import create_notification, organization_dashboard_link
 from app.schemas.organizations import (
     MemberRoleUpdate,
     OrganizationRoleCreate,
@@ -63,7 +66,7 @@ async def _lock_role(
     )
 
 
-def _check_within_actor(actor: OrganizationMember, role: OrganizationRole) -> None:
+def check_within_actor(actor: OrganizationMember, role: OrganizationRole) -> None:
     # Керувати можна лише ролями, усі права яких є в того, хто керує: так не можна ні
     # підвищити когось вище за себе, ні понизити того, хто має більше прав
     if not role.effective_permissions <= actor.role.effective_permissions:
@@ -73,6 +76,54 @@ def _check_within_actor(actor: OrganizationMember, role: OrganizationRole) -> No
 def _check_grantable(actor: OrganizationMember, permissions: list[OrgPermissionEnum]) -> None:
     if not set(permissions) <= actor.role.effective_permissions:
         raise errors.permission_not_held()
+
+
+async def get_assignable_role(
+    db_session: AsyncSession, actor: OrganizationMember, organization_id: int, role_id: int
+) -> OrganizationRole:
+    """Роль цієї організації, яку actor може призначити учаснику; заблокована до кінця запиту.
+
+    Блокування: роль не видалять і не змінять її права, доки призначення не збережено.
+    """
+    role = await _lock_role(db_session, organization_id, role_id)
+    if role is None:
+        raise errors.unknown_role()
+    if role.is_owner:
+        raise errors.owner_role_immutable()
+    check_within_actor(actor, role)
+    return role
+
+
+async def lock_member(
+    db_session: AsyncSession, organization_id: int, member_id: int
+) -> OrganizationMember:
+    """Членство учасника разом із роллю, заблоковане до кінця запиту; не учасник — 404."""
+    member = await db_session.scalar(
+        select(OrganizationMember)
+        .options(joinedload(OrganizationMember.role, innerjoin=True))
+        .where(
+            OrganizationMember.organization_id == organization_id,
+            OrganizationMember.user_id == member_id,
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if member is None:
+        raise errors.member_not_found()
+    return member
+
+
+def notify_role_changed(
+    db_session: AsyncSession, organization: Organization, user_id: int, role_name: str
+) -> None:
+    create_notification(
+        db_session,
+        user_id,
+        NotificationTypeEnum.member_role_changed,
+        "Роль в організації змінено",
+        f"Ваша роль в організації «{organization.name}» тепер «{role_name}».",
+        link=organization_dashboard_link(organization.id),
+    )
 
 
 async def _members_count(db_session: AsyncSession, role_id: int) -> int:
@@ -162,7 +213,7 @@ async def update_role(
         raise errors.role_not_found()
     if role.is_owner:
         raise errors.owner_role_immutable()
-    _check_within_actor(actor, role)
+    check_within_actor(actor, role)
 
     changes = data.model_dump(exclude_unset=True)
     if "permissions" in changes:
@@ -188,14 +239,19 @@ async def delete_role(
     # видалених ролей, а ключі ролей віддаються фронтенду
     if role.system_key is not None:
         raise errors.builtin_role_not_deletable()
-    _check_within_actor(actor, role)
+    check_within_actor(actor, role)
 
     base_role = await get_system_role(db_session, organization_id, OrgMemberRoleEnum.member)
-    await db_session.execute(
+    moved = await db_session.scalars(
         update(OrganizationMember)
         .where(OrganizationMember.role_id == role.id)
         .values(role_id=base_role.id)
+        .returning(OrganizationMember.user_id)
     )
+    # Учасники видаленої ролі дізнаються про нову; той, хто видаляє, знає й так
+    for member_id in moved.all():
+        if member_id != user_id:
+            notify_role_changed(db_session, actor.organization, member_id, base_role.name)
     await db_session.delete(role)
     await db_session.commit()
 
@@ -209,30 +265,15 @@ async def set_member_role(
 ) -> OrganizationMember:
     """Призначає учаснику іншу роль. Роль власника не змінюється й не призначається."""
     actor = await _require_role_manager(db_session, user_id, organization_id)
-    member = await db_session.scalar(
-        select(OrganizationMember)
-        .options(joinedload(OrganizationMember.role, innerjoin=True))
-        .where(
-            OrganizationMember.organization_id == organization_id,
-            OrganizationMember.user_id == member_id,
-        )
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    if member is None:
-        raise errors.member_not_found()
+    member = await lock_member(db_session, organization_id, member_id)
     if member.role.is_owner:
         raise errors.owner_membership_immutable()
-
-    new_role = await _lock_role(db_session, organization_id, data.role_id)
-    if new_role is None:
-        raise errors.unknown_role()
-    if new_role.is_owner:
-        raise errors.owner_role_immutable()
-    _check_within_actor(actor, member.role)
-    _check_within_actor(actor, new_role)
+    check_within_actor(actor, member.role)
+    new_role = await get_assignable_role(db_session, actor, organization_id, data.role_id)
 
     if new_role.id != member.role_id:
         member.role = new_role
+        if member_id != user_id:
+            notify_role_changed(db_session, actor.organization, member_id, new_role.name)
         await db_session.commit()
     return member

@@ -234,7 +234,7 @@ def test_unapproved_organization_projects_hidden_from_public_and_outsiders(
     db(update_org_status)
 
     # Каталог показує лише проєкт схваленої організації
-    catalog_ids = [item["id"] for item in client.get("/api/projects").json()]
+    catalog_ids = [item["id"] for item in client.get("/api/projects").json()["items"]]
     assert catalog_ids == [visible_id]
 
     # Гість і сторонній користувач не бачать проєкт несхваленої/заблокованої організації

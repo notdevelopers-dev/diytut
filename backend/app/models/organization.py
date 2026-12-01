@@ -94,6 +94,11 @@ class Organization(Base):
     description: Mapped[str | None] = mapped_column(Text)
     # Необов'язковий; кілька NULL не порушують унікальність
     edrpou: Mapped[str | None] = mapped_column(Text, unique=True)
+    # Сайт і сторінки в соцмережах допомагають адміністратору перевірити організацію (задача 509)
+    website: Mapped[str | None] = mapped_column(Text)
+    social_links: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), default=list, server_default=text("'{}'")
+    )
     status: Mapped[OrgStatusEnum] = mapped_column(default=OrgStatusEnum.pending)
 
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))

@@ -103,6 +103,28 @@ def organization_already_reviewed() -> HTTPException:
     return HTTPException(status.HTTP_409_CONFLICT, "Organization request has already been reviewed")
 
 
+def organization_field_locked(field: str) -> HTTPException:
+    # Назву й ЄДРПОУ перевіряє адміністратор: після схвалення чи під час розгляду вони незмінні
+    return field_error(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        field,
+        "field_locked",
+        "This field can be changed only after the organization was rejected",
+    )
+
+
+def not_organization_owner() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN, "Only the organization owner can resubmit it for review"
+    )
+
+
+def organization_not_rejected() -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT, "Only a rejected organization can be resubmitted for review"
+    )
+
+
 def invalid_period(message: str) -> HTTPException:
     return HTTPException(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -409,6 +431,35 @@ def too_many_roles(limit: int) -> HTTPException:
 
 def member_not_found() -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, "Member not found")
+
+
+# Склад організації (задача 505)
+
+
+def not_member_manager() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN,
+        "You do not have permission to manage members of this organization",
+    )
+
+
+def owner_cannot_be_removed() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN, "The owner cannot be removed from the organization"
+    )
+
+
+def owner_cannot_leave() -> HTTPException:
+    return HTTPException(status.HTTP_403_FORBIDDEN, "The owner cannot leave the organization")
+
+
+def role_requires_organization_request() -> HTTPException:
+    return field_error(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "role_id",
+        "role_not_supported",
+        "A role can be chosen only when accepting a request to join the organization",
+    )
 
 
 def not_project_feedback_author() -> HTTPException:

@@ -6,6 +6,7 @@ from pydantic import (
     BaseModel,
     BeforeValidator,
     ConfigDict,
+    Field,
     StringConstraints,
     computed_field,
     model_validator,
@@ -18,7 +19,8 @@ from app.models import (
     ProjectStatusEnum,
 )
 from app.models.experience import ExperienceLevelEnum, level_for_hours
-from app.schemas.users import _empty_to_none
+from app.schemas.projects import EventDetails
+from app.schemas.users import MAX_BIGINT, _empty_to_none
 
 JoinRequestMessage = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
 
@@ -39,11 +41,16 @@ class JoinRequestReview(BaseModel):
     # Разом із відхиленням заявки на проєкт: волонтер більше не зможе подавати заявки
     # на проєкти цієї організації, доки вона не зніме ігнор
     ignore: bool = False
+    # Разом із прийняттям заявки на вступ: роль нового учасника (задача 505). Без неї —
+    # базова роль «Учасник»
+    role_id: Annotated[int | None, Field(gt=0, le=MAX_BIGINT)] = None
 
     @model_validator(mode="after")
     def ignore_only_with_rejection(self) -> JoinRequestReview:
         if self.ignore and self.status != JoinRequestStatusEnum.rejected:
             raise ValueError("A volunteer can be ignored only together with a rejection")
+        if self.role_id is not None and self.status != JoinRequestStatusEnum.accepted:
+            raise ValueError("A role can be chosen only together with an acceptance")
         return self
 
 
@@ -132,17 +139,16 @@ class ProjectJoinRequestRead(JoinRequestRead):
         )
 
 
-class JoinRequestProject(BaseModel):
-    """Коротко про проєкт у списку власних заявок волонтера."""
+class JoinRequestProject(EventDetails):
+    """Коротко про проєкт у списку власних заявок волонтера.
 
-    model_config = ConfigDict(from_attributes=True)
+    Точний час — лише після схвалення заявки (R-22), до того тільки дні події.
+    """
 
     id: int
     organization_id: int
     title: str
     status: ProjectStatusEnum
-    starts_at: datetime
-    ends_at: datetime
     is_online: bool
     city_id: int | None
 
