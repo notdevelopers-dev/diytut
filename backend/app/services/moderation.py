@@ -23,6 +23,7 @@ from app.models import (
 )
 from app.notifications import (
     SUPPORT_EMAIL,
+    NotificationPayload,
     create_notifications,
     organization_dashboard_link,
     project_page_link,
@@ -76,6 +77,7 @@ async def block_organization(
             reason,
         ),
         link=organization_dashboard_link(organization.id),
+        payload={"organization_id": organization.id, "reason": reason},
     )
     log_organization_action(
         db_session, admin_id, AdminActionEnum.organization_blocked, organization, reason
@@ -104,6 +106,7 @@ async def unblock_organization(
             reason,
         ),
         link=organization_dashboard_link(organization.id),
+        payload={"organization_id": organization.id, "reason": reason},
     )
     log_organization_action(
         db_session, admin_id, AdminActionEnum.organization_unblocked, organization, reason
@@ -193,6 +196,11 @@ async def hide_project(
             reason,
         ),
         link=project_page_link(project.id),
+        payload={
+            "organization_id": project.organization_id,
+            "project_id": project.id,
+            "reason": reason,
+        },
     )
     log_project_action(db_session, admin_id, AdminActionEnum.project_hidden, project, reason)
     await db_session.commit()
@@ -219,6 +227,11 @@ async def unhide_project(
             reason,
         ),
         link=project_page_link(project.id),
+        payload={
+            "organization_id": project.organization_id,
+            "project_id": project.id,
+            "reason": reason,
+        },
     )
     log_project_action(db_session, admin_id, AdminActionEnum.project_unhidden, project, reason)
     await db_session.commit()
@@ -273,6 +286,14 @@ async def delete_project(
     title = project.title
 
     managers = await _project_manager_ids(db_session, project)
+    # project_deleted отримують і організація, і волонтери, тож шлях з типу не визначити; він і
+    # не потрібен: сторінки проєкту вже немає. Тому без посилання для всіх, а project_id лишається
+    # в payload лише як довідка
+    payload: NotificationPayload = {
+        "organization_id": project.organization_id,
+        "project_id": project.id,
+        "reason": reason,
+    }
     create_notifications(
         db_session,
         managers,
@@ -283,7 +304,7 @@ async def delete_project(
             f"відгуками. {_QUESTIONS}",
             reason,
         ),
-        link=organization_dashboard_link(project.organization_id),
+        payload=payload,
     )
     volunteers, credited = await _affected_volunteers(db_session, project.id)
     # Учасник організації вже отримав сповіщення для організації
@@ -295,6 +316,7 @@ async def delete_project(
         NotificationTypeEnum.project_deleted,
         "Проєкт видалено",
         _with_reason(f"{deleted} Години, нараховані за цей проєкт, анульовано.", reason),
+        payload=payload,
     )
     create_notifications(
         db_session,
@@ -302,6 +324,7 @@ async def delete_project(
         NotificationTypeEnum.project_deleted,
         "Проєкт видалено",
         _with_reason(deleted, reason),
+        payload=payload,
     )
 
     log_project_action(db_session, admin_id, AdminActionEnum.project_deleted, project, reason)

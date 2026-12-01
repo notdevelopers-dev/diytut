@@ -95,8 +95,13 @@ async def list_organizations(
     organizations, total = await service.list_approved_organizations(
         db_session, limit=limit, offset=offset, city_id=city_id
     )
+    counts = await projects_service.count_active_projects(db_session, (o.id for o in organizations))
     return OrganizationPage(
-        items=[OrganizationListItem.model_validate(org) for org in organizations], total=total
+        items=[
+            OrganizationListItem.from_organization(org, projects_count=counts.get(org.id, 0))
+            for org in organizations
+        ],
+        total=total,
     )
 
 

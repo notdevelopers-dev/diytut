@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
@@ -91,14 +91,32 @@ def _escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+def active_project_filters() -> list[ColumnElement[bool]]:
+    """Активний проєкт: опублікований і ще не завершився. Так його рахують каталог,
+    статистика платформи й кількість проєктів у списку організацій."""
+    return [Project.status == ProjectStatusEnum.published, Project.ends_at > func.now()]
+
+
 def _catalog_filters() -> list[ColumnElement[bool]]:
-    """Що потрапляє в каталог: опубліковані проєкти схвалених організацій, які ще не
-    завершилися. Запит має приєднати Project.organization."""
-    return [
-        Project.status == ProjectStatusEnum.published,
-        Organization.status == OrgStatusEnum.approved,
-        Project.ends_at > func.now(),
-    ]
+    """Що потрапляє в каталог: активні проєкти схвалених організацій. Запит має приєднати
+    Project.organization."""
+    return [*active_project_filters(), Organization.status == OrgStatusEnum.approved]
+
+
+async def count_active_projects(
+    db_session: AsyncSession, organization_ids: Iterable[int]
+) -> dict[int, int]:
+    """Скільки активних проєктів у кожної з організацій (задача 507); без проєктів — немає
+    в словнику. Один запит на всю сторінку списку."""
+    ids = list(organization_ids)
+    if not ids:
+        return {}
+    rows = await db_session.execute(
+        select(Project.organization_id, func.count())
+        .where(Project.organization_id.in_(ids), *active_project_filters())
+        .group_by(Project.organization_id)
+    )
+    return {organization_id: count for organization_id, count in rows}
 
 
 async def list_active_projects(
@@ -418,6 +436,7 @@ async def _notify_about_changes(
             f"Організація «{organization_name}» оновила проєкт «{project.title}». "
             f"Змінено: {', '.join(labels)}. Подробиці — на сторінці проєкту.",
             link=project_page_link(project.id),
+            payload={"organization_id": project.organization_id, "project_id": project.id},
         )
 
 

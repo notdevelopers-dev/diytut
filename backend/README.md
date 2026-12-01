@@ -50,7 +50,7 @@ Python + FastAPI + SQLAlchemy (async) + Alembic. Як підняти весь с
 - Назву й код ЄДРПОУ перевіряє адміністратор, тож змінити їх можна лише у відхиленої (`rejected`) організації, перед повторною подачею. В інших статусах зміна дає 422 з `type: field_locked` для цього поля; те саме значення, що вже збережене, приймається, тож форма може надсилати всі поля. Чужий код ЄДРПОУ — 409, як і під час створення.
 - `POST /api/organizations/{id}/resubmit` — повторна подача відхиленої організації на перевірку: `rejected` → `pending`, відповідь — профіль, як у `GET /api/organizations/me`. Лише власник (інші учасники — 403, не учасник — 404) і лише для `rejected` (інакше 409). Редагування саме по собі заявку не подає. Поля `reviewed_*` і `review_comment` лишаються з попереднього розгляду, щоб адміністратор бачив причину відмови; усім адміністраторам платформи надсилається `organization_resubmitted`.
 - Змінювати профіль можна лише з правом `edit_organization` і лише поки організацію не заблоковано; інакше 403. Рядки членства, організації й ролі блокуються до збереження змін, тож роль, її права й статус не можуть змінитися між перевіркою й записом.
-- `GET /api/organizations?city_id=&limit=20&offset=0` — публічний каталог (R-15): лише схвалені організації, нові першими. Відповідь — `items` і `total` (скільки всього під фільтром) для пагінації.
+- `GET /api/organizations?city_id=&limit=20&offset=0` — публічний каталог (R-15): лише схвалені організації, нові першими. Відповідь — `items` і `total` (скільки всього під фільтром) для пагінації. Кожна організація має `projects_count` — скільки в неї активних проєктів (опублікованих і ще не завершених, як у каталозі проєктів); рахується одним запитом на всю сторінку (задача 507).
 - Режим організації на сайті — стан фронтенду, а не сесії: права перевіряються за членством і роллю в БД, тож окремого входу в організацію чи виходу з неї на бекенді немає. Вихід з акаунта — `POST /api/auth/logout`.
 
 ## Ролі й права в організації
@@ -295,51 +295,53 @@ Python + FastAPI + SQLAlchemy (async) + Alembic. Як підняти весь с
 
 ## Сповіщення
 
-- Сповіщення в застосунку зберігаються в `notifications`: адресат (`user_id`), `type`, `title`, `message`, `is_read`, необов'язковий `link` (відносний шлях на фронтенді) і `created_at`.
+- Сповіщення в застосунку зберігаються в `notifications`: адресат (`user_id`), `type`, `title`, `message`, `is_read`, `payload` (id пов'язаних об'єктів, див. [Куди веде сповіщення](#куди-веде-сповіщення)), застарілий `link` (готовий шлях на фронтенді) і `created_at`.
 - `type` — enum у БД, тож новий тип сповіщення потребує міграції. Типи покривають рішення, зміни статусів і нарахування, які волонтер має бачити в сповіщеннях:
   - учасникам організації з правом `review_requests` — нова заявка на вступ чи на проєкт і скасування заявки на проєкт волонтером (`join_request_received`, `join_request_cancelled`);
   - волонтеру — рішення щодо заявки на вступ чи на проєкт, скасування проєкту, нарахування годин (зокрема 0) і новий рівень досвіду (`join_request_accepted`, `join_request_rejected`, `project_cancelled`, `hours_credited`, `level_up`);
   - волонтеру зі схваленою заявкою чи заявкою на розгляді — зміна дати, часу, місця чи кількості годин опублікованого проєкту (`project_updated`, кому саме — див. [Проєкти](#проєкти));
-  - обом сторонам — можливість залишити відгук після нарахування годин (`review_available`);
+  - волонтеру — можливість залишити відгук про проєкт після нарахування годин (`review_available`); учасникам організації з правом `leave_reviews` — відгук про волонтерів (`volunteer_review_available`, до задачі 507 це теж був `review_available`);
   - творцю організації — рішення адміністратора платформи; причина відхилення пишеться в `message` (`organization_approved`, `organization_rejected`).
   - адміністраторам платформи — нова заявка на створення організації й повторна подача після відмови (`organization_submitted`, `organization_resubmitted`).
   - власнику організації — блокування й розблокування адміністратором; причина в `message` (`organization_blocked`, `organization_unblocked`).
   - учасникам організації з правом `manage_projects` — приховування, повернення й видалення проєкту адміністратором (`project_hidden`, `project_unhidden`, `project_deleted`); волонтерам із заявками чи участю — видалення проєкту (`project_deleted`).
   - учаснику організації — нова роль і видалення зі складу (`member_role_changed`, `member_removed`).
 - Композитний індекс `(user_id, is_read)` обслуговує лічильник непрочитаних і список сповіщень користувача; окремого індексу на `user_id` немає, бо його покриває цей.
-- Типи `join_request_*` спільні для заявок на вступ до організації й на проєкт: що саме, видно з тексту й посилання. Якщо фронтенду треба розрізняти їх за типом, потрібні окремі значення enum і міграція.
+- Типи `join_request_*` спільні для заявок на вступ до організації й на проєкт: заявку на проєкт видно з `project_id` у `payload`.
 - Сповіщення видаляються разом з користувачем.
 - Сповіщення створює `create_notification` з `app/notifications.py`. Вона лише додає запис у сесію, а зберігає його `commit` того, хто викликав: сповіщення з'являється разом із подією, про яку повідомляє, і зникає разом із нею за відкату.
-- Шляхи для `link` будують функції там само. **Їх ще має підтвердити фронтенд**, частини маршрутів там поки немає; змінювати їх лише разом із маршрутами фронтенду.
+- `payload` і застарілий `link` передаються в `create_notification` (`payload` — `NotificationPayload`, ключі зі значенням `None` не зберігаються). Шляхи для `link` будують функції там само.
 - Зараз сповіщення надсилаються творцю організації, коли адміністратор платформи її схвалює чи відхиляє, а також про заявки на вступ і на проєкти та про зміни опублікованих проєктів (див. відповідні розділи).
 
-### Посилання: тимчасове рішення
+### Куди веде сповіщення
 
-Зараз бекенд формує готовий шлях на фронтенді й зберігає його в `link`, бо так задумано в моделі. Це найпростіше, але має недоліки: бекенд мусить знати маршрути фронтенду, а після їх зміни вже збережені сповіщення ведуть на старі адреси.
+Шлях на фронтенді будується з `type` і `payload` (задача 507). У `payload` — id пов'язаних об'єктів, тож збережені сповіщення не застаріють після зміни маршрутів, а бекенд не мусить їх знати.
 
-| `type` | `link` |
-| --- | --- |
-| `organization_approved` | `/organization?organization_id={id}` |
-| `organization_rejected` | `/organization/edit?organization_id={id}` |
-| `join_request_received` (заявка на вступ) | `/organization/join-requests?organization_id={id}` |
-| `join_request_accepted`, `join_request_rejected` (заявка на вступ) | `/organizations/{id}` |
-| `join_request_received`, `join_request_cancelled` (заявка на проєкт) | `/organization/projects/{project_id}/join-requests?organization_id={id}` |
-| `join_request_accepted`, `join_request_rejected` (заявка на проєкт) | `/projects/{project_id}` |
-| `project_updated` | `/projects/{project_id}` |
-| `hours_credited` | `/projects/{project_id}` |
-| `level_up` | без посилання |
-| `member_role_changed` | `/organization?organization_id={id}` |
-| `member_removed` | `/organizations/{id}` |
-| `organization_submitted`, `organization_resubmitted` | `/admin?organization_id={id}` |
-| `review_available` | волонтеру: `/projects/{project_id}`; організації: `/organization/projects/{project_id}/attendances?organization_id={id}` |
-| `organization_blocked`, `organization_unblocked` | `/organization?organization_id={id}` |
-| `project_hidden`, `project_unhidden` | `/projects/{project_id}` |
-| `project_deleted` (організації) | `/organization?organization_id={id}` |
-| `project_deleted` (волонтеру) | без посилання |
+- `payload` в API завжди має всі ключі: `organization_id`, `project_id`, `join_request_id` і `reason` — причину чи коментар адміністратора платформи (у `message` вона теж є, останнім реченням). Ключ, що не стосується сповіщення, — `null`. У БД (JSONB з CHECK на об'єкт) зберігаються лише заповнені.
+- Кожен тип має одного адресата, тож шлях однозначно визначають тип і `payload`. Виняток — `project_deleted`, яке отримують і організація, і волонтери: тому воно без посилання для всіх, сторінки проєкту однаково вже немає.
+- Сповіщення, створені до задачі 507, отримали `organization_id` і `project_id` з `link` міграцією `6dac5e0ff5d6`; `join_request_id` і `reason` у них немає.
 
-Сторінки кабінету організації отримують `?organization_id=`, як і `/api/organizations/me`: користувач може належати до кількох організацій, і без id незрозуміло, котрої стосується сповіщення. Фронтенд, який поки не знає про кілька організацій, може цей параметр ігнорувати.
+| `type` | `payload` | Шлях |
+| --- | --- | --- |
+| `join_request_received` (без `project_id`) | `organization_id`, `join_request_id` | `/organization/join-requests?organization_id={organization_id}` |
+| `join_request_received`, `join_request_cancelled` (з `project_id`) | `organization_id`, `project_id`, `join_request_id` | `/organization/projects/{project_id}/join-requests?organization_id={organization_id}` |
+| `join_request_accepted`, `join_request_rejected` (без `project_id`) | `organization_id`, `join_request_id` | `/organizations/{organization_id}` |
+| `join_request_accepted`, `join_request_rejected` (з `project_id`) | `organization_id`, `project_id`, `join_request_id` | `/projects/{project_id}` |
+| `project_updated`, `hours_credited`, `review_available` | `organization_id`, `project_id` | `/projects/{project_id}` |
+| `volunteer_review_available` | `organization_id`, `project_id` | `/organization/projects/{project_id}/attendances?organization_id={organization_id}` |
+| `level_up` | — | без посилання |
+| `member_role_changed` | `organization_id` | `/organization?organization_id={organization_id}` |
+| `member_removed` | `organization_id` | `/organizations/{organization_id}` |
+| `organization_approved` | `organization_id` | `/organization?organization_id={organization_id}` |
+| `organization_rejected` | `organization_id`, `reason` | `/organization/edit?organization_id={organization_id}` |
+| `organization_submitted`, `organization_resubmitted` | `organization_id` | `/admin?organization_id={organization_id}` |
+| `organization_blocked`, `organization_unblocked` | `organization_id`, `reason` (у розблокування — лише якщо є коментар) | `/organization?organization_id={organization_id}` |
+| `project_hidden`, `project_unhidden` | `organization_id`, `project_id`, `reason` (у повернення — лише якщо є коментар) | `/projects/{project_id}` |
+| `project_deleted` | `organization_id`, `project_id`, `reason` | без посилання |
 
-Якщо шляхи не підходять, їх треба узгодити й змінити в `app/notifications.py`. Якщо підхід не підходить загалом, архітектурно чистіше зберігати замість шляху id пов'язаних об'єктів (окремі колонки `organization_id`, `project_id`… або JSONB `payload`), а шлях з `type` та id будуватиме фронтенд. Це потребує міграції, тож варто вирішити до того, як сповіщень із посиланнями стане багато.
+Сторінки кабінету організації отримують `?organization_id=`, як і `/api/organizations/me`: користувач може належати до кількох організацій, і без id незрозуміло, котрої стосується сповіщення.
+
+**Застарілий `link`.** Бекенд поки заповнює й готовий шлях з цієї таблиці — для фронтенду, що ще не перейшов на `payload`. Коли перейде, `link` і функції, що його будують, треба прибрати разом із колонкою.
 
 ### API сповіщень
 

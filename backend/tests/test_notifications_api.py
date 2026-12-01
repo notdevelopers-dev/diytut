@@ -156,7 +156,23 @@ def test_list_returns_own_notifications_newest_first(client, db, user_id, other_
     assert response.status_code == 200
     body = response.json()
     assert [n["id"] for n in body] == ids[::-1]
-    assert set(body[0]) == {"id", "type", "title", "message", "is_read", "link", "created_at"}
+    assert set(body[0]) == {
+        "id",
+        "type",
+        "title",
+        "message",
+        "is_read",
+        "payload",
+        "link",
+        "created_at",
+    }
+    # Ключі payload є завжди, навіть якщо в БД він порожній
+    assert body[0]["payload"] == {
+        "organization_id": None,
+        "project_id": None,
+        "join_request_id": None,
+        "reason": None,
+    }
     assert body[0]["type"] == "join_request_accepted"
 
 

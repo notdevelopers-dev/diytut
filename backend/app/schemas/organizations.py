@@ -14,6 +14,7 @@ from pydantic import (
 )
 
 from app.models import (
+    Organization,
     OrganizationMember,
     OrganizationRole,
     OrgMemberRoleEnum,
@@ -353,7 +354,9 @@ class OrganizationMemberPage(BaseModel):
     total: int
 
 
-class OrganizationListItem(BaseModel):
+class OrganizationCardFields(BaseModel):
+    """Поля картки каталогу, що беруться з самої організації."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -364,6 +367,19 @@ class OrganizationListItem(BaseModel):
     description: str | None
     status: OrgStatusEnum
     created_at: datetime
+
+
+class OrganizationListItem(OrganizationCardFields):
+    # Активних проєктів (опублікованих і ще не завершених), як у каталозі (задача 507)
+    projects_count: int
+
+    @classmethod
+    def from_organization(
+        cls, organization: Organization, *, projects_count: int
+    ) -> OrganizationListItem:
+        """Картка каталогу: поля організації й порахована для всієї сторінки кількість."""
+        fields = OrganizationCardFields.model_validate(organization).model_dump()
+        return cls(**fields, projects_count=projects_count)
 
 
 class OrganizationPage(BaseModel):
