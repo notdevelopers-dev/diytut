@@ -23,6 +23,7 @@ from app.models import (
 )
 from app.schemas.feedbacks import FeedbackCreate
 from app.services.organizations import get_user_membership, role_grants_any
+from app.services.project_join_requests import ensure_not_hidden, lock_project
 from app.services.projects import get_visible_project
 
 # Ім'я задане явно в моделі: конвенція дала б оманливе uq_feedbacks_attendance_id
@@ -69,6 +70,13 @@ async def create_feedback(
             raise errors.organization_blocked()
         if attendance.user_id is None:
             raise errors.attendance_volunteer_deleted()
+        # Прихований адміністратором проєкт заморожено для організації (задача 510). Проєкт
+        # блокується між організацією й участю — у тому ж порядку, що й у lock_managed_project
+        # та update_attendance. Відгук волонтера про прихований проєкт лишається можливим
+        project = await lock_project(db_session, attendance.project_id)
+        if project is None:
+            raise errors.attendance_not_found()
+        ensure_not_hidden(project)
 
     # Блокування участі: паралельне виправлення годин і повторний POST виконуються по черзі
     attendance = await db_session.scalar(

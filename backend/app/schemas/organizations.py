@@ -222,10 +222,18 @@ class MemberRoleFields(BaseModel):
 class OrganizationProfile(OrganizationRead, MemberRoleFields):
     """Профіль організації для її учасника разом із його роллю й правами в ній."""
 
+    # Причина блокування (задача 510); null, якщо організацію не заблоковано. Лише тут і в
+    # адмінці: заблокована організація публічно не показується
+    blocked_reason: str | None
+
     @classmethod
     def from_membership(cls, membership: OrganizationMember) -> OrganizationProfile:
         organization = OrganizationRead.model_validate(membership.organization)
-        return cls(**organization.model_dump(), **MemberRoleFields.of(membership.role))
+        return cls(
+            **organization.model_dump(),
+            blocked_reason=membership.organization.blocked_reason,
+            **MemberRoleFields.of(membership.role),
+        )
 
 
 class OrganizationMembership(MemberRoleFields):

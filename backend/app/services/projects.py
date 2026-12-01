@@ -35,6 +35,7 @@ from app.services.cities import ensure_city_exists
 from app.services.organizations import get_user_membership, require_permission
 from app.services.project_join_requests import (
     count_accepted,
+    ensure_not_hidden,
     get_confirmed_hours,
     lock_project,
     project_requests,
@@ -333,7 +334,8 @@ async def lock_managed_project(
     й сам проєкт не зміняться між перевірками й записом. Спершу членство, потім проєкт — у
     тому ж порядку блокує й розгляд заявок, тож паралельні запити не заблокують одне одного.
     Проєкт чужої організації, зокрема чернетку, не видно: 404, щоб не видно було й того,
-    які id зайняті. Учаснику без прав — not_manager().
+    які id зайняті. Учаснику без прав — not_manager(). Прихований адміністратором проєкт
+    заморожено (задача 510): будь-яка дія з ним — 409.
     """
     project = await db_session.get(Project, project_id)
     if project is None:
@@ -350,6 +352,7 @@ async def lock_managed_project(
     project = await lock_project(db_session, project_id)
     if project is None:
         raise errors.project_not_found()
+    ensure_not_hidden(project)
     return membership, project
 
 

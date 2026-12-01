@@ -185,6 +185,28 @@ def project_not_editable() -> HTTPException:
     )
 
 
+def project_hidden() -> HTTPException:
+    # Прихований адміністратором проєкт заморожено: організація не змінює його, не розглядає
+    # заявок і не нараховує годин, доки його не повернуть (задача 510)
+    return HTTPException(status.HTTP_409_CONFLICT, "Project is hidden by a platform administrator")
+
+
+def project_not_hideable() -> HTTPException:
+    return HTTPException(status.HTTP_409_CONFLICT, "Only a published project can be hidden")
+
+
+def project_not_hidden() -> HTTPException:
+    return HTTPException(status.HTTP_409_CONFLICT, "Project is not hidden")
+
+
+def organization_not_blockable() -> HTTPException:
+    return HTTPException(status.HTTP_409_CONFLICT, "Only an approved organization can be blocked")
+
+
+def organization_not_blocked() -> HTTPException:
+    return HTTPException(status.HTTP_409_CONFLICT, "Organization is not blocked")
+
+
 def capacity_below_accepted(accepted: int) -> HTTPException:
     return field_error(
         status.HTTP_422_UNPROCESSABLE_CONTENT,

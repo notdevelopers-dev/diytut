@@ -48,6 +48,17 @@ class NotificationTypeEnum(enum.StrEnum):
     # після відхилення (задача 509)
     organization_submitted = enum.auto()
     organization_resubmitted = enum.auto()
+    # Власнику організації: адміністратор платформи заблокував чи розблокував її (задача 510);
+    # причина — у message
+    organization_blocked = enum.auto()
+    organization_unblocked = enum.auto()
+    # Учасникам організації з правом manage_projects: адміністратор платформи приховав
+    # проєкт чи повернув його (задача 510); причина — у message
+    project_hidden = enum.auto()
+    project_unhidden = enum.auto()
+    # Учасникам організації з правом manage_projects і волонтерам із заявками чи участю:
+    # адміністратор платформи видалив проєкт разом із заявками, участю й відгуками (задача 510)
+    project_deleted = enum.auto()
 
 
 class Notification(Base):
