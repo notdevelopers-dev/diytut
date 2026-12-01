@@ -1,9 +1,16 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
-from app.models import Feedback, FeedbackTargetEnum
+from app.models import Feedback, FeedbackTargetEnum, User
 from app.schemas.users import _empty_to_none
 
 FeedbackComment = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
@@ -32,14 +39,21 @@ class FeedbackRead(BaseModel):
 
 
 class FeedbackAuthorBrief(BaseModel):
-    """Публічні дані автора відгуку про проєкт без контактів і чутливих ПД."""
+    """Автор відгуку про проєкт: лише ім'я з ініціалом прізвища (задача 512, NF-04).
 
-    model_config = ConfigDict(from_attributes=True)
+    Список публічний, а серед авторів є неповнолітні, тож без id, нікнейма й контактів.
+    """
 
-    id: int
-    first_name: str | None
-    last_name: str
-    nickname: str | None
+    name: str
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_user(cls, value: Any) -> Any:
+        if not isinstance(value, User):
+            return value
+        initial = f"{value.last_name[:1]}." if value.last_name else ""
+        name = " ".join(part for part in (value.first_name, initial) if part)
+        return {"name": name or "Волонтер"}
 
 
 class FeedbackProjectBrief(BaseModel):

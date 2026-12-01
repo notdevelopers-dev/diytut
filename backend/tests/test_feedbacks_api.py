@@ -582,7 +582,8 @@ def test_get_project_feedbacks_public_average_and_pagination(
     assert page["total"] == 3
     assert page["average_rating"] == 4.33
     assert [item["id"] for item in page["items"]] == [f3["id"], f2["id"], f1["id"]]
-    assert set(page["items"][0]["author"]) == {"id", "first_name", "last_name", "nickname"}
+    # Публічно лише ім'я з ініціалом прізвища: без id, нікнейма й контактів (NF-04)
+    assert page["items"][0]["author"] == {"name": "Кароль В."}
 
     # Пагінація не змінює total і загальний average_rating
     sliced = client.get(
