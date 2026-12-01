@@ -350,6 +350,23 @@ def test_org_member_participant_can_review_project_but_not_volunteer(
     assert post_feedback(client, att_id, target="volunteer", rating=5).status_code == 403
 
 
+def test_member_with_leave_reviews_cannot_review_own_attendance(
+    client: TestClient, db, scenario, make_user, make_project
+) -> None:
+    reviewer_id = make_user()
+    add_custom_member(
+        db, scenario["org"], reviewer_id, "Рецензент", OrgPermissionEnum.leave_reviews
+    )
+    att_id = add_attendance(db, make_project(scenario["org"]), reviewer_id, hours="3.00")
+    sign_in(client, reviewer_id)
+
+    response = post_feedback(client, att_id, target="volunteer", rating=5)
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You cannot leave feedback about yourself"
+    # Про проєкт як волонтер — можна
+    assert post_feedback(client, att_id, target="project", rating=5).status_code == 201
+
+
 def test_role_mismatch_returns_403(client: TestClient, scenario) -> None:
     sign_in(client, scenario["owner"])
     assert (

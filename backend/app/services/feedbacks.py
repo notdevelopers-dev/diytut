@@ -61,6 +61,9 @@ async def create_feedback(
         if attendance.user_id != user_id:
             raise errors.not_project_feedback_author()
     else:
+        # Учасник організації з правом leave_reviews міг сам брати участь у її проєкті
+        if attendance.user_id == user_id:
+            raise errors.feedback_about_self()
         if membership is None or not membership.role.grants(OrgPermissionEnum.leave_reviews):
             raise errors.not_volunteer_feedback_author()
         if membership.organization.status == OrgStatusEnum.blocked:

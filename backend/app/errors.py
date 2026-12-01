@@ -476,6 +476,10 @@ def not_volunteer_feedback_author() -> HTTPException:
     )
 
 
+def feedback_about_self() -> HTTPException:
+    return HTTPException(status.HTTP_403_FORBIDDEN, "You cannot leave feedback about yourself")
+
+
 def feedback_requires_hours() -> HTTPException:
     return HTTPException(
         status.HTTP_409_CONFLICT,
