@@ -6,11 +6,9 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
-    Index,
     SmallInteger,
     Text,
     UniqueConstraint,
-    desc,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
@@ -36,8 +34,6 @@ class Feedback(Base):
         # Кожна сторона залишає один відгук за одну участь. Ім'я задане явно: конвенція
         # бере лише перший стовпець і дала б оманливе uq_feedbacks_attendance_id
         UniqueConstraint("attendance_id", "target", name="uq_feedbacks_attendance_id_target"),
-        # Списки відгуків про проєкти або волонтерів, нові першими
-        Index("ix_feedbacks_target_created_at_id", "target", desc("created_at"), desc("id")),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -47,7 +43,7 @@ class Feedback(Base):
     attendance_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("attendances.id"))
     target: Mapped[FeedbackTargetEnum]
     # Для відгуку про волонтера — представник організації, який його написав.
-    # Після видалення акаунта автора відгук лишається без нього
+    # Після видалення акаунта автора відгук лишається без нього; індекс — для цього SET NULL
     author_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("users.id", ondelete="SET NULL"), index=True
     )

@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from sqlalchemy import ColumnElement, func, or_, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -16,14 +16,13 @@ from app.models import (
     Organization,
     OrganizationMember,
     OrganizationRole,
-    OrgMemberRoleEnum,
     OrgPermissionEnum,
     OrgStatusEnum,
     Project,
     User,
 )
 from app.schemas.feedbacks import FeedbackCreate
-from app.services.organizations import get_user_membership
+from app.services.organizations import get_user_membership, role_grants_any
 from app.services.projects import get_visible_project
 
 # Ім'я задане явно в моделі: конвенція дала б оманливе uq_feedbacks_attendance_id
@@ -188,15 +187,7 @@ async def list_volunteer_feedbacks(
             .where(
                 OrganizationMember.user_id == caller_id,
                 Organization.status == OrgStatusEnum.approved,
-                or_(
-                    OrganizationRole.system_key == OrgMemberRoleEnum.owner,
-                    OrganizationRole.permissions.overlap(
-                        [
-                            OrgPermissionEnum.review_requests.value,
-                            OrgPermissionEnum.leave_reviews.value,
-                        ]
-                    ),
-                ),
+                role_grants_any(OrgPermissionEnum.review_requests, OrgPermissionEnum.leave_reviews),
             )
             .limit(1)
         )

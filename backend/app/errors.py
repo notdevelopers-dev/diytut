@@ -472,7 +472,7 @@ def not_project_feedback_author() -> HTTPException:
 def not_volunteer_feedback_author() -> HTTPException:
     return HTTPException(
         status.HTTP_403_FORBIDDEN,
-        "Only organization owner or admin can leave feedback about a volunteer",
+        "You do not have permission to leave feedback about volunteers of this organization",
     )
 
 
@@ -504,5 +504,5 @@ def attendance_volunteer_deleted() -> HTTPException:
 def not_volunteer_feedback_viewer() -> HTTPException:
     return HTTPException(
         status.HTTP_403_FORBIDDEN,
-        "Only the volunteer or an approved organization owner or admin can view volunteer feedback",
+        "You do not have permission to view feedback about this volunteer",
     )

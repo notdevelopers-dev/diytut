@@ -1,7 +1,7 @@
 from collections.abc import Callable
 
 from fastapi import HTTPException
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -73,6 +73,15 @@ async def get_system_role(
     return role
 
 
+def role_grants_any(*permissions: OrgPermissionEnum) -> ColumnElement[bool]:
+    """SQL-умова для OrganizationRole: роль дає хоча б одне з прав, як OrganizationRole.grants."""
+    return or_(
+        # Права власника не зберігаються в ролі: він має всі
+        OrganizationRole.system_key == OrgMemberRoleEnum.owner,
+        OrganizationRole.permissions.overlap([permission.value for permission in permissions]),
+    )
+
+
 def permitted_member_ids(organization_id: int, permission: OrgPermissionEnum) -> Select[tuple[int]]:
     """Учасники організації з правом permission, наприклад адресати сповіщень про заявки."""
     return (
@@ -80,11 +89,7 @@ def permitted_member_ids(organization_id: int, permission: OrgPermissionEnum) ->
         .join(OrganizationRole, OrganizationRole.id == OrganizationMember.role_id)
         .where(
             OrganizationMember.organization_id == organization_id,
-            # Права власника не зберігаються в ролі: він має всі
-            or_(
-                OrganizationRole.system_key == OrgMemberRoleEnum.owner,
-                OrganizationRole.permissions.contains([permission.value]),
-            ),
+            role_grants_any(permission),
         )
         .order_by(OrganizationMember.user_id)
     )
