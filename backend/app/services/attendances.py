@@ -123,46 +123,73 @@ def _notify_level_up(
         )
 
 
-async def _get_organizer_ids(db_session: AsyncSession, organization_id: int) -> list[int]:
-    return list(
-        await db_session.scalars(
-            permitted_member_ids(organization_id, OrgPermissionEnum.leave_reviews)
-        )
+async def _review_organizer_ids(
+    db_session: AsyncSession, organization_id: int, actor_id: int
+) -> list[int]:
+    """Учасники з правом leave_reviews, яким надсилається review_available.
+
+    Без того, хто щойно підтвердив чи виправив години: він і так на сторінці підтвердження.
+    """
+    member_ids = await db_session.scalars(
+        permitted_member_ids(organization_id, OrgPermissionEnum.leave_reviews)
+    )
+    return [member_id for member_id in member_ids if member_id != actor_id]
+
+
+def _volunteer_name(volunteer: User) -> str:
+    return f"{volunteer.first_name or ''} {volunteer.last_name}".strip()
+
+
+def _notify_volunteer_review_available(
+    db_session: AsyncSession, project: Project, volunteer_id: int
+) -> None:
+    """review_available волонтеру після ненульового нарахування (R-28)."""
+    create_notification(
+        db_session,
+        volunteer_id,
+        NotificationTypeEnum.review_available,
+        "Можна залишити відгук",
+        f"Поділіться враженнями про проєкт «{project.title}» — тепер можна залишити відгук.",
+        link=project_page_link(project.id),
     )
 
 
-def _notify_review_available(
+def _notify_organizers_review_available(
     db_session: AsyncSession,
     project: Project,
-    volunteer: User,
     organizer_ids: Iterable[int],
-    *,
-    notify_volunteer: bool = True,
-    notify_organizers: bool = True,
+    volunteers: list[User],
 ) -> None:
-    """Сповіщення review_available обом сторонам після ненульового нарахування (R-28)."""
-    if notify_volunteer:
+    """review_available організаторам: одне сповіщення на пакет, а не на кожного волонтера.
+
+    Організатор, який сам був волонтером цієї події, не отримує сповіщення про себе: відгук
+    про себе залишити не можна.
+    """
+    link = project_attendances_link(project.organization_id, project.id)
+    for organizer_id in organizer_ids:
+        others = [volunteer for volunteer in volunteers if volunteer.id != organizer_id]
+        if len(others) == 1:
+            title = "Можна залишити відгук про волонтера"
+            message = (
+                f"Участь волонтера {_volunteer_name(others[0])} у проєкті «{project.title}» "
+                "підтверджено — можна залишити відгук."
+            )
+        elif others:
+            title = "Можна залишити відгуки про волонтерів"
+            message = (
+                f"Підтверджено участь волонтерів у проєкті «{project.title}»: {len(others)}. "
+                "Можна залишити відгуки."
+            )
+        else:
+            continue
         create_notification(
             db_session,
-            volunteer.id,
+            organizer_id,
             NotificationTypeEnum.review_available,
-            "Можна залишити відгук",
-            f"Поділіться враженнями про проєкт «{project.title}» — тепер можна залишити відгук.",
-            link=project_page_link(project.id),
+            title,
+            message,
+            link=link,
         )
-    if notify_organizers:
-        volunteer_name = f"{volunteer.first_name or ''} {volunteer.last_name}".strip()
-        org_link = project_attendances_link(project.organization_id, project.id)
-        for organizer_id in organizer_ids:
-            create_notification(
-                db_session,
-                organizer_id,
-                NotificationTypeEnum.review_available,
-                "Можна залишити відгук про волонтера",
-                f"Участь волонтера {volunteer_name} у проєкті «{project.title}» підтверджено — "
-                "можна залишити відгук.",
-                link=org_link,
-            )
 
 
 async def _lock_volunteers(db_session: AsyncSession, user_ids: Iterable[int]) -> dict[int, User]:
@@ -245,12 +272,15 @@ async def confirm_attendances(
         )
         for entry in data.entries
     ]
+    # До add_all: інакше autoflush цього запиту вставив би записи, і дублікат упав би
+    # з IntegrityError поза обробкою навколо commit
     organizer_ids = (
-        await _get_organizer_ids(db_session, project.organization_id)
+        await _review_organizer_ids(db_session, project.organization_id, user_id)
         if any(hours > 0 for _, hours in entries_with_hours)
         else []
     )
     attendances: list[Attendance] = []
+    reviewable: list[User] = []
     for volunteer_id, hours in entries_with_hours:
         attendances.append(
             Attendance(
@@ -264,8 +294,11 @@ async def confirm_attendances(
         _notify_level_up(
             db_session, volunteer_id, totals[volunteer_id], totals[volunteer_id] + hours
         )
+        # Без годин відгук неможливий (R-28), тож і сповіщати нема про що
         if hours > 0:
-            _notify_review_available(db_session, project, volunteers[volunteer_id], organizer_ids)
+            _notify_volunteer_review_available(db_session, project, volunteer_id)
+            reviewable.append(volunteers[volunteer_id])
+    _notify_organizers_review_available(db_session, project, organizer_ids, reviewable)
     db_session.add_all(attendances)
 
     # Записи, сповіщення про них і level_up зберігаються в одній транзакції
@@ -321,21 +354,15 @@ async def update_attendance(
                 select(Feedback.target).where(Feedback.attendance_id == attendance.id)
             )
         )
-        notify_volunteer = FeedbackTargetEnum.project not in existing_targets
-        notify_organizers = FeedbackTargetEnum.volunteer not in existing_targets
-        organizer_ids = (
-            await _get_organizer_ids(db_session, project.organization_id)
-            if notify_organizers
-            else []
-        )
-        _notify_review_available(
-            db_session,
-            project,
-            volunteers[volunteer_id],
-            organizer_ids,
-            notify_volunteer=notify_volunteer,
-            notify_organizers=notify_organizers,
-        )
+        if FeedbackTargetEnum.project not in existing_targets:
+            _notify_volunteer_review_available(db_session, project, volunteer_id)
+        if FeedbackTargetEnum.volunteer not in existing_targets:
+            organizer_ids = await _review_organizer_ids(
+                db_session, project.organization_id, user_id
+            )
+            _notify_organizers_review_available(
+                db_session, project, organizer_ids, [volunteers[volunteer_id]]
+            )
 
     await db_session.commit()
     # updated_at обчислює БД

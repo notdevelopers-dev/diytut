@@ -907,19 +907,18 @@ def test_confirm_sends_review_available_only_when_hours_positive(
     assert load_notifications(db, NotificationTypeEnum.review_available, event["carol"]) == []
     assert load_notifications(db, NotificationTypeEnum.review_available, event["member"]) == []
 
-    expected_org_link = (
+    (org_notif,) = load_notifications(db, NotificationTypeEnum.review_available, event["admin"])
+    assert org_notif.title == "Можна залишити відгук про волонтера"
+    assert "Прибирання парку" in org_notif.message
+    assert "Тарас Шевченко" in org_notif.message
+    assert org_notif.link == (
         f"/organization/projects/{event['project']}/attendances?organization_id={event['org']}"
     )
-    for organizer in ("owner", "admin"):
-        (org_notif,) = load_notifications(
-            db, NotificationTypeEnum.review_available, event[organizer]
-        )
-        assert "Прибирання парку" in org_notif.message
-        assert "Тарас Шевченко" in org_notif.message
-        assert org_notif.link == expected_org_link
+    # Той, хто підтвердив участь, і так на сторінці підтвердження
+    assert load_notifications(db, NotificationTypeEnum.review_available, event["owner"]) == []
 
 
-def test_confirm_batch_sends_review_available_per_positive_volunteer(
+def test_confirm_batch_sends_one_review_available_per_organizer(
     client: TestClient, db, event
 ) -> None:
     sign_in(client, event["owner"])
@@ -929,12 +928,16 @@ def test_confirm_batch_sends_review_available_per_positive_volunteer(
         event["project"],
         {"user_id": event["alice"], "hours": "1"},
         {"user_id": event["bob"], "hours": "2.5"},
+        {"user_id": event["carol"], "hours": "0"},
     )
 
     assert len(load_notifications(db, NotificationTypeEnum.review_available, event["alice"])) == 1
     assert len(load_notifications(db, NotificationTypeEnum.review_available, event["bob"])) == 1
-    assert len(load_notifications(db, NotificationTypeEnum.review_available, event["owner"])) == 2
-    assert len(load_notifications(db, NotificationTypeEnum.review_available, event["admin"])) == 2
+    # Одне сповіщення на пакет, а не на кожного волонтера; carol з 0 годин не враховується
+    (org_notif,) = load_notifications(db, NotificationTypeEnum.review_available, event["admin"])
+    assert org_notif.title == "Можна залишити відгуки про волонтерів"
+    assert "«Прибирання парку»: 2." in org_notif.message
+    assert load_notifications(db, NotificationTypeEnum.review_available, event["owner"]) == []
 
 
 def test_correct_from_zero_to_positive_sends_review_available(
@@ -948,7 +951,7 @@ def test_correct_from_zero_to_positive_sends_review_available(
     assert correct(client, event["project"], event["alice"], "2").status_code == 200
 
     assert len(load_notifications(db, NotificationTypeEnum.review_available, event["alice"])) == 1
-    assert len(load_notifications(db, NotificationTypeEnum.review_available, event["owner"])) == 1
+    assert load_notifications(db, NotificationTypeEnum.review_available, event["owner"]) == []
     assert len(load_notifications(db, NotificationTypeEnum.review_available, event["admin"])) == 1
 
 
@@ -962,7 +965,7 @@ def test_correct_positive_hours_does_not_duplicate_review_available(
     assert correct(client, event["project"], event["alice"], "0").status_code == 200
 
     assert len(load_notifications(db, NotificationTypeEnum.review_available, event["alice"])) == 1
-    assert len(load_notifications(db, NotificationTypeEnum.review_available, event["owner"])) == 1
+    assert load_notifications(db, NotificationTypeEnum.review_available, event["owner"]) == []
     assert len(load_notifications(db, NotificationTypeEnum.review_available, event["admin"])) == 1
 
 
@@ -988,7 +991,7 @@ def test_correct_zero_to_positive_review_available_skips_existing_feedback(
 
     # Аліса вже залишила відгук про проєкт, тож повторно їй review_available не надсилається
     assert len(load_notifications(db, NotificationTypeEnum.review_available, event["alice"])) == 1
-    assert len(load_notifications(db, NotificationTypeEnum.review_available, event["owner"])) == 2
+    assert load_notifications(db, NotificationTypeEnum.review_available, event["owner"]) == []
     assert len(load_notifications(db, NotificationTypeEnum.review_available, event["admin"])) == 2
 
 
@@ -1033,3 +1036,45 @@ def test_review_available_follows_leave_reviews_permission_for_custom_roles(
     )
     assert len(load_notifications(db, NotificationTypeEnum.review_available, reviewer_id)) == 1
     assert load_notifications(db, NotificationTypeEnum.review_available, creditor_only_id) == []
+
+
+def test_review_available_skips_organizer_about_own_attendance(
+    client: TestClient, db, event, make_user
+) -> None:
+    # Учасник лише з leave_reviews може подати заявку на проєкт своєї організації
+    reviewer_id = make_user()
+
+    async def add_reviewer(session) -> None:
+        role = OrganizationRole(
+            organization_id=event["org"],
+            name="Рецензент",
+            permissions=[OrgPermissionEnum.leave_reviews.value],
+        )
+        session.add(role)
+        await session.flush()
+        session.add(
+            OrganizationMember(organization_id=event["org"], user_id=reviewer_id, role_id=role.id)
+        )
+
+    db(add_reviewer)
+    add_request(db, event["org"], event["project"], reviewer_id)
+    sign_in(client, event["owner"])
+
+    confirm(
+        client,
+        event["project"],
+        {"user_id": event["alice"], "hours": "2"},
+        {"user_id": reviewer_id, "hours": "2"},
+    )
+
+    notifications = load_notifications(db, NotificationTypeEnum.review_available, reviewer_id)
+    links = sorted(notification.link for notification in notifications)
+    # Як волонтеру — про проєкт; як організатору — лише про Алісу, не про себе
+    assert links == [
+        f"/organization/projects/{event['project']}/attendances?organization_id={event['org']}",
+        f"/projects/{event['project']}",
+    ]
+    (org_notif,) = [n for n in notifications if n.link.startswith("/organization/")]
+    assert org_notif.title == "Можна залишити відгук про волонтера"
+    (admin_notif,) = load_notifications(db, NotificationTypeEnum.review_available, event["admin"])
+    assert "«Прибирання парку»: 2." in admin_notif.message
