@@ -44,6 +44,7 @@ from app.services.organizations import (
 from app.services.project_visibility import projects_with_details
 
 ACTIVE_PROJECT_REQUEST_INDEX = "uq_join_requests_active_user_project"
+PROJECT_FOREIGN_KEY = "fk_join_requests_project_id_projects"
 # Вимога проєкту, якої волонтер не виконує (R-12)
 UnmetRequirement = Literal["adult_only", "experience_level"]
 ACTIVE_STATUSES = (JoinRequestStatusEnum.pending, JoinRequestStatusEnum.accepted)
@@ -135,6 +136,19 @@ async def count_accepted(db_session: AsyncSession, project_id: int) -> int:
 def is_open(project: Project) -> bool:
     """Чи приймає проєкт заявки: опублікований і ще не почався."""
     return project.status == ProjectStatusEnum.published and project.starts_at > datetime.now(UTC)
+
+
+def ensure_not_hidden(project: Project) -> None:
+    """Прихований адміністратором проєкт заморожено (задача 510): організація не змінює
+    його, не розглядає заявок, не нараховує годин і не залишає відгуків про волонтерів, доки
+    його не повернуть; інакше 409.
+
+    Кожна дія організації з проєктом має викликати це після lock_project. Більшість
+    проходить через lock_managed_project (app/services/projects.py), де виклик уже є; розгляд
+    заявок і відгуки організації викликають його самі.
+    """
+    if project.status == ProjectStatusEnum.hidden:
+        raise errors.project_hidden()
 
 
 async def lock_project(db_session: AsyncSession, project_id: int) -> Project:
@@ -330,21 +344,27 @@ async def create_project_join_request(
         message=data.message,
     )
     db_session.add(join_request)
-    await _notify_organizers(
-        db_session,
-        project,
-        NotificationTypeEnum.join_request_received,
-        "Нова заявка на проєкт",
-        f"На проєкт «{project.title}» надійшла нова заявка.",
-    )
-    # Заявка й сповіщення про неї зберігаються разом
+    # Заявка записується явно тут, а не автоматично під час запиту в _notify_organizers: інакше
+    # порушення обмежень вилетіло б поза try. Сповіщення зберігається разом із заявкою
     try:
+        await db_session.flush()
+        await _notify_organizers(
+            db_session,
+            project,
+            NotificationTypeEnum.join_request_received,
+            "Нова заявка на проєкт",
+            f"На проєкт «{project.title}» надійшла нова заявка.",
+        )
         await db_session.commit()
     except IntegrityError as error:
         # Паралельний запит встиг створити таку саму заявку
         await db_session.rollback()
-        if violated_constraint(error) == ACTIVE_PROJECT_REQUEST_INDEX:
+        constraint = violated_constraint(error)
+        if constraint == ACTIVE_PROJECT_REQUEST_INDEX:
             raise errors.project_join_request_already_active() from error
+        # Адміністратор видалив проєкт між перевіркою й записом (задача 510)
+        if constraint == PROJECT_FOREIGN_KEY:
+            raise errors.project_not_found() from error
         raise
 
     # status і created_at заповнює БД

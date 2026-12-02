@@ -482,7 +482,13 @@ def test_admin_stats_count_everything_by_status(
         "projects": {
             "total": 5,
             "active": 1,
-            "by_status": {"draft": 1, "published": 2, "completed": 1, "cancelled": 1},
+            "by_status": {
+                "draft": 1,
+                "published": 2,
+                "completed": 1,
+                "cancelled": 1,
+                "hidden": 0,
+            },
         },
         "total_hours": "5.50",
     }

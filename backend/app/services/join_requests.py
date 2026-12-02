@@ -214,6 +214,8 @@ async def _check_project_decision(
 ) -> Project:
     """Перевірки рішення щодо заявки на проєкт (R-24): схвалених не більше, ніж місць."""
     project = await project_join_requests.lock_project(db_session, join_request.project_id)
+    # Прихований проєкт заморожено: заявку ні прийняти, ні відхилити
+    project_join_requests.ensure_not_hidden(project)
     # Відхилити можна й заявку на проєкт, що вже почався, а прийняти — лише поки він відкритий
     if data.status == JoinRequestStatusEnum.accepted:
         if not project_join_requests.is_open(project):

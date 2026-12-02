@@ -5,7 +5,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import errors
-from app.models import NotificationTypeEnum, Organization, OrgStatusEnum, RoleEnum, User
+from app.models import (
+    AdminActionEnum,
+    NotificationTypeEnum,
+    Organization,
+    OrgStatusEnum,
+    RoleEnum,
+    User,
+)
 from app.notifications import (
     REVIEW_TERM,
     SUPPORT_EMAIL,
@@ -14,6 +21,7 @@ from app.notifications import (
     organization_edit_link,
 )
 from app.schemas.admin import OrganizationReview
+from app.services.admin_actions import log_organization_action
 from app.services.projects import _escape_like
 
 
@@ -79,19 +87,23 @@ def _notify_creator(db_session: AsyncSession, organization: Organization) -> Non
         title = "Організацію відхилено"
         # Організація має виправити дані, тож одразу на редагування
         link = organization_edit_link(organization.id)
-        # Причина відхилення обов'язкова (OrganizationReview)
+        # Причина відхилення обов'язкова (OrganizationReview). Текст адміністратора — останнім
+        # реченням: після нього нічого не дописуємо, тож його розділові знаки не ламають решти
         message = (
-            f"Організацію «{organization.name}» відхилено. Причина: {organization.review_comment} "
-            "Виправте дані й подайте заявку повторно в профілі організації: повторний розгляд "
-            f"триває {REVIEW_TERM}. Питання щодо перевірки: {SUPPORT_EMAIL}."
+            f"Організацію «{organization.name}» відхилено. Виправте дані й подайте заявку "
+            f"повторно в профілі організації: повторний розгляд триває {REVIEW_TERM}. Питання "
+            f"щодо перевірки: {SUPPORT_EMAIL}. Причина: {organization.review_comment}"
         )
     create_notification(db_session, organization.created_by, type_, title, message, link=link)
 
 
-async def review_organization(
-    db_session: AsyncSession, admin_id: int, organization_id: int, review: OrganizationReview
-) -> Organization:
-    # Рядок блокується, тож два адміністратори не розглянуть ту саму заявку одночасно
+async def lock_organization(db_session: AsyncSession, organization_id: int) -> Organization:
+    """Організація, заблокована до кінця транзакції; немає — 404.
+
+    Два адміністратори не розглянуть заявку й не змінять статус одночасно, а учасники
+    організації, що змінюють її з блокуванням (require_permission), чекають на рішення й
+    бачать уже новий статус.
+    """
     organization = await db_session.scalar(
         select(Organization)
         .where(Organization.id == organization_id)
@@ -100,6 +112,13 @@ async def review_organization(
     )
     if organization is None:
         raise errors.organization_not_found()
+    return organization
+
+
+async def review_organization(
+    db_session: AsyncSession, admin_id: int, organization_id: int, review: OrganizationReview
+) -> Organization:
+    organization = await lock_organization(db_session, organization_id)
     if organization.status != OrgStatusEnum.pending:
         raise errors.organization_already_reviewed()
 
@@ -108,6 +127,12 @@ async def review_organization(
     organization.reviewed_at = datetime.now(UTC)
     organization.review_comment = review.comment
     _notify_creator(db_session, organization)
+    action = (
+        AdminActionEnum.organization_approved
+        if review.decision == OrgStatusEnum.approved
+        else AdminActionEnum.organization_rejected
+    )
+    log_organization_action(db_session, admin_id, action, organization, review.comment)
     # Рішення й сповіщення про нього зберігаються разом
     await db_session.commit()
     return await get_organization_request(db_session, organization_id)

@@ -1,3 +1,5 @@
+from collections.abc import Iterable
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Notification, NotificationTypeEnum
@@ -81,3 +83,16 @@ def create_notification(
     )
     db_session.add(notification)
     return notification
+
+
+def create_notifications(
+    db_session: AsyncSession,
+    user_ids: Iterable[int],
+    type_: NotificationTypeEnum,
+    title: str,
+    message: str,
+    link: str | None = None,
+) -> None:
+    """Те саме сповіщення кільком адресатам; як і create_notification, лише додає в сесію."""
+    for user_id in user_ids:
+        create_notification(db_session, user_id, type_, title, message, link=link)
