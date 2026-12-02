@@ -18,6 +18,17 @@ import { isProjectCategory } from '@/features/projects/utils'
 import { useDebounce } from '@/hooks/useDebounce'
 import type { ProjectCategory } from '@/types/project'
 
+/**
+ * Дата й час із полів форми (місцевий час браузера) → ISO 8601 в UTC для бекенду.
+ * Без часу «від» — початок дня, «до» — кінець дня.
+ */
+const toIso = (date: string, time: string, edge: 'start' | 'end') => {
+  if (!date) return null
+  const fallback = edge === 'start' ? '00:00:00' : '23:59:59.999'
+  const local = new Date(`${date}T${time ? `${time}:00` : fallback}`)
+  return Number.isNaN(local.getTime()) ? null : local.toISOString()
+}
+
 export const ProjectsCatalogPage = () => {
   // Початкові фільтри з посилання (клік по хештегу чи сфері на іншій сторінці):
   // /projects?q=%23толока або /projects?categories=ecology
@@ -34,6 +45,17 @@ export const ProjectsCatalogPage = () => {
         .filter(isProjectCategory),
     ),
   ])
+
+  // Коли: подія, що відбувається в цьому проміжку хоча б частково (issue #58)
+  const [dateFrom, setDateFrom] = useState('')
+  const [timeFrom, setTimeFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
+  const [timeTo, setTimeTo] = useState('')
+  const periodFrom = toIso(dateFrom, timeFrom, 'start')
+  const periodTo = toIso(dateTo, timeTo, 'end')
+  // Бекенд відповів би 422: такий проміжок не надсилаємо, а пояснюємо біля полів
+  const isPeriodInvalid =
+    periodFrom !== null && periodTo !== null && periodFrom > periodTo
 
   // Запит до бекенду — лише після паузи в наборі, а не на кожну літеру.
   // Слова з «#» на початку йдуть у фільтр хештегів, решта — у текстовий пошук
@@ -52,7 +74,13 @@ export const ProjectsCatalogPage = () => {
     fetchNextPage,
     isFetchingNextPage,
     isPlaceholderData,
-  } = useProjects({ query, cityId, categories })
+  } = useProjects({
+    query,
+    cityId,
+    categories,
+    dateFrom: isPeriodInvalid ? null : periodFrom,
+    dateTo: isPeriodInvalid ? null : periodTo,
+  })
 
   const projects = data?.items ?? []
   const joinStatuses = useMyProjectRequestStatuses(
@@ -70,7 +98,11 @@ export const ProjectsCatalogPage = () => {
   )
 
   const hasFilters =
-    searchInput.trim() !== '' || cityId !== null || categories.length > 0
+    searchInput.trim() !== '' ||
+    cityId !== null ||
+    categories.length > 0 ||
+    dateFrom !== '' ||
+    dateTo !== ''
 
   const toggleCategory = (key: ProjectCategory) =>
     setCategories((current) =>
@@ -97,6 +129,10 @@ export const ProjectsCatalogPage = () => {
     setSearchInput('')
     setCityId(null)
     setCategories([])
+    setDateFrom('')
+    setTimeFrom('')
+    setDateTo('')
+    setTimeTo('')
   }
 
   return (
@@ -159,6 +195,64 @@ export const ProjectsCatalogPage = () => {
           </span>
         )}
       </div>
+
+      {/* Коли: дата й необов'язковий час для кожної межі; час — лише разом із датою */}
+      <fieldset className="mb-5 min-w-0" data-testid="project-period">
+        <legend className="mb-1 text-xs text-[#8B99AA]">
+          Коли відбувається подія
+        </legend>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {(
+            [
+              {
+                label: 'Від',
+                date: dateFrom,
+                time: timeFrom,
+                setDate: setDateFrom,
+                setTime: setTimeFrom,
+              },
+              {
+                label: 'До',
+                date: dateTo,
+                time: timeTo,
+                setDate: setDateTo,
+                setTime: setTimeTo,
+              },
+            ] as const
+          ).map((edge) => (
+            <div
+              key={edge.label}
+              className="grid grid-cols-[1.5rem_minmax(0,1fr)_7rem] items-center gap-2"
+            >
+              <span className="text-xs text-black">{edge.label}</span>
+              <input
+                type="date"
+                aria-label={`${edge.label}: дата`}
+                value={edge.date}
+                onChange={(e) => {
+                  edge.setDate(e.target.value)
+                  if (!e.target.value) edge.setTime('')
+                }}
+                className={inputClass('md')}
+              />
+              <input
+                type="time"
+                aria-label={`${edge.label}: час`}
+                value={edge.time}
+                onChange={(e) => edge.setTime(e.target.value)}
+                disabled={!edge.date}
+                title={edge.date ? undefined : 'Спершу оберіть дату'}
+                className={`${inputClass('md')} disabled:opacity-50`}
+              />
+            </div>
+          ))}
+        </div>
+        {isPeriodInvalid && (
+          <p role="alert" className="mt-1 text-xs text-red-600">
+            Початок проміжку пізніший за кінець: фільтр за часом не застосовано.
+          </p>
+        )}
+      </fieldset>
 
       {/* Сфери: можна обрати кілька — покажемо проєкти з будь-якою з них */}
       {categoryItems.length > 0 && (
@@ -228,7 +322,7 @@ export const ProjectsCatalogPage = () => {
           </p>
           <p className="mb-4 text-sm text-black/70">
             {hasFilters
-              ? 'Спробуйте змінити пошук, сфери або місто.'
+              ? 'Спробуйте змінити пошук, сфери, місто або дати.'
               : 'Зараз немає актуальних проєктів.'}
           </p>
           {hasFilters && (

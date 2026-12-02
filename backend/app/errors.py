@@ -313,6 +313,14 @@ def project_already_started() -> HTTPException:
     return HTTPException(status.HTTP_409_CONFLICT, "Project has already started")
 
 
+def participation_cancel_closed() -> HTTPException:
+    """Схвалену заявку вже не скасувати: до початку події менше години (issue #58)."""
+    return HTTPException(
+        status.HTTP_409_CONFLICT,
+        "Accepted participation can no longer be cancelled less than 1 hour before the start",
+    )
+
+
 def project_not_open() -> HTTPException:
     return HTTPException(status.HTTP_409_CONFLICT, "Project is not open for applications")
 

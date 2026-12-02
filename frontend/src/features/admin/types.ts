@@ -17,6 +17,16 @@ export interface LoginStats {
   unique_users: number
   /** Кожен день періоду, зокрема дні без входів */
   days: DailyLogins[]
+  /** Лише для періоду з одного дня: 24 години (за timezone), інакше null */
+  hours: HourlyLogins[] | null
+}
+
+/** Входи за одну годину доби (app.schemas.admin.HourlyLogins) */
+export interface HourlyLogins {
+  /** 0 — з 00:00 до 01:00 */
+  hour: number
+  logins: number
+  unique_users: number
 }
 
 /**

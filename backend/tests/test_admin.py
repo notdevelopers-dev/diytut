@@ -477,7 +477,38 @@ def test_login_stats_by_kyiv_days(client: TestClient, db, make_user) -> None:
             {"date": "2026-03-04", "logins": 1, "unique_users": 1},
             {"date": "2026-03-05", "logins": 0, "unique_users": 0},
         ],
+        # Розбивка по годинах — лише для одного дня
+        "hours": None,
     }
+
+
+def test_single_day_stats_by_hour(client: TestClient, db, make_user, admin_id: int) -> None:
+    first, second = make_user(), make_user()
+    add_logins(
+        db,
+        # 2 березня Київ — UTC+2: 07:10 UTC — це 09:10 за Києвом
+        (first, datetime(2026, 3, 2, 7, 10, tzinfo=UTC)),
+        (first, datetime(2026, 3, 2, 7, 50, tzinfo=UTC)),
+        (second, datetime(2026, 3, 2, 7, 59, tzinfo=UTC)),
+        # 23:30 за Києвом — ще той самий день, хоча за UTC — 21:30
+        (second, datetime(2026, 3, 2, 21, 30, tzinfo=UTC)),
+        # 00:00 за Києвом 2 березня, а за UTC — ще 1 березня
+        (second, datetime(2026, 3, 1, 22, 0, tzinfo=UTC)),
+        # Наступний день за Києвом
+        (first, datetime(2026, 3, 2, 22, 0, tzinfo=UTC)),
+    )
+
+    body = client.get(
+        "/api/admin/stats/logins", params={"date_from": "2026-03-02", "date_to": "2026-03-02"}
+    ).json()
+
+    hours = body["hours"]
+    assert [h["hour"] for h in hours] == list(range(24))
+    assert hours[9] == {"hour": 9, "logins": 3, "unique_users": 2}
+    assert hours[23] == {"hour": 23, "logins": 1, "unique_users": 1}
+    assert hours[0] == {"hour": 0, "logins": 1, "unique_users": 1}
+    assert sum(h["logins"] for h in hours) == body["total_logins"] == 5
+    assert all(h["logins"] == 0 for h in hours if h["hour"] not in (0, 9, 23))
 
 
 @pytest.mark.usefixtures("admin_id")

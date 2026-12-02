@@ -438,7 +438,11 @@ async def get_my_request_status(
 async def cancel_my_project_request(
     db_session: AsyncSession, user_id: int, project_id: int
 ) -> JoinRequest:
-    """Скасування заявки волонтером до початку події; схвалена заявка звільняє місце (R-23)."""
+    """Скасування заявки волонтером; схвалена заявка звільняє місце (R-23).
+
+    Заявку на розгляді — до початку події, схвалену — не пізніше ніж за годину до нього
+    (issue #58).
+    """
     # Блокування: скасування не перетнеться з рішенням організації щодо цієї ж заявки
     join_request = await db_session.scalar(
         project_requests()
@@ -456,6 +460,8 @@ async def cancel_my_project_request(
     project = join_request.project
     if project.starts_at <= datetime.now(UTC):
         raise errors.project_already_started()
+    if not join_request.can_cancel:
+        raise errors.participation_cancel_closed()
 
     join_request.status = JoinRequestStatusEnum.cancelled
     await _notify_organizers(

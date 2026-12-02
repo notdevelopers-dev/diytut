@@ -89,7 +89,12 @@ export const projectJoinErrorText = (error: unknown) => {
 export const projectCancelErrorText = (error: unknown) => {
   switch (getErrorStatus(error)) {
     case 409:
-      return 'Проєкт уже розпочався: скасувати запит не можна.'
+      // Два різні 409 (README бекенду, DELETE /projects/{id}/my-request)
+      return getApiErrorMessage(error, '').startsWith(
+        'Accepted participation can no longer be cancelled',
+      )
+        ? 'До початку менше години: скасувати участь уже не можна.'
+        : 'Проєкт уже розпочався: скасувати запит не можна.'
     case 404:
       return 'Активного запиту вже немає.'
     default:

@@ -525,6 +525,87 @@ def test_cancel_after_start(client, db, make_project, setup) -> None:
     assert get_request(db, request_id).status is JoinRequestStatusEnum.pending
 
 
+# --- скасування схваленої заявки не пізніше ніж за годину до початку (issue #58) ---
+
+
+def test_accepted_request_cannot_be_cancelled_within_hour(client, db, make_project, setup) -> None:
+    project_id = make_project(setup["org"], starts_at=datetime.now(UTC) + timedelta(minutes=50))
+    request_id = add_request(
+        db, setup["org"], project_id, setup["volunteer"], status=JoinRequestStatusEnum.accepted
+    )
+    sign_in(client, setup["volunteer"])
+
+    response = client.delete(my_request_url(project_id))
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Accepted participation can no longer be cancelled less than 1 hour before the start"
+    )
+    assert get_request(db, request_id).status is JoinRequestStatusEnum.accepted
+    assert get_notifications(db, setup["owner"]) == []
+
+
+def test_pending_request_can_be_cancelled_within_hour(client, db, make_project, setup) -> None:
+    # Заявку на розгляді організатор ще не врахував, тож її можна відкликати до самого початку
+    project_id = make_project(setup["org"], starts_at=datetime.now(UTC) + timedelta(minutes=50))
+    request_id = add_request(db, setup["org"], project_id, setup["volunteer"])
+    sign_in(client, setup["volunteer"])
+
+    assert client.delete(my_request_url(project_id)).status_code == 200
+    assert get_request(db, request_id).status is JoinRequestStatusEnum.cancelled
+
+
+def test_accepted_request_can_be_cancelled_earlier(client, db, make_project, setup) -> None:
+    project_id = make_project(setup["org"], starts_at=datetime.now(UTC) + timedelta(minutes=70))
+    add_request(
+        db, setup["org"], project_id, setup["volunteer"], status=JoinRequestStatusEnum.accepted
+    )
+    sign_in(client, setup["volunteer"])
+
+    assert client.delete(my_request_url(project_id)).status_code == 200
+
+
+def test_status_reports_cancel_deadline(client, db, make_project, setup) -> None:
+    starts_at = datetime.now(UTC) + timedelta(days=2)
+    accepted_project = make_project(setup["org"], starts_at=starts_at)
+    pending_project = make_project(setup["org"], starts_at=starts_at)
+    late_project = make_project(setup["org"], starts_at=datetime.now(UTC) + timedelta(minutes=30))
+    rejected_project = make_project(setup["org"], starts_at=starts_at)
+    for project_id, status in (
+        (accepted_project, JoinRequestStatusEnum.accepted),
+        (pending_project, JoinRequestStatusEnum.pending),
+        (late_project, JoinRequestStatusEnum.accepted),
+        (rejected_project, JoinRequestStatusEnum.rejected),
+    ):
+        add_request(db, setup["org"], project_id, setup["volunteer"], status=status)
+    sign_in(client, setup["volunteer"])
+
+    def state(project_id: int) -> tuple[bool, str | None]:
+        body = client.get(status_url(project_id)).json()
+        return body["can_cancel"], body["cancel_deadline"]
+
+    can_cancel, deadline = state(accepted_project)
+    assert can_cancel is True
+    assert datetime.fromisoformat(deadline) == starts_at - timedelta(hours=1)
+    # Дедлайн заявки на розгляді — це час початку, а його бачать лише учасники (R-22)
+    assert state(pending_project) == (True, None)
+    assert state(late_project)[0] is False
+    assert state(rejected_project) == (False, None)
+    # Те саме — у пакетному запиті для карток каталогу і на сторінці «Мої заявки»
+    batch = client.get(STATUSES_URL, params={"project_id": [accepted_project, late_project]})
+    assert {item["project_id"]: item["can_cancel"] for item in batch.json()} == {
+        accepted_project: True,
+        late_project: False,
+    }
+    mine = client.get("/api/users/me/project-requests").json()
+    assert {item["project_id"]: item["can_cancel"] for item in mine} == {
+        accepted_project: True,
+        pending_project: True,
+        late_project: False,
+        rejected_project: False,
+    }
+
+
 def test_list_my_project_requests(client, db, make_project, setup) -> None:
     other_project = make_project(setup["org"])
     first = add_request(db, setup["org"], setup["project"], setup["volunteer"])

@@ -179,7 +179,7 @@ export const RootLayout = () => {
     // розтягнутися на всю цю висоту (min-h-full) без підрахунку висот шапки й футера.
     // overflow-x-clip, а не hidden: hidden робить обгортку контейнером прокрутки,
     // і sticky всередині сторінок (бічна панель адмінки) перестає працювати
-    <div className="relative grid min-h-screen grid-rows-[auto_1fr_auto] bg-[#F7FBFF] overflow-x-clip">
+    <div className="relative grid min-h-screen grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] bg-[#F7FBFF] overflow-x-clip">
       {/* 1. Шапка за макетом із Figma: логотип ДійТут + жовта кнопка ☰ */}
       <header className="w-full bg-[#F7FBFF]">
         {/* Шапка за макетом Figma: логотип, пошук, дзвіночок, аватар, меню.
