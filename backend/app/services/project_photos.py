@@ -1,19 +1,20 @@
-"""Обкладинка проєкту (R-13): одне фото на проєкт, змінюють власник і адміни організації."""
+"""Обкладинка проєкту (R-13): одне фото на проєкт; змінюють учасники з правом manage_projects.
+
+Видалення фото адміністратором платформи — у app/services/moderation.py.
+"""
 
 from fastapi import UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import errors, storage
 from app.models import (
-    NotificationTypeEnum,
     OrganizationMember,
     OrgPermissionEnum,
     OrgStatusEnum,
     Project,
 )
-from app.notifications import create_notification, project_page_link
-from app.services.organizations import permitted_member_ids, require_permission
-from app.services.project_join_requests import count_accepted, lock_project
+from app.services.organizations import require_permission
+from app.services.project_join_requests import count_accepted, ensure_not_hidden
 from app.services.projects import NOT_EDITABLE_STATUSES, lock_managed_project
 
 # Фото — частина проєкту, тож його змінюють ті, хто може змінювати проєкт
@@ -89,46 +90,6 @@ async def _prepare_image(upload: UploadFile) -> bytes:
         raise errors.storage_full() from None
 
 
-async def remove_photo_as_admin(
-    db_session: AsyncSession, project_id: int, reason: str
-) -> tuple[Project, int]:
-    """Адміністратор платформи прибирає обкладинку, наприклад за скаргою.
-
-    Діє для будь-якого статусу проєкту й організації. Власник і адміни організації
-    отримують сповіщення з причиною. Проєкт без обкладинки — не помилка, і тоді
-    сповіщення немає: прибирати нічого.
-    """
-    # Блокування: заміна фото організацією в цей момент виконається до або після, а не разом
-    project = await lock_project(db_session, project_id)
-    if project is None:
-        raise errors.project_not_found()
-    old_key = project.cover_key
-    if old_key is None:
-        await db_session.commit()
-        return project, await count_accepted(db_session, project.id)
-
-    project.cover_key = None
-    # Ті, хто може змінювати фото проєкту: саме їм треба знати, що з ним не так
-    organizer_ids = await db_session.scalars(
-        permitted_member_ids(project.organization_id, PHOTO_PERMISSION)
-    )
-    for organizer_id in organizer_ids:
-        create_notification(
-            db_session,
-            organizer_id,
-            NotificationTypeEnum.project_photo_removed,
-            "Фото проєкту видалено",
-            f"Адміністратор платформи видалив обкладинку проєкту «{project.title}». "
-            f"Причина: {reason}",
-            link=project_page_link(project.id),
-        )
-    # Зміна й сповіщення про неї зберігаються разом
-    await db_session.commit()
-    await storage.delete(old_key)
-    await db_session.refresh(project)
-    return project, await count_accepted(db_session, project.id)
-
-
 async def _photo_project(
     db_session: AsyncSession, user_id: int, project_id: int, *, lock: bool
 ) -> tuple[OrganizationMember, Project]:
@@ -155,9 +116,11 @@ async def _photo_project(
             errors.not_project_editor,
             not_member=errors.project_not_found,
         )
-        # require_permission без блокування статус організації не перевіряє
+        # Те, що lock_managed_project перевіряє після блокування: статус організації й
+        # приховування проєкту адміністратором
         if membership.organization.status == OrgStatusEnum.blocked:
             raise errors.organization_blocked()
+        ensure_not_hidden(project)
     # Обкладинка завершеного чи скасованого проєкту вже нікого не залучить
     if project.status in NOT_EDITABLE_STATUSES:
         raise errors.project_not_editable()

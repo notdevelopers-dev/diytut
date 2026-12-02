@@ -1,7 +1,7 @@
 from collections.abc import Callable
 
 from fastapi import HTTPException
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -21,7 +21,7 @@ from app.models import (
     RoleEnum,
     User,
 )
-from app.notifications import admin_organization_request_link, create_notification
+from app.notifications import admin_organization_request_link, create_notifications
 from app.schemas.organizations import REVIEWED_FIELDS, OrganizationCreate, OrganizationUpdate
 from app.services.cities import ensure_city_exists
 from app.services.project_visibility import projects_with_details
@@ -73,6 +73,15 @@ async def get_system_role(
     return role
 
 
+def role_grants_any(*permissions: OrgPermissionEnum) -> ColumnElement[bool]:
+    """SQL-умова для OrganizationRole: роль дає хоча б одне з прав, як OrganizationRole.grants."""
+    return or_(
+        # Права власника не зберігаються в ролі: він має всі
+        OrganizationRole.system_key == OrgMemberRoleEnum.owner,
+        OrganizationRole.permissions.overlap([permission.value for permission in permissions]),
+    )
+
+
 def permitted_member_ids(organization_id: int, permission: OrgPermissionEnum) -> Select[tuple[int]]:
     """Учасники організації з правом permission, наприклад адресати сповіщень про заявки."""
     return (
@@ -80,11 +89,23 @@ def permitted_member_ids(organization_id: int, permission: OrgPermissionEnum) ->
         .join(OrganizationRole, OrganizationRole.id == OrganizationMember.role_id)
         .where(
             OrganizationMember.organization_id == organization_id,
-            # Права власника не зберігаються в ролі: він має всі
-            or_(
-                OrganizationRole.system_key == OrgMemberRoleEnum.owner,
-                OrganizationRole.permissions.contains([permission.value]),
-            ),
+            role_grants_any(permission),
+        )
+        .order_by(OrganizationMember.user_id)
+    )
+
+
+def owner_ids(organization_id: int) -> Select[tuple[int]]:
+    """Власник організації, наприклад адресат рішень адміністратора платформи щодо неї.
+
+    Саме за роллю, а не created_by: творець міг передати власність.
+    """
+    return (
+        select(OrganizationMember.user_id)
+        .join(OrganizationRole, OrganizationRole.id == OrganizationMember.role_id)
+        .where(
+            OrganizationMember.organization_id == organization_id,
+            OrganizationRole.system_key == OrgMemberRoleEnum.owner,
         )
         .order_by(OrganizationMember.user_id)
     )
@@ -204,9 +225,15 @@ async def _notify_platform_admins(
         type_ = NotificationTypeEnum.organization_submitted
         title = "Нова заявка організації"
         message = f"Організація «{organization.name}» чекає на перевірку."
-    link = admin_organization_request_link(organization.id)
-    for admin_id in admin_ids:
-        create_notification(db_session, admin_id, type_, title, message, link=link)
+    create_notifications(
+        db_session,
+        admin_ids,
+        type_,
+        title,
+        message,
+        link=admin_organization_request_link(organization.id),
+        payload={"organization_id": organization.id},
+    )
 
 
 async def require_membership(

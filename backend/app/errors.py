@@ -234,6 +234,28 @@ def unsupported_image() -> HTTPException:
     )
 
 
+def project_hidden() -> HTTPException:
+    # Прихований адміністратором проєкт заморожено: організація не змінює його, не розглядає
+    # заявок і не нараховує годин, доки його не повернуть (задача 510)
+    return HTTPException(status.HTTP_409_CONFLICT, "Project is hidden by a platform administrator")
+
+
+def project_not_hideable() -> HTTPException:
+    return HTTPException(status.HTTP_409_CONFLICT, "Only a published project can be hidden")
+
+
+def project_not_hidden() -> HTTPException:
+    return HTTPException(status.HTTP_409_CONFLICT, "Project is not hidden")
+
+
+def organization_not_blockable() -> HTTPException:
+    return HTTPException(status.HTTP_409_CONFLICT, "Only an approved organization can be blocked")
+
+
+def organization_not_blocked() -> HTTPException:
+    return HTTPException(status.HTTP_409_CONFLICT, "Organization is not blocked")
+
+
 def capacity_below_accepted(accepted: int) -> HTTPException:
     return field_error(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -508,4 +530,50 @@ def role_requires_organization_request() -> HTTPException:
         "role_id",
         "role_not_supported",
         "A role can be chosen only when accepting a request to join the organization",
+    )
+
+
+def not_project_feedback_author() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN,
+        "Only the participating volunteer can leave feedback about the project",
+    )
+
+
+def not_volunteer_feedback_author() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN,
+        "You do not have permission to leave feedback about volunteers of this organization",
+    )
+
+
+def feedback_about_self() -> HTTPException:
+    return HTTPException(status.HTTP_403_FORBIDDEN, "You cannot leave feedback about yourself")
+
+
+def feedback_requires_hours() -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT,
+        "Feedback can only be left when credited hours are greater than 0",
+    )
+
+
+def feedback_already_exists() -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT,
+        "Feedback for this side has already been submitted",
+    )
+
+
+def attendance_volunteer_deleted() -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT,
+        "Cannot leave feedback for a deleted user",
+    )
+
+
+def not_volunteer_feedback_viewer() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN,
+        "You do not have permission to view feedback about this volunteer",
     )

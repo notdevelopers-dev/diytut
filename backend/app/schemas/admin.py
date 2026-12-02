@@ -11,8 +11,9 @@ from pydantic import (
     model_validator,
 )
 
-from app.models import LoginMethodEnum, OrgStatusEnum, RoleEnum
+from app.models import AdminActionEnum, LoginMethodEnum, OrgStatusEnum, RoleEnum
 from app.schemas.organizations import OrganizationRead, email_domain_matches_website
+from app.schemas.projects import ProjectListItem
 from app.schemas.users import CityRead, _empty_to_none
 
 ReviewComment = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
@@ -43,6 +44,8 @@ class OrganizationRequest(OrganizationRead):
     reviewed_by: int | None
     reviewed_at: datetime | None
     review_comment: str | None
+    # Причина блокування (задача 510); null, якщо організацію не заблоковано
+    blocked_reason: str | None
     updated_at: datetime
 
     @computed_field
@@ -73,11 +76,77 @@ class OrganizationReview(BaseModel):
         return self
 
 
-class PhotoRemoval(BaseModel):
+# Причина блокування, приховування чи видалення: її отримує організація у сповіщенні
+ModerationReason = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
+]
+
+
+class ModerationRequest(BaseModel):
+    """Блокування організації, приховування чи видалення проєкту: причина обов'язкова."""
+
     model_config = ConfigDict(extra="forbid")
 
-    # Обов'язкова: організація має знати, чому фото прибрали й що не так
-    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    reason: ModerationReason
+
+
+class ModerationRevert(BaseModel):
+    """Розблокування організації чи повернення проєкту: коментар необов'язковий."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Annotated[ReviewComment | None, BeforeValidator(_empty_to_none)] = None
+
+
+class ProjectOrganization(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    status: OrgStatusEnum
+
+
+class AdminProjectListItem(ProjectListItem):
+    """Проєкт у списку адмін-панелі: з усіма деталями й організацією."""
+
+    organization: ProjectOrganization
+    updated_at: datetime
+
+
+class AdminProjectPage(BaseModel):
+    items: list[AdminProjectListItem]
+    total: int
+
+
+class AdminBrief(BaseModel):
+    """Хто з адміністраторів виконав дію; None, якщо його акаунт уже видалено."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    email: str
+    first_name: str | None
+    last_name: str
+
+
+class AdminActionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    action: AdminActionEnum
+    admin: AdminBrief | None
+    organization_id: int | None
+    # Проєкт міг бути вже видалений: тоді id лишається, а назва — в object_name
+    project_id: int | None
+    # Назва організації чи проєкту на момент дії
+    object_name: str
+    reason: str | None
+    created_at: datetime
+
+
+class AdminActionPage(BaseModel):
+    items: list[AdminActionRead]
+    total: int
 
 
 class DailyLogins(BaseModel):

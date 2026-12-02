@@ -102,7 +102,8 @@ CI (`.github/workflows/ci.yml`) runs these backend checks, and all of them must 
 - **Enums** are Postgres enum types. Adding a value, for example to `NotificationTypeEnum`, needs a migration.
 - **Notifications**: `create_notification()` in `app/notifications.py` only adds the row to the session.
   - The caller's `commit()` saves it, so the notification is atomic with the event it reports.
-  - The frontend paths stored in `notification.link` come from helper functions in the same file. Change them only together with the matching frontend routes.
+  - Pass the related ids (and an admin's `reason`) as `payload`: the frontend builds the path from `type` and `payload`, and the table in `backend/README.md` ("Сповіщення") is the contract. A new notification type needs a row there.
+  - The legacy `notification.link` paths come from helper functions in the same file and are kept until the frontend switches to `payload`. Change them only together with the matching frontend routes.
 
 ### Business rules
 

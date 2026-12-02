@@ -13,6 +13,8 @@ from sqlalchemy import select
 
 from app import auth, storage
 from app.models import (
+    AdminAction,
+    AdminActionEnum,
     City,
     Notification,
     NotificationTypeEnum,
@@ -839,7 +841,7 @@ def test_cover_url_in_organization_cabinet(client: TestClient, org, make_project
 
 
 # =====================================================================
-# POST /api/admin/projects/{id}/remove-photo
+# DELETE /api/admin/projects/{id}/photo (модерація)
 # =====================================================================
 
 REASON = "Фото дитини без згоди батьків"
@@ -851,10 +853,21 @@ def platform_admin(make_user) -> int:
 
 
 def remove_as_admin(client: TestClient, project_id: int, body: dict | None = None):
-    return client.post(
-        f"/api/admin/projects/{project_id}/remove-photo",
+    return client.request(
+        "DELETE",
+        f"/api/admin/projects/{project_id}/photo",
         json={"reason": REASON} if body is None else body,
     )
+
+
+def photo_actions(db) -> list[AdminAction]:
+    async def load(session) -> list[AdminAction]:
+        query = select(AdminAction).where(
+            AdminAction.action == AdminActionEnum.project_photo_removed
+        )
+        return list(await session.scalars(query))
+
+    return db(load)
 
 
 def photo_notifications(db) -> list[Notification]:
@@ -893,6 +906,18 @@ def test_platform_admin_removes_photo_and_notifies_organizers(
         assert "«Прибирання парку»" in notification.message
         assert REASON in notification.message
         assert notification.link == f"/projects/{project_id}"
+        assert notification.payload == {
+            "organization_id": org["org"],
+            "project_id": project_id,
+            "reason": REASON,
+        }
+    # Рішення записано в журнал дій адміністратора
+    [action] = photo_actions(db)
+    assert (action.admin_id, action.project_id, action.reason) == (
+        platform_admin,
+        project_id,
+        REASON,
+    )
 
 
 @pytest.mark.parametrize(
@@ -901,6 +926,7 @@ def test_platform_admin_removes_photo_and_notifies_organizers(
         (ProjectStatusEnum.completed, OrgStatusEnum.approved),
         (ProjectStatusEnum.cancelled, OrgStatusEnum.approved),
         (ProjectStatusEnum.published, OrgStatusEnum.blocked),
+        (ProjectStatusEnum.hidden, OrgStatusEnum.approved),
     ],
 )
 def test_admin_removes_photo_regardless_of_status(
@@ -940,6 +966,7 @@ def test_admin_removal_without_photo_sends_nothing(
     assert response.status_code == 200, response.text
     assert response.json()["cover_url"] is None
     assert photo_notifications(db) == []
+    assert photo_actions(db) == []
 
 
 @pytest.mark.parametrize("body", [{}, {"reason": ""}, {"reason": "   "}])
@@ -968,3 +995,42 @@ def test_admin_removal_of_unknown_project_gets_404(client: TestClient, platform_
     sign_in(client, platform_admin)
 
     assert remove_as_admin(client, 999_999_999).status_code == 404
+
+
+def test_admin_project_deletion_removes_cover_file(
+    client: TestClient, db, org, make_project, media_root: Path, platform_admin: int
+) -> None:
+    """Обкладинку nginx роздає прямо з диска: файл видаленого проєкту не має лишатися."""
+    project_id = make_project(org["org"], status=ProjectStatusEnum.published)
+    sign_in(client, org["owner"])
+    cover_url = upload(client, project_id, make_image()).json()["cover_url"]
+    sign_in(client, platform_admin)
+
+    response = client.request(
+        "DELETE", f"/api/admin/projects/{project_id}", json={"reason": REASON}
+    )
+
+    assert response.status_code == 204, response.text
+    assert not stored_file_path(media_root, cover_url).exists()
+
+
+def test_hidden_project_photo_cannot_change(
+    client: TestClient, db, org, make_project, media_root: Path
+) -> None:
+    """Прихований адміністратором проєкт заморожено, і фото теж. Файл не є зображенням:
+    перевірка йде до обробки."""
+    project_id = make_project(
+        org["org"],
+        status=ProjectStatusEnum.hidden,
+        hidden_reason="Перевірка",
+        cover_key="projects/old.webp",
+    )
+    sign_in(client, org["owner"])
+
+    uploaded = upload(client, project_id, b"not an image")
+    deleted = client.delete(f"/api/projects/{project_id}/photo")
+
+    assert uploaded.status_code == 409
+    assert deleted.status_code == 409
+    assert uploaded.json()["detail"] == "Project is hidden by a platform administrator"
+    assert load_project(db, project_id).cover_key == "projects/old.webp"

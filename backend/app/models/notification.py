@@ -1,9 +1,11 @@
 import enum
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Text, desc, false
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Text, desc, false
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy.sql import func
+from sqlalchemy.sql import func, text
 
 from app.models.base import Base
 
@@ -38,8 +40,11 @@ class NotificationTypeEnum(enum.StrEnum):
     member_role_changed = enum.auto()
     # Колишньому учаснику: організація видалила його зі складу (задача 505)
     member_removed = enum.auto()
-    # Волонтеру й власнику організації: після нарахування годин можна залишити відгук (R-28)
+    # Волонтеру: після нарахування годин можна залишити відгук про проєкт (R-28)
     review_available = enum.auto()
+    # Учасникам організації з правом leave_reviews: можна залишити відгук про волонтерів
+    # (R-28). Окремий тип, бо веде в кабінет організації, а не на сторінку проєкту (задача 507)
+    volunteer_review_available = enum.auto()
     # Творцю організації: адміністратор платформи розглянув її за ЄДРПОУ (R-10);
     # причина відхилення — у message
     organization_approved = enum.auto()
@@ -48,6 +53,17 @@ class NotificationTypeEnum(enum.StrEnum):
     # після відхилення (задача 509)
     organization_submitted = enum.auto()
     organization_resubmitted = enum.auto()
+    # Власнику організації: адміністратор платформи заблокував чи розблокував її (задача 510);
+    # причина — у message
+    organization_blocked = enum.auto()
+    organization_unblocked = enum.auto()
+    # Учасникам організації з правом manage_projects: адміністратор платформи приховав
+    # проєкт чи повернув його (задача 510); причина — у message
+    project_hidden = enum.auto()
+    project_unhidden = enum.auto()
+    # Учасникам організації з правом manage_projects і волонтерам із заявками чи участю:
+    # адміністратор платформи видалив проєкт разом із заявками, участю й відгуками (задача 510)
+    project_deleted = enum.auto()
     # Учасникам організації з правом manage_projects: адміністратор платформи видалив
     # обкладинку проєкту (R-13), наприклад за скаргою; причина — у message
     project_photo_removed = enum.auto()
@@ -64,6 +80,7 @@ class Notification(Base):
         Index("ix_notifications_user_id_is_read", "user_id", "is_read"),
         # Список сповіщень користувача, нові першими
         Index("ix_notifications_user_created_id", "user_id", desc("created_at"), desc("id")),
+        CheckConstraint("jsonb_typeof(payload) = 'object'", name="payload_is_object"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -73,8 +90,15 @@ class Notification(Base):
     title: Mapped[str] = mapped_column(Text)
     message: Mapped[str] = mapped_column(Text)
     is_read: Mapped[bool] = mapped_column(default=False, server_default=false())
-    # Відносний шлях на фронтенді, куди веде клік по сповіщенню
+    # Застарілий готовий шлях на фронтенді: лишається, доки фронтенд не будує шлях з type і
+    # payload (задача 507); потім колонку приберемо
     link: Mapped[str | None] = mapped_column(Text)
+    # id пов'язаних об'єктів (organization_id, project_id, join_request_id) і причина рішення
+    # адміністратора (reason): з type за ними фронтенд будує шлях (задача 507). Ключі без
+    # значення не зберігаються. Склад для кожного типу — у README, розділ «Сповіщення»
+    payload: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     user = relationship("User")

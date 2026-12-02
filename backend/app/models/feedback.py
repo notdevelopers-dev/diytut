@@ -43,9 +43,9 @@ class Feedback(Base):
     attendance_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("attendances.id"))
     target: Mapped[FeedbackTargetEnum]
     # Для відгуку про волонтера — представник організації, який його написав.
-    # Після видалення акаунта автора відгук лишається без нього
+    # Після видалення акаунта автора відгук лишається без нього; індекс — для цього SET NULL
     author_id: Mapped[int | None] = mapped_column(
-        BigInteger, ForeignKey("users.id", ondelete="SET NULL")
+        BigInteger, ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
     rating: Mapped[int] = mapped_column(SmallInteger)
     comment: Mapped[str | None] = mapped_column(Text)

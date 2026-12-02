@@ -478,6 +478,11 @@ class ProjectListItem(EventDetails):
     experience_level: ExperienceLevelEnum = ExperienceLevelEnum.novice
     categories: list[ProjectCategoryEnum] = []
     tags: list[str] = []
+    # Причина приховування адміністратором (задача 510); null, якщо проєкт не приховано.
+    # Прихований проєкт бачать лише учасники його організації й адміністратор платформи, тож
+    # стороннім (каталог, сторінка організації) поле завжди приходить як null. Воно в спільній
+    # схемі списку, бо потрібне в списку проєктів кабінету (/organizations/me/projects)
+    hidden_reason: str | None = None
     # Шлях до файлу обкладинки в сховищі; назовні віддається лише cover_url
     cover_key: str | None = Field(default=None, exclude=True)
 
