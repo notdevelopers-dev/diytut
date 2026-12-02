@@ -160,6 +160,19 @@ async def delete_project(
     await moderation_service.delete_project(db_session, admin_id, project_id, data.reason)
 
 
+@router.delete("/projects/{project_id}/photo")
+async def remove_project_photo(
+    data: ModerationRequest,
+    db_session: DbSessionDep,
+    admin_id: CurrentAdminId,
+    project_id: ProjectId,
+) -> AdminProjectListItem:
+    project = await moderation_service.remove_project_photo(
+        db_session, admin_id, project_id, data.reason
+    )
+    return AdminProjectListItem.for_viewer(project, show_details=True)
+
+
 @router.get("/actions")
 async def list_admin_actions(
     db_session: DbSessionDep,

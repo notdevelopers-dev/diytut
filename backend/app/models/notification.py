@@ -64,6 +64,9 @@ class NotificationTypeEnum(enum.StrEnum):
     # Учасникам організації з правом manage_projects і волонтерам із заявками чи участю:
     # адміністратор платформи видалив проєкт разом із заявками, участю й відгуками (задача 510)
     project_deleted = enum.auto()
+    # Учасникам організації з правом manage_projects: адміністратор платформи видалив
+    # обкладинку проєкту (R-13), наприклад за скаргою; причина — у message
+    project_photo_removed = enum.auto()
 
 
 class Notification(Base):

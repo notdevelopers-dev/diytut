@@ -18,6 +18,8 @@ class AdminActionEnum(enum.StrEnum):
     project_hidden = enum.auto()
     project_unhidden = enum.auto()
     project_deleted = enum.auto()
+    # Видалення обкладинки проєкту, наприклад за скаргою (задача 501)
+    project_photo_removed = enum.auto()
 
 
 class AdminAction(Base):

@@ -7,7 +7,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
-from app import errors
+from app import errors, storage
 from app.models import (
     AdminActionEnum,
     Attendance,
@@ -238,6 +238,48 @@ async def unhide_project(
     return await _get_project(db_session, project_id)
 
 
+async def remove_project_photo(
+    db_session: AsyncSession, admin_id: int, project_id: int, reason: str
+) -> Project:
+    """Прибирає обкладинку проєкту (задача 501), наприклад за скаргою на фото дитини без згоди
+    батьків чи на чуже фото.
+
+    Діє для будь-якого статусу проєкту й організації: прихований, завершений проєкт чи
+    заблокована організація самі фото вже не змінять. Проєкт без обкладинки — не помилка, і
+    тоді немає ні сповіщення, ні запису в журналі: нічого не сталося.
+    """
+    project = await _lock_project(db_session, project_id)
+    old_key = project.cover_key
+    if old_key is None:
+        # Змін немає; commit лише знімає блокування
+        await db_session.commit()
+        return await _get_project(db_session, project_id)
+
+    project.cover_key = None
+    create_notifications(
+        db_session,
+        # Ті, хто може змінювати фото проєкту: саме їм треба знати, що з ним не так
+        await _project_manager_ids(db_session, project),
+        NotificationTypeEnum.project_photo_removed,
+        "Фото проєкту видалено",
+        _with_reason(
+            f"Адміністратор платформи видалив обкладинку проєкту «{project.title}». {_QUESTIONS}",
+            reason,
+        ),
+        link=project_page_link(project.id),
+        payload={
+            "organization_id": project.organization_id,
+            "project_id": project.id,
+            "reason": reason,
+        },
+    )
+    log_project_action(db_session, admin_id, AdminActionEnum.project_photo_removed, project, reason)
+    await db_session.commit()
+    # Файл видаляється лише після збереження: збій лишить зайвий файл, а не биту обкладинку
+    await storage.delete(old_key)
+    return await _get_project(db_session, project_id)
+
+
 async def _affected_volunteers(
     db_session: AsyncSession, project_id: int
 ) -> tuple[set[int], set[int]]:
@@ -284,6 +326,7 @@ async def delete_project(
     )
     project = await _lock_project(db_session, project_id)
     title = project.title
+    cover_key = project.cover_key
 
     managers = await _project_manager_ids(db_session, project)
     # project_deleted отримують і організація, і волонтери, тож шлях з типу не визначити; він і
@@ -335,3 +378,7 @@ async def delete_project(
     await db_session.execute(delete(JoinRequest).where(JoinRequest.project_id == project.id))
     await db_session.delete(project)
     await db_session.commit()
+    # Обкладинку nginx роздає прямо з диска, тож без цього вона лишилася б доступною за
+    # адресою. Видаляється після збереження: збій лишить зайвий файл, а не биту обкладинку
+    if cover_key is not None:
+        await storage.delete(cover_key)

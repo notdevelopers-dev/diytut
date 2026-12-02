@@ -185,6 +185,55 @@ def project_not_editable() -> HTTPException:
     )
 
 
+# Помилки завантажених файлів — у форматі помилки поля file, як і решта помилок форм
+def file_too_large(max_bytes: int) -> HTTPException:
+    return field_error(
+        status.HTTP_413_CONTENT_TOO_LARGE,
+        "file",
+        "file_too_large",
+        f"File must be at most {max_bytes // (1024 * 1024)} MB",
+    )
+
+
+def image_too_large(max_pixels: int) -> HTTPException:
+    return field_error(
+        status.HTTP_413_CONTENT_TOO_LARGE,
+        "file",
+        "image_too_large",
+        f"Image must be at most {max_pixels // 1_000_000} megapixels",
+    )
+
+
+def image_too_small(min_width: int, min_height: int) -> HTTPException:
+    return field_error(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "file",
+        "image_too_small",
+        f"Image must be at least {min_width}×{min_height} px",
+    )
+
+
+def photo_requires_approval() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN, "Only approved organizations can upload project photos"
+    )
+
+
+def storage_full() -> HTTPException:
+    return HTTPException(
+        status.HTTP_507_INSUFFICIENT_STORAGE, "Not enough storage space for new photos"
+    )
+
+
+def unsupported_image() -> HTTPException:
+    return field_error(
+        status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+        "file",
+        "unsupported_image",
+        "File must be a JPEG, PNG or WebP image",
+    )
+
+
 def project_hidden() -> HTTPException:
     # Прихований адміністратором проєкт заморожено: організація не змінює його, не розглядає
     # заявок і не нараховує годин, доки його не повернуть (задача 510)
