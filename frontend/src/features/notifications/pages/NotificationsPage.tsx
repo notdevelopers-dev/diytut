@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useMarkAllRead, useNotifications } from '../hooks'
+import { useMarkAllRead, useNotifications, useUnreadCount } from '../hooks'
 import { NotificationItem } from '../components/NotificationItem'
 
 type Tab = 'all' | 'unread'
@@ -16,46 +16,54 @@ const pluralNew = (n: number) => {
 }
 
 /**
- * Усі сповіщення поточного режиму (/notifications). Вигляд — за макетом Figma
+ * Усі сповіщення поточного кабінету (/notifications). Вигляд — за макетом Figma
  * «Сповіщення організації»: заголовок, вкладки, пошук і сортування. Кнопок
  * «Схвалити» / «Відхилити» тут немає — це розгляд заявок (FE-203).
  */
 export const NotificationsPage = () => {
+  const [tab, setTab] = useState<Tab>('all')
+  const all = useNotifications()
+  // «Непрочитані» фільтрує бекенд: серед перших 50 завантажених їх може й не бути
+  const unread = useNotifications({ unread: true, enabled: tab === 'unread' })
   const {
     items,
-    unreadCount,
-    mode,
     isLoading,
     isError,
     refetch,
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,
-  } = useNotifications()
+  } = tab === 'unread' ? unread : all
+  const { audience } = all
+  const { current: unreadCount, elsewhere } = useUnreadCount()
   const { mutate: markAllRead, isPending } = useMarkAllRead()
-  const [tab, setTab] = useState<Tab>('all')
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<Sort>('newest')
 
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase()
-    const filtered = items.filter(
-      (n) =>
-        (tab === 'all' || !n.is_read) &&
-        (!query ||
-          n.title.toLowerCase().includes(query) ||
-          n.message.toLowerCase().includes(query)),
-    )
+    const filtered = query
+      ? items.filter(
+          (n) =>
+            n.title.toLowerCase().includes(query) ||
+            n.message.toLowerCase().includes(query),
+        )
+      : items
     // Бекенд віддає нові спершу
     return sort === 'newest' ? filtered : [...filtered].reverse()
-  }, [items, tab, search, sort])
+  }, [items, search, sort])
 
   const title =
-    mode === 'organization' ? 'Сповіщення організації' : 'Сповіщення'
+    audience.kind === 'organization' ? 'Сповіщення організації' : 'Сповіщення'
 
-  const tabs: { id: Tab; label: string; count: number }[] = [
-    { id: 'all', label: 'Усі', count: items.length },
-    { id: 'unread', label: 'Непрочитані', count: unreadCount },
+  const tabs: { id: Tab; label: string; count: string }[] = [
+    // Скільки всього, бекенд не каже: «50+», якщо завантажено не все
+    {
+      id: 'all',
+      label: 'Усі',
+      count: `${all.items.length}${all.hasNextPage ? '+' : ''}`,
+    },
+    { id: 'unread', label: 'Непрочитані', count: String(unreadCount) },
   ]
 
   return (
@@ -71,10 +79,11 @@ export const NotificationsPage = () => {
               ? `${pluralNew(unreadCount)} чекають на вас`
               : 'Нових сповіщень немає'}
           </p>
+          {elsewhere && <p className="text-xs text-[#8B99AA]">{elsewhere}</p>}
         </div>
         <button
           type="button"
-          onClick={() => markAllRead(items)}
+          onClick={() => markAllRead()}
           disabled={unreadCount === 0 || isPending}
           className="cursor-pointer text-sm font-medium text-black hover:text-main disabled:cursor-default disabled:text-[#8B99AA]"
         >

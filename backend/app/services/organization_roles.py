@@ -25,7 +25,7 @@ from app.models import (
     OrgMemberRoleEnum,
     OrgPermissionEnum,
 )
-from app.notifications import create_notification, organization_dashboard_link
+from app.notifications import create_notification
 from app.schemas.organizations import (
     MemberRoleUpdate,
     OrganizationRoleCreate,
@@ -122,8 +122,8 @@ def notify_role_changed(
         NotificationTypeEnum.member_role_changed,
         "Роль в організації змінено",
         f"Ваша роль в організації «{organization.name}» тепер «{role_name}».",
-        link=organization_dashboard_link(organization.id),
         payload={"organization_id": organization.id},
+        audience_organization_id=organization.id,
     )
 
 

@@ -19,12 +19,7 @@ from app.models import (
     Project,
     User,
 )
-from app.notifications import (
-    create_notification,
-    organization_join_requests_link,
-    organization_page_link,
-    project_page_link,
-)
+from app.notifications import create_notification
 from app.schemas.join_requests import JoinRequestCreate, JoinRequestReview
 from app.services import project_join_requests
 from app.services.organization_roles import get_assignable_role
@@ -74,8 +69,8 @@ async def _notify_reviewers(
             NotificationTypeEnum.join_request_received,
             "Нова заявка на вступ",
             f"До організації «{organization.name}» надійшла нова заявка на вступ.",
-            link=organization_join_requests_link(organization.id),
             payload={"organization_id": organization.id, "join_request_id": join_request.id},
+            audience_organization_id=organization.id,
         )
 
 
@@ -173,10 +168,8 @@ def _notify_applicant(
     accepted = join_request.status == JoinRequestStatusEnum.accepted
     if project is None:
         subject = "вашу заявку на вступ"
-        link = organization_page_link(join_request.organization_id)
     else:
         subject = f"вашу заявку на проєкт «{project.title}»"
-        link = project_page_link(project.id)
     if accepted:
         type_ = NotificationTypeEnum.join_request_accepted
         title = "Заявку прийнято"
@@ -191,7 +184,6 @@ def _notify_applicant(
         type_,
         title,
         message,
-        link=link,
         payload={
             "organization_id": join_request.organization_id,
             "project_id": join_request.project_id,

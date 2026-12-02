@@ -21,6 +21,7 @@ from app.models import (
     ProjectStatusEnum,
     User,
 )
+from app.notifications import create_notification
 from tests.conftest import add_org_member, org_member
 
 
@@ -139,6 +140,33 @@ def notifications(db, user_id: int, type_: NotificationTypeEnum) -> list[Notific
     return db(fetch)
 
 
+def add_notification(db, user_id: int, organization_id: int | None) -> int:
+    """Сповіщення для кабінету organization_id (None — особисте)."""
+
+    async def create(session) -> int:
+        notification = create_notification(
+            session,
+            user_id,
+            NotificationTypeEnum.join_request_received,
+            "Нова заявка",
+            "Текст",
+            audience_organization_id=organization_id,
+        )
+        await session.flush()
+        return notification.id
+
+    return db(create)
+
+
+def notification_ids(db, user_id: int) -> set[int]:
+    async def fetch(session) -> set[int]:
+        return set(
+            await session.scalars(select(Notification.id).where(Notification.user_id == user_id))
+        )
+
+    return db(fetch)
+
+
 def create_role(client: TestClient, org: dict[str, int], name: str, permissions: list[str]) -> int:
     sign_in(client, org["owner"])
     response = client.post(
@@ -229,11 +257,26 @@ def test_owner_removes_member(client: TestClient, db, org) -> None:
     assert membership(db, org["id"], org["member"]) is None
     [notification] = notifications(db, org["member"], NotificationTypeEnum.member_removed)
     assert "Фонд складу" in notification.message
-    assert notification.link == f"/organizations/{org['id']}"
+    # Кабінету колишньому учаснику вже не відкрити, тож сповіщення особисте
+    assert notification.audience_organization_id is None
     # Колишній учасник може знову подати заявку на вступ
     sign_in(client, org["member"])
     rejoin = client.post(f"/api/organizations/{org['id']}/join-requests", json={})
     assert rejoin.status_code == 201
+
+
+def test_removed_member_loses_organization_notifications(client: TestClient, db, org) -> None:
+    add_notification(db, org["member"], org["id"])
+    personal = add_notification(db, org["member"], None)
+    owners = add_notification(db, org["owner"], org["id"])
+    sign_in(client, org["owner"])
+
+    client.delete(member_url(org["id"], org["member"]))
+
+    # Кабінету вже не відкрити, тож його сповіщення ніде б не показалися; особисті лишаються
+    [removed] = notifications(db, org["member"], NotificationTypeEnum.member_removed)
+    assert notification_ids(db, org["member"]) == {personal, removed.id}
+    assert notification_ids(db, org["owner"]) == {owners}
 
 
 def test_admin_cannot_remove_members_by_default(client: TestClient, db, org) -> None:
@@ -305,6 +348,16 @@ def test_member_leaves(client: TestClient, db, org, who: str) -> None:
     assert membership(db, org["id"], org[who]) is None
 
 
+def test_leaving_drops_organization_notifications(client: TestClient, db, org) -> None:
+    add_notification(db, org["member"], org["id"])
+    personal = add_notification(db, org["member"], None)
+    sign_in(client, org["member"])
+
+    client.post(leave_url(org["id"]))
+
+    assert notification_ids(db, org["member"]) == {personal}
+
+
 def test_owner_cannot_leave(client: TestClient, db, org) -> None:
     sign_in(client, org["owner"])
 
@@ -342,7 +395,7 @@ def test_assigned_role_is_notified(client: TestClient, db, org) -> None:
 
     [notification] = notifications(db, org["member"], NotificationTypeEnum.member_role_changed)
     assert "«Координатор»" in notification.message
-    assert notification.link == f"/organization?organization_id={org['id']}"
+    assert notification.audience_organization_id == org["id"]
 
 
 def test_own_role_change_is_not_notified(client: TestClient, db, org, make_user) -> None:

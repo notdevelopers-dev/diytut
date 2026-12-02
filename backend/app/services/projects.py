@@ -23,7 +23,7 @@ from app.models import (
     User,
 )
 from app.models.experience import ExperienceLevelEnum
-from app.notifications import create_notification, project_page_link
+from app.notifications import create_notification
 from app.schemas.projects import (
     ProjectCreate,
     ProjectDraft,
@@ -438,7 +438,6 @@ async def _notify_about_changes(
             "Зміни в проєкті",
             f"Організація «{organization_name}» оновила проєкт «{project.title}». "
             f"Змінено: {', '.join(labels)}. Подробиці — на сторінці проєкту.",
-            link=project_page_link(project.id),
             payload={"organization_id": project.organization_id, "project_id": project.id},
         )
 

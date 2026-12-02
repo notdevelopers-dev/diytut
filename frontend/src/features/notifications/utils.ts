@@ -1,52 +1,35 @@
-import type { ProfileMode } from '@/features/users/profileMode'
-import type { AppNotification } from './api'
-
-/**
- * Сповіщення належать користувачеві, а не режиму, тож ділимо їх за типом:
- * у режимі організації — те, що стосується організації, у профілі — решта.
- */
-const ORGANIZATION_TYPES = new Set<string>([
-  'join_request_received',
-  'join_request_cancelled',
-  'organization_approved',
-  'organization_rejected',
-])
-
-export const isOrganizationNotification = (n: AppNotification) =>
-  ORGANIZATION_TYPES.has(n.type)
-
-/**
- * Сповіщення для поточного режиму. Без організації режим завжди «волонтер»,
- * тож тоді показуємо все (напр. «організацію відхилено» творцю, якого бекенд
- * уже не вважає учасником).
- */
-export const filterByMode = (
-  items: AppNotification[],
-  mode: ProfileMode,
-  hasOrganization: boolean,
-): AppNotification[] => {
-  if (!hasOrganization) return items
-  return items.filter((n) =>
-    mode === 'organization'
-      ? isOrganizationNotification(n)
-      : !isOrganizationNotification(n),
-  )
-}
+import type {
+  NotificationAudience,
+  NotificationType,
+  UnreadCount,
+} from './types'
 
 type Tone = 'info' | 'success' | 'danger' | 'neutral'
 
-/** Коротка позначка й колір для кожного типу; невідомий тип — «Сповіщення» */
-const TYPE_META: Record<string, { label: string; tone: Tone }> = {
+/** Коротка позначка й колір; кожен тип мусить мати свою (інакше збірка впаде) */
+const TYPE_META: Record<NotificationType, { label: string; tone: Tone }> = {
   join_request_received: { label: 'Нова заявка', tone: 'info' },
   join_request_cancelled: { label: 'Заявку скасовано', tone: 'neutral' },
   join_request_accepted: { label: 'Прийнято', tone: 'success' },
   join_request_rejected: { label: 'Відхилено', tone: 'danger' },
   project_cancelled: { label: 'Проєкт скасовано', tone: 'danger' },
+  project_updated: { label: 'Зміни в проєкті', tone: 'info' },
   hours_credited: { label: 'Години', tone: 'success' },
   level_up: { label: 'Новий рівень', tone: 'success' },
+  member_role_changed: { label: 'Нова роль', tone: 'info' },
+  member_removed: { label: 'Склад організації', tone: 'neutral' },
   review_available: { label: 'Відгук', tone: 'info' },
+  volunteer_review_available: { label: 'Відгук', tone: 'info' },
   organization_approved: { label: 'Схвалено', tone: 'success' },
   organization_rejected: { label: 'Відхилено', tone: 'danger' },
+  organization_submitted: { label: 'Нова організація', tone: 'info' },
+  organization_resubmitted: { label: 'Повторна заявка', tone: 'info' },
+  organization_blocked: { label: 'Заблоковано', tone: 'danger' },
+  organization_unblocked: { label: 'Розблоковано', tone: 'success' },
+  project_hidden: { label: 'Проєкт приховано', tone: 'danger' },
+  project_unhidden: { label: 'Проєкт повернено', tone: 'success' },
+  project_deleted: { label: 'Проєкт видалено', tone: 'danger' },
+  project_photo_removed: { label: 'Фото видалено', tone: 'danger' },
 }
 
 const TONE_CLASSES: Record<Tone, string> = {
@@ -56,29 +39,61 @@ const TONE_CLASSES: Record<Tone, string> = {
   neutral: 'border-[#C2D4EA] bg-white text-[#5F6F82]',
 }
 
+/** Тип, якого ця збірка ще не знає, — нейтральна позначка: суть і так у title */
+const FALLBACK_META = { label: 'Сповіщення', tone: 'neutral' } as const
+
 export const getTypeMeta = (type: string) => {
-  const meta = TYPE_META[type] ?? { label: 'Сповіщення', tone: 'neutral' }
+  const meta = TYPE_META[type as NotificationType] ?? FALLBACK_META
   return { label: meta.label, className: TONE_CLASSES[meta.tone] }
 }
 
-/**
- * Посилання, сторінки для яких уже є; решта лише позначаються прочитаними.
- * Заявки на вступ ведуть у кабінет організації, доки немає розгляду (FE-203).
- */
-const OPENABLE_LINKS = [
-  /^\/organizations\/\d+$/,
-  /^\/organization\/edit(\?|$)/,
-  // Кабінет організації (FE-201): /organization?organization_id=… відкриває його
-  /^\/organization(\?|$)/,
-]
+/** Непрочитані саме цього кабінету */
+export const unreadFor = (
+  counts: UnreadCount,
+  audience: NotificationAudience,
+): number =>
+  audience.kind === 'personal'
+    ? counts.personal
+    : (counts.organizations.find(
+        (item) => item.organization_id === audience.organizationId,
+      )?.count ?? 0)
 
-export const getOpenableLink = (link: string | null): string | null => {
-  if (!link) return null
-  // Розгляд заявок (FE-203) поки живе у вкладці кабінету «Вхідні запити»
-  if (/^\/organization\/join-requests(\?|$)/.test(link)) {
-    return '/organization/dashboard?tab=requests'
+/** «1 непрочитане», «2 непрочитані», «5 непрочитаних» */
+export const pluralUnread = (n: number) => {
+  const mod10 = n % 10
+  const mod100 = n % 100
+  if (mod10 === 1 && mod100 !== 11) return `${n} непрочитане`
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14))
+    return `${n} непрочитані`
+  return `${n} непрочитаних`
+}
+
+/**
+ * Підказка про нове в інших кабінетах: сповіщення ділимо за кабінетами, тож без неї
+ * волонтер не дізнався б про нову заявку до організації, поки не перемкнув режим.
+ */
+export const describeUnreadElsewhere = (
+  counts: UnreadCount,
+  audience: NotificationAudience,
+): string | null => {
+  if (audience.kind === 'personal') {
+    const total = counts.count - counts.personal
+    if (total === 0) return null
+    const where =
+      counts.organizations.length === 1
+        ? 'у кабінеті організації'
+        : 'у кабінетах організацій'
+    return `Ще ${pluralUnread(total)} ${where}`
   }
-  return OPENABLE_LINKS.some((re) => re.test(link)) ? link : null
+  const parts: string[] = []
+  if (counts.personal > 0)
+    parts.push(`${pluralUnread(counts.personal)} у профілі волонтера`)
+  const otherOrganizations = counts.organizations
+    .filter((item) => item.organization_id !== audience.organizationId)
+    .reduce((sum, item) => sum + item.count, 0)
+  if (otherOrganizations > 0)
+    parts.push(`${pluralUnread(otherOrganizations)} в інших організаціях`)
+  return parts.length > 0 ? `Ще ${parts.join(' і ')}` : null
 }
 
 /** 2026-11-18T10:42:00Z → «18.11.2026» і «12:42» (час користувача) */

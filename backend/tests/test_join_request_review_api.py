@@ -176,7 +176,7 @@ def test_accept_adds_member_and_notifies(client, db, pending) -> None:
     assert notification.type is NotificationTypeEnum.join_request_accepted
     assert notification.is_read is False
     assert "Фонд" in notification.message
-    assert notification.link == f"/organizations/{pending['org']}"
+    assert notification.audience_organization_id is None
 
 
 def test_reject_does_not_add_member(client, db, pending) -> None:

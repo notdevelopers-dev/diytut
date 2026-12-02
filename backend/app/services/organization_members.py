@@ -11,7 +11,7 @@ from sqlalchemy.orm import joinedload
 
 from app import errors
 from app.models import NotificationTypeEnum, OrganizationMember, OrgPermissionEnum, User
-from app.notifications import create_notification, organization_page_link
+from app.notifications import create_notification, delete_organization_notifications
 from app.services.organization_roles import check_within_actor, lock_member
 from app.services.organizations import (
     get_user_membership,
@@ -86,6 +86,7 @@ async def remove_member(
     check_within_actor(actor, member.role)
 
     await db_session.delete(member)
+    await delete_organization_notifications(db_session, member_id, organization_id)
     # Себе видаляють так само, як виходять: сповіщати нема про що
     if member_id != user_id:
         create_notification(
@@ -94,7 +95,6 @@ async def remove_member(
             NotificationTypeEnum.member_removed,
             "Вас видалено з організації",
             f"Організація «{actor.organization.name}» видалила вас зі складу учасників.",
-            link=organization_page_link(organization_id),
             payload={"organization_id": organization_id},
         )
     await db_session.commit()
@@ -109,4 +109,5 @@ async def leave_organization(db_session: AsyncSession, user_id: int, organizatio
         raise errors.owner_cannot_leave()
     # Вийти можна й із заблокованої організації: це нічого в ній не змінює
     await db_session.delete(membership)
+    await delete_organization_notifications(db_session, user_id, organization_id)
     await db_session.commit()

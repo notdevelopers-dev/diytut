@@ -290,7 +290,8 @@ def test_confirm_sends_hours_credited_including_zero(client: TestClient, db, eve
     (credited,) = load_notifications(db, NotificationTypeEnum.hours_credited, event["alice"])
     assert "2.5 год" in credited.message
     assert "Прибирання парку" in credited.message
-    assert credited.link == f"/projects/{event['project']}"
+    # Особисте: показується в профілі волонтера
+    assert credited.audience_organization_id is None
     (absent,) = load_notifications(db, NotificationTypeEnum.hours_credited, event["carol"])
     assert "не нараховано" in absent.message
     # Тим, кого не підтверджували, нічого не надходить
@@ -902,7 +903,7 @@ def test_confirm_sends_review_available_only_when_hours_positive(
 
     (alice_notif,) = load_notifications(db, NotificationTypeEnum.review_available, event["alice"])
     assert "Прибирання парку" in alice_notif.message
-    assert alice_notif.link == f"/projects/{event['project']}"
+    assert alice_notif.audience_organization_id is None
     # Без годин відгук неможливий (R-28), тож сповіщення не надходить
     assert load_notifications(db, NotificationTypeEnum.review_available, event["carol"]) == []
     assert (
@@ -916,9 +917,8 @@ def test_confirm_sends_review_available_only_when_hours_positive(
     assert org_notif.title == "Можна залишити відгук про волонтера"
     assert "Прибирання парку" in org_notif.message
     assert "Тарас Шевченко" in org_notif.message
-    assert org_notif.link == (
-        f"/organization/projects/{event['project']}/attendances?organization_id={event['org']}"
-    )
+    # У кабінет організації
+    assert org_notif.audience_organization_id == event["org"]
     # Той, хто підтвердив участь, і так на сторінці підтвердження
     assert (
         load_notifications(db, NotificationTypeEnum.volunteer_review_available, event["owner"])
@@ -1109,13 +1109,11 @@ def test_review_available_skips_organizer_about_own_attendance(
 
     # Як волонтеру — про проєкт; як організатору — лише про Алісу, не про себе
     (volunteer_notif,) = load_notifications(db, NotificationTypeEnum.review_available, reviewer_id)
-    assert volunteer_notif.link == f"/projects/{event['project']}"
+    assert volunteer_notif.audience_organization_id is None
     (org_notif,) = load_notifications(
         db, NotificationTypeEnum.volunteer_review_available, reviewer_id
     )
-    assert org_notif.link == (
-        f"/organization/projects/{event['project']}/attendances?organization_id={event['org']}"
-    )
+    assert org_notif.audience_organization_id == event["org"]
     assert org_notif.payload == {"organization_id": event["org"], "project_id": event["project"]}
     assert org_notif.title == "Можна залишити відгук про волонтера"
     (admin_notif,) = load_notifications(

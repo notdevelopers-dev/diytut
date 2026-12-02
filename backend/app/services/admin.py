@@ -17,8 +17,6 @@ from app.notifications import (
     REVIEW_TERM,
     SUPPORT_EMAIL,
     create_notification,
-    organization_dashboard_link,
-    organization_edit_link,
 )
 from app.schemas.admin import OrganizationReview
 from app.services.admin_actions import log_organization_action
@@ -80,13 +78,10 @@ def _notify_creator(db_session: AsyncSession, organization: Organization) -> Non
     if organization.status == OrgStatusEnum.approved:
         type_ = NotificationTypeEnum.organization_approved
         title = "Організацію схвалено"
-        link = organization_dashboard_link(organization.id)
         message = f"Організацію «{organization.name}» перевірено: тепер можна публікувати проєкти."
     else:
         type_ = NotificationTypeEnum.organization_rejected
         title = "Організацію відхилено"
-        # Організація має виправити дані, тож одразу на редагування
-        link = organization_edit_link(organization.id)
         # Причина відхилення обов'язкова (OrganizationReview). Текст адміністратора — останнім
         # реченням: після нього нічого не дописуємо, тож його розділові знаки не ламають решти
         message = (
@@ -100,9 +95,10 @@ def _notify_creator(db_session: AsyncSession, organization: Organization) -> Non
         type_,
         title,
         message,
-        link=link,
         # Причина є лише у відмови (OrganizationReview); у схваленні comment — None
         payload={"organization_id": organization.id, "reason": organization.review_comment},
+        # Творець — власник організації: рішення показується в її кабінеті
+        audience_organization_id=organization.id,
     )
 
 

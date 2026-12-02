@@ -263,7 +263,7 @@ def test_admin_blocks_organization(client: TestClient, db, org, admin_id: int) -
     # Текст адміністратора — останнім: його розділові знаки не ламають решти сповіщення
     assert notification.message.endswith("Причина: Скарги на шахрайство")
     assert SUPPORT_EMAIL in notification.message
-    assert notification.link == f"/organization?organization_id={org['id']}"
+    assert notification.audience_organization_id == org["id"]
     # Сповіщення лише власнику
     assert notifications(db, org["manager"]) == []
 
@@ -365,6 +365,7 @@ def test_admin_unblocks_organization(
     unblocked = notifications(db, org["owner"])[-1]
     assert unblocked.type == NotificationTypeEnum.organization_unblocked
     assert "Скаргу не підтверджено" in unblocked.message
+    assert unblocked.audience_organization_id == org["id"]
     assert [a.action for a in actions(db)] == [
         AdminActionEnum.organization_blocked,
         AdminActionEnum.organization_unblocked,
@@ -406,7 +407,7 @@ def test_admin_hides_project(client: TestClient, db, org, make_project, admin_id
         [notification] = notifications(db, user_id)
         assert notification.type == NotificationTypeEnum.project_hidden
         assert notification.message.endswith("Причина: Неправдивий опис")
-        assert notification.link == f"/projects/{project_id}"
+        assert notification.audience_organization_id == org["id"]
     assert notifications(db, org["member"]) == []
 
     [action] = actions(db)
@@ -578,6 +579,7 @@ def test_admin_unhides_project(client: TestClient, db, org, make_project, admin_
     unhidden = notifications(db, org["owner"])[-1]
     assert unhidden.type == NotificationTypeEnum.project_unhidden
     assert "Опис виправлено" in unhidden.message
+    assert unhidden.audience_organization_id == org["id"]
     assert actions(db)[-1].action == AdminActionEnum.project_unhidden
 
 
@@ -626,7 +628,7 @@ def test_admin_deletes_project_with_everything_attached(
         [notification] = notifications(db, user_id)
         assert notification.type == NotificationTypeEnum.project_deleted
         assert notification.message.endswith("Причина: Фейкова подія")
-        assert notification.link is None
+        assert notification.audience_organization_id == org["id"]
         assert notification.payload == {
             "organization_id": org["id"],
             "project_id": project_id,
@@ -636,7 +638,7 @@ def test_admin_deletes_project_with_everything_attached(
     assert for_credited.type == NotificationTypeEnum.project_deleted
     assert "анульовано" in for_credited.message
     assert for_credited.message.endswith("Причина: Фейкова подія")
-    assert for_credited.link is None
+    assert for_credited.audience_organization_id is None
     for user_id in (absent, pending):
         [notification] = notifications(db, user_id)
         assert "анульовано" not in notification.message
@@ -648,6 +650,25 @@ def test_admin_deletes_project_with_everything_attached(
     assert action.action == AdminActionEnum.project_deleted
     assert (action.project_id, action.reason) == (project_id, "Фейкова подія")
     assert action.object_name.startswith("Проєкт")
+
+
+def test_manager_who_volunteered_gets_both_notifications(
+    client: TestClient, db, org, make_project, admin_id: int
+) -> None:
+    project_id = make_project(
+        status=ProjectStatusEnum.completed, starts_at=datetime.now(UTC) - timedelta(days=5)
+    )
+    add_request(db, org, project_id, org["manager"], JoinRequestStatusEnum.accepted)
+    add_attendance(db, project_id, org["manager"], "3")
+
+    delete_project(client, project_id, "Фейкова подія")
+
+    # У кабінет організації — про проєкт; особисто — про анульовані години
+    for_organization, personal = notifications(db, org["manager"])
+    assert for_organization.audience_organization_id == org["id"]
+    assert "анульовано" not in for_organization.message
+    assert personal.audience_organization_id is None
+    assert "анульовано" in personal.message
 
 
 def test_deleted_hours_leave_volunteer_balance(

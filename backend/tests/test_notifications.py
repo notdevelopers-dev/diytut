@@ -56,7 +56,7 @@ def test_defaults(db, user_ids: tuple[int, int]) -> None:
     _add_all(db, notification)
 
     assert notification.is_read is False
-    assert notification.link is None
+    assert notification.audience_organization_id is None
     # Час зберігається з часовою зоною (NF-08)
     assert notification.created_at.tzinfo is not None
 
