@@ -84,6 +84,10 @@ REQUIREMENT_FIELDS = frozenset({"is_adult_only", "experience_level", "starts_at"
 # Завершений чи скасований проєкт уже не змінюється: від нього залежать нараховані години
 # й відгуки
 NOT_EDITABLE_STATUSES = frozenset({ProjectStatusEnum.completed, ProjectStatusEnum.cancelled})
+# Чию сторінку й відгуки бачать усі, а не лише учасники організації. Завершений — бо його
+# відгуки показуються на сторінці організації (задача 512), і за назвою проєкту там має бути
+# що відкрити. Заявки однаково приймає лише опублікований (is_open)
+PUBLIC_STATUSES = frozenset({ProjectStatusEnum.published, ProjectStatusEnum.completed})
 
 
 def _escape_like(value: str) -> str:
@@ -237,9 +241,9 @@ async def get_visible_project(
 ) -> tuple[Project, bool]:
     """Проєкт і те, чи бачить користувач його точні час і місце (R-22).
 
-    Опублікований проєкт схваленої організації бачать усі, а чернетку, завершений,
-    скасований чи проєкт несхваленої організації — лише учасники його організації
-    (з будь-якою роллю). Для решти такого проєкту не існує: 404, а не 403.
+    Опублікований і завершений проєкт схваленої організації бачать усі (PUBLIC_STATUSES), а
+    чернетку, скасований, прихований чи проєкт несхваленої організації — лише учасники його
+    організації (з будь-якою роллю). Для решти такого проєкту не існує: 404, а не 403.
     """
     project = await db_session.scalar(
         select(Project)
@@ -249,8 +253,7 @@ async def get_visible_project(
     if project is None:
         raise errors.project_not_found()
     publicly_visible = (
-        project.status == ProjectStatusEnum.published
-        and project.organization.status == OrgStatusEnum.approved
+        project.status in PUBLIC_STATUSES and project.organization.status == OrgStatusEnum.approved
     )
     if not publicly_visible:
         if (

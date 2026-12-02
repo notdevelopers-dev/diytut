@@ -119,3 +119,23 @@ class VolunteerFeedbackPage(BaseModel):
     average_rating: float | None
     total: int
     items: list[VolunteerFeedbackItem]
+
+
+class OrganizationFeedbackItem(ProjectFeedbackItem):
+    """Відгук волонтера на сторінці організації: з проєктом, про який він (задача 512)."""
+
+    project: FeedbackProjectBrief
+
+    @classmethod
+    def from_feedback(cls, feedback: Feedback) -> OrganizationFeedbackItem:
+        item = ProjectFeedbackItem.model_validate(feedback)
+        project = FeedbackProjectBrief.model_validate(feedback.attendance.project)
+        return cls(**item.model_dump(), project=project)
+
+
+class OrganizationFeedbackPage(BaseModel):
+    average_rating: float | None
+    total: int
+    # Скільки відгуків з кожною оцінкою (ключі "1"…"5" є завжди): для гістограми зірок
+    rating_distribution: dict[int, int]
+    items: list[OrganizationFeedbackItem]

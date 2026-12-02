@@ -123,7 +123,12 @@ async def create_feedback(
     return feedback
 
 
-async def _feedback_summary_and_items(
+def rounded_average(average: Any) -> float | None:
+    """Середня оцінка з двома знаками після коми; без відгуків — None, а не 0."""
+    return round(float(average), 2) if average is not None else None
+
+
+async def feedback_summary_and_items(
     db_session: AsyncSession,
     *filters: ColumnElement[bool],
     load_options: tuple[Any, ...],
@@ -139,7 +144,7 @@ async def _feedback_summary_and_items(
             .where(*filters)
         )
     ).one()
-    average = round(float(avg_rating), 2) if avg_rating is not None else None
+    average = rounded_average(avg_rating)
     if total == 0 or offset >= total:
         return average, total, []
 
@@ -167,7 +172,7 @@ async def list_project_feedbacks(
 ) -> tuple[float | None, int, list[Feedback]]:
     """Відгуки волонтерів про проєкт із середньою оцінкою та пагінацією."""
     await get_visible_project(db_session, project_id, viewer_id)
-    return await _feedback_summary_and_items(
+    return await feedback_summary_and_items(
         db_session,
         Attendance.project_id == project_id,
         Feedback.target == FeedbackTargetEnum.project,
@@ -205,7 +210,7 @@ async def list_volunteer_feedbacks(
     if await db_session.scalar(select(User.id).where(User.id == target_user_id)) is None:
         raise errors.user_not_found()
 
-    return await _feedback_summary_and_items(
+    return await feedback_summary_and_items(
         db_session,
         Attendance.user_id == target_user_id,
         Feedback.target == FeedbackTargetEnum.volunteer,

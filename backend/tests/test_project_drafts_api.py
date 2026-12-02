@@ -511,11 +511,11 @@ def test_invalid_session_is_treated_as_guest(client: TestClient, org, make_proje
     assert client.get(f"/api/projects/{draft_id}").status_code == 404
 
 
-@pytest.mark.parametrize("status", [ProjectStatusEnum.completed, ProjectStatusEnum.cancelled])
-def test_member_sees_finished_projects_guest_does_not(
-    client: TestClient, org, make_project, status: ProjectStatusEnum
+def test_member_sees_cancelled_project_guest_does_not(
+    client: TestClient, org, make_project
 ) -> None:
-    project_id = make_project(org["org"], status=status)
+    # Завершений проєкт публічний (задача 512), скасований — ні
+    project_id = make_project(org["org"], status=ProjectStatusEnum.cancelled)
 
     assert client.get(f"/api/projects/{project_id}").status_code == 404
     sign_in(client, org["member"])
