@@ -20,7 +20,9 @@ export const NotificationsDropdown = ({
   onClose: () => void
 }) => {
   const { items, isLoading, isError, audience } = useNotifications()
-  const { current: unreadCount, elsewhere } = useUnreadCount()
+  const { current, elsewhere } = useUnreadCount()
+  // Поки лічильник невідомий (вантажиться чи запит не вдався) — хоча б із завантаженого
+  const unreadCount = current ?? items.filter((n) => !n.is_read).length
   const { mutate: markAllRead, isPending } = useMarkAllRead()
   const title =
     audience.kind === 'organization' ? 'Сповіщення організації' : 'Сповіщення'

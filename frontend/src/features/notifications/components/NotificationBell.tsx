@@ -29,7 +29,8 @@ const getDropdownStyle = (button: HTMLElement): CSSProperties => {
  */
 export const NotificationBell = () => {
   const { isAuthenticated, isProfileComplete } = useAuth()
-  const { current: unreadCount, elsewhere } = useUnreadCount()
+  const { current, elsewhere } = useUnreadCount()
+  const unreadCount = current ?? 0
   const [dropdownStyle, setDropdownStyle] = useState<CSSProperties | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)

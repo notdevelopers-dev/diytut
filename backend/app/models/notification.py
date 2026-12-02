@@ -73,10 +73,16 @@ class Notification(Base):
 
     __tablename__ = "notifications"
     __table_args__ = (
-        # Лічильник непрочитаних і список сповіщень користувача; окремий індекс на user_id
-        # не потрібен, бо його покриває перший стовпець цього. Ім'я задане явно: конвенція
-        # бере лише перший стовпець і дала б оманливе ix_notifications_user_id
-        Index("ix_notifications_user_id_is_read", "user_id", "is_read"),
+        # Лічильник непрочитаних за кабінетами (GROUP BY audience_organization_id без читання
+        # рядків таблиці) і фільтри за кабінетом; окремий індекс на user_id не потрібен, бо
+        # його покриває перший стовпець цього. Ім'я задане явно: конвенція бере лише перший
+        # стовпець і дала б оманливе ix_notifications_user_id
+        Index(
+            "ix_notifications_user_unread_audience",
+            "user_id",
+            "is_read",
+            "audience_organization_id",
+        ),
         # Список сповіщень користувача, нові першими
         Index("ix_notifications_user_created_id", "user_id", desc("created_at"), desc("id")),
         CheckConstraint("jsonb_typeof(payload) = 'object'", name="payload_is_object"),

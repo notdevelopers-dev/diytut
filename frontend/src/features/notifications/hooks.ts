@@ -21,7 +21,12 @@ import type {
   NotificationAudience,
   UnreadCount,
 } from './types'
-import { describeUnreadElsewhere, unreadFor } from './utils'
+import {
+  describeUnreadElsewhere,
+  inAudience,
+  mapUnread,
+  unreadFor,
+} from './utils'
 
 export const NOTIFICATIONS_QUERY_KEY = ['notifications'] as const
 const UNREAD_COUNT_QUERY_KEY = [
@@ -33,29 +38,26 @@ const LIST_QUERY_KEY = [...NOTIFICATIONS_QUERY_KEY, 'list'] as const
 const audienceKey = (audience: NotificationAudience) =>
   audience.kind === 'personal'
     ? (['personal'] as const)
-    : (['organization', audience.organizationId] as const)
+    : (['organization', audience.organizationId ?? 'all'] as const)
 
 /** Як часто перевіряти нові сповіщення, поки сторінка відкрита */
 const REFRESH_MS = 30_000
 
+const PERSONAL: NotificationAudience = { kind: 'personal' }
 /**
- * Кабінет, сповіщення якого показуємо: у режимі організації — її кабінет, інакше особисті.
- * Організація — з /auth/me (за замовчуванням на бекенді). Коли фронтенд навчиться
- * перемикатися між кількома організаціями (SCRUM-158), брати тут активну.
+ * Кабінети всіх організацій користувача разом. Обрати одну з кількох організацій
+ * фронтенд поки не вміє, а показувати лише організацію за замовчуванням означало б
+ * сховати сповіщення решти. Коли з'явиться активна організація (SCRUM-158), передавати
+ * тут її id: { kind: 'organization', organizationId: active.id }.
  */
-export const useNotificationAudience = (): NotificationAudience => {
-  const { user } = useAuth()
-  const mode = useProfileMode()
-  // У даних входу id може прийти рядком
-  const organizationId = user?.organization ? Number(user.organization.id) : 0
-  return useMemo(
-    () =>
-      mode === 'organization' && organizationId > 0
-        ? { kind: 'organization', organizationId }
-        : { kind: 'personal' },
-    [mode, organizationId],
-  )
+const ALL_ORGANIZATIONS: NotificationAudience = {
+  kind: 'organization',
+  organizationId: null,
 }
+
+/** Кабінет, сповіщення якого показуємо: у режимі організації — організацій, інакше особисті */
+export const useNotificationAudience = (): NotificationAudience =>
+  useProfileMode() === 'organization' ? ALL_ORGANIZATIONS : PERSONAL
 
 /** Без заповненої анкети бекенд сповіщень не віддає */
 const useNotificationsEnabled = () => {
@@ -78,7 +80,8 @@ export const useUnreadCount = () => {
     refetchInterval: REFRESH_MS,
   })
   return {
-    current: data ? unreadFor(data, audience) : 0,
+    // undefined — ще не відомо (вантажиться чи запит не вдався), а не «нуль»
+    current: data ? unreadFor(data, audience) : undefined,
     elsewhere: data ? describeUnreadElsewhere(data, audience) : null,
   }
 }
@@ -124,33 +127,26 @@ const setReadInLists = (
       },
   )
 
-/** Зменшує лічильник кабінету organizationId (null — особистого) на `by` (за замовчуванням — до 0) */
-const decreaseUnread = (
+const updateUnread = (
   queryClient: QueryClient,
-  organizationId: number | null,
-  by = Infinity,
+  change: Parameters<typeof mapUnread>[1],
 ) =>
-  queryClient.setQueryData<UnreadCount>(UNREAD_COUNT_QUERY_KEY, (counts) => {
-    if (!counts) return counts
-    const current =
-      organizationId === null
-        ? counts.personal
-        : (counts.organizations.find(
-            (item) => item.organization_id === organizationId,
-          )?.count ?? 0)
-    const removed = Math.min(current, by)
-    return {
-      count: counts.count - removed,
-      personal:
-        organizationId === null ? counts.personal - removed : counts.personal,
-      organizations: counts.organizations
-        .map((item) =>
-          item.organization_id === organizationId
-            ? { ...item, count: item.count - removed }
-            : item,
-        )
-        .filter((item) => item.count > 0),
-    }
+  queryClient.setQueryData<UnreadCount>(
+    UNREAD_COUNT_QUERY_KEY,
+    (counts) => counts && mapUnread(counts, change),
+  )
+
+/**
+ * Списки лише непрочитаних. Прочитане з них зникає, тож зсуваються і зсуви (offset)
+ * наступних сторінок: після позначки перезавантажуємо їх цілком, інакше «Показати ще»
+ * пропустило б стільки сповіщень, скільки позначено.
+ */
+const refetchUnreadLists = (queryClient: QueryClient) =>
+  queryClient.invalidateQueries({
+    queryKey: LIST_QUERY_KEY,
+    predicate: (query) =>
+      (query.queryKey.at(-1) as { unread?: boolean } | undefined)?.unread ===
+      true,
   })
 
 const useRefreshNotifications = () => {
@@ -167,12 +163,18 @@ export const useMarkNotificationRead = () => {
       markNotificationRead(notification.id),
     onMutate: (notification) => {
       setReadInLists(queryClient, (n) => n.id === notification.id)
-      decreaseUnread(queryClient, notification.audience_organization_id, 1)
+      updateUnread(queryClient, (cabinetId, count) =>
+        cabinetId === notification.audience_organization_id
+          ? Math.max(count - 1, 0)
+          : count,
+      )
     },
     onError: () => void refresh(),
     // Лічильник рахує бекенд: звіряємося з ним після кожної позначки
-    onSettled: () =>
-      void queryClient.invalidateQueries({ queryKey: UNREAD_COUNT_QUERY_KEY }),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: UNREAD_COUNT_QUERY_KEY })
+      void refetchUnreadLists(queryClient)
+    },
   })
 }
 
@@ -181,16 +183,15 @@ export const useMarkAllRead = () => {
   const queryClient = useQueryClient()
   const refresh = useRefreshNotifications()
   const audience = useNotificationAudience()
-  const organizationId =
-    audience.kind === 'organization' ? audience.organizationId : null
   return useMutation({
     mutationFn: () => markAllNotificationsRead(audience),
     onMutate: () => {
-      setReadInLists(
-        queryClient,
-        (n) => n.audience_organization_id === organizationId,
+      setReadInLists(queryClient, (n) =>
+        inAudience(audience, n.audience_organization_id),
       )
-      decreaseUnread(queryClient, organizationId)
+      updateUnread(queryClient, (cabinetId, count) =>
+        inAudience(audience, cabinetId) ? 0 : count,
+      )
     },
     onSettled: () => void refresh(),
   })

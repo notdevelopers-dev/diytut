@@ -8,11 +8,11 @@ import type {
 /** Максимум, який бекенд віддає за раз */
 export const NOTIFICATIONS_PAGE_SIZE = 50
 
-/** Фільтр бекенду за кабінетом: ?audience=personal або ?audience=organization&organization_id= */
+/** Фільтр бекенду за кабінетом: ?audience=personal або ?audience=organization[&organization_id=] */
 const audienceParams = (audience: NotificationAudience) =>
-  audience.kind === 'personal'
-    ? { audience: 'personal' }
-    : { audience: 'organization', organization_id: audience.organizationId }
+  audience.kind === 'organization' && audience.organizationId !== null
+    ? { audience: 'organization', organization_id: audience.organizationId }
+    : { audience: audience.kind }
 
 export const fetchNotifications = async (
   audience: NotificationAudience,

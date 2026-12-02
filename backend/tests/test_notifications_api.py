@@ -2,7 +2,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app import auth
 from app.models import (
@@ -10,6 +10,7 @@ from app.models import (
     Notification,
     NotificationTypeEnum,
     Organization,
+    OrganizationMember,
     OrgMemberRoleEnum,
     RoleEnum,
     User,
@@ -423,6 +424,62 @@ def test_list_filtered_by_audience(client, db, user_id, make_org) -> None:
     assert body["audience_organization_id"] == other_org
 
 
+def test_organization_audience_without_id_means_all_my_organizations(
+    client, db, user_id, make_org
+) -> None:
+    first_org, second_org = make_org(user_id), make_org(user_id)
+    first_ids = add_notifications(db, user_id, 1, organization_id=first_org)
+    second_ids = add_notifications(db, user_id, 1, organization_id=second_org)
+    [personal] = add_notifications(db, user_id, 1)
+    sign_in(client, user_id)
+
+    body = client.get(URL, params={"audience": "organization"}).json()
+    marked = client.post(f"{URL}/read-all", params={"audience": "organization"}).json()
+
+    assert {n["id"] for n in body} == set(first_ids + second_ids)
+    assert marked == {"updated": 2}
+    assert is_read(db, personal) is False
+
+
+def leave(db, user_id: int, organization_id: int) -> None:
+    """Прибирає членство напряму, без сервісу: так сповіщення кабінету лишаються в БД,
+    як буває, коли сповіщення створено паралельно з виходом з організації."""
+
+    async def remove(session) -> None:
+        await session.execute(
+            delete(OrganizationMember).where(
+                OrganizationMember.user_id == user_id,
+                OrganizationMember.organization_id == organization_id,
+            )
+        )
+
+    db(remove)
+
+
+def test_former_organization_notifications_are_hidden(client, db, user_id, make_org) -> None:
+    former, current = make_org(user_id), make_org(user_id)
+    [stale] = add_notifications(db, user_id, 1, organization_id=former)
+    current_ids = add_notifications(db, user_id, 1, organization_id=current)
+    personal_ids = add_notifications(db, user_id, 1)
+    leave(db, user_id, former)
+    sign_in(client, user_id)
+
+    def ids(**params) -> set[int]:
+        return {n["id"] for n in client.get(URL, params=params).json()}
+
+    # Кабінету колишньої організації не відкрити: його сповіщень немає ніде
+    assert ids() == set(current_ids + personal_ids)
+    assert ids(audience="organization") == set(current_ids)
+    assert ids(audience="organization", organization_id=former) == set()
+    assert client.get(f"{URL}/unread-count").json() == {
+        "count": 2,
+        "personal": 1,
+        "organizations": [{"organization_id": current, "count": 1}],
+    }
+    assert client.post(f"{URL}/read-all").json() == {"updated": 2}
+    assert is_read(db, stale) is False
+
+
 def test_audience_filter_combines_with_unread(client, db, user_id, make_org) -> None:
     organization_id = make_org(user_id)
     add_notifications(db, user_id, 2, organization_id=organization_id, is_read=True)
@@ -441,7 +498,6 @@ def test_audience_filter_combines_with_unread(client, db, user_id, make_org) -> 
 @pytest.mark.parametrize(
     ("params", "error_type"),
     [
-        ({"audience": "organization"}, "missing"),
         ({"organization_id": 1}, "extra_forbidden"),
         ({"audience": "personal", "organization_id": 1}, "extra_forbidden"),
     ],

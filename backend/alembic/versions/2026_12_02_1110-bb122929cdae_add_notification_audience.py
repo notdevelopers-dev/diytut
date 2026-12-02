@@ -38,8 +38,10 @@ ORGANIZATION_TYPES = (
     "project_unhidden",
     "project_photo_removed",
 )
-# project_deleted отримували і організація, і волонтери; версію для організації видно з тексту
-ORGANIZATION_PROJECT_DELETED = "%разом із заявками, участю й відгуками%"
+# project_deleted отримували і організація, і волонтери; версію для організації видно з тексту.
+# Шаблон береться одразу після назви проєкту («…») аж до «Питання:»: назву обирає
+# організація, тож коротша фраза могла б випадково трапитися й у ній
+ORGANIZATION_PROJECT_DELETED = "%» разом із заявками, участю й відгуками. Питання:%"
 
 
 def upgrade() -> None:
@@ -54,6 +56,13 @@ def upgrade() -> None:
         ["audience_organization_id"],
         ["id"],
         ondelete="CASCADE",
+    )
+    # Лічильник непрочитаних групує за кабінетом: стовпець — в індекс, щоб не читати таблицю
+    op.drop_index(op.f("ix_notifications_user_id_is_read"), table_name="notifications")
+    op.create_index(
+        "ix_notifications_user_unread_audience",
+        "notifications",
+        ["user_id", "is_read", "audience_organization_id"],
     )
 
     # Сповіщення для організації — лише тим, хто досі її учасник: колишньому учаснику кабінету
@@ -121,6 +130,10 @@ def downgrade() -> None:
         """
     )
 
+    op.drop_index("ix_notifications_user_unread_audience", table_name="notifications")
+    op.create_index(
+        op.f("ix_notifications_user_id_is_read"), "notifications", ["user_id", "is_read"]
+    )
     op.drop_constraint(
         op.f("fk_notifications_audience_organization_id_organizations"),
         "notifications",

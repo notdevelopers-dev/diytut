@@ -53,9 +53,12 @@ export interface AppNotification {
   created_at: string
 }
 
-/** Кабінет, сповіщення якого показуємо */
+/**
+ * Кабінет, сповіщення якого показуємо: особисті чи організацій. organizationId: null —
+ * кабінети всіх організацій користувача разом.
+ */
 export type NotificationAudience =
-  { kind: 'personal' } | { kind: 'organization'; organizationId: number }
+  { kind: 'personal' } | { kind: 'organization'; organizationId: number | null }
 
 /** GET /notifications/unread-count: непрочитані за кабінетами */
 export interface UnreadCount {

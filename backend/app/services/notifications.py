@@ -1,29 +1,48 @@
 from dataclasses import dataclass
 
-from sqlalchemy import ColumnElement, func, select, update
+from sqlalchemy import ColumnElement, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import errors
-from app.models import Notification
-from app.schemas.notifications import OrganizationUnreadCount, UnreadCount
+from app.models import Notification, OrganizationMember
+from app.schemas.notifications import (
+    NotificationAudienceEnum,
+    OrganizationUnreadCount,
+    UnreadCount,
+)
 
 
 @dataclass(frozen=True)
 class Audience:
-    """Сповіщення одного кабінету: особисті (organization_id = None) чи однієї організації."""
+    """Фільтр за кабінетом: особисті чи кабінети організацій.
 
+    Для кабінетів organization_id — одна організація, None — усі організації користувача.
+    """
+
+    kind: NotificationAudienceEnum
     organization_id: int | None = None
 
 
 def _filters(user_id: int, audience: Audience | None) -> list[ColumnElement[bool]]:
-    """Сповіщення користувача; з audience — лише цього кабінету, без нього — усі."""
+    """Сповіщення користувача; з audience — лише цього кабінету, без нього — усі.
+
+    Сповіщення кабінету — лише організацій, де користувач учасник зараз. Під час виходу з
+    організації їх видаляють, але сповіщення, створене паралельно з виходом, могло
+    з'явитися вже після: без цієї умови воно висіло б у лічильнику, а відкрити його ніде.
+    """
+    column = Notification.audience_organization_id
+    member_cabinets = column.in_(
+        select(OrganizationMember.organization_id).where(OrganizationMember.user_id == user_id)
+    )
     filters = [Notification.user_id == user_id]
     if audience is None:
-        return filters
-    column = Notification.audience_organization_id
-    filters.append(
-        column.is_(None) if audience.organization_id is None else column == audience.organization_id
-    )
+        filters.append(or_(column.is_(None), member_cabinets))
+    elif audience.kind == NotificationAudienceEnum.personal:
+        filters.append(column.is_(None))
+    else:
+        filters.append(member_cabinets)
+        if audience.organization_id is not None:
+            filters.append(column == audience.organization_id)
     return filters
 
 
@@ -54,11 +73,11 @@ async def count_unread(db_session: AsyncSession, user_id: int) -> UnreadCount:
     """Непрочитані за кабінетами: усього, особисті й по кожній організації.
 
     Один запит на всі кабінети: лічильник у шапці й підказка про нове в іншому кабінеті не
-    потребують запиту на кожен. Покривається індексом ix_notifications_user_id_is_read.
+    потребують запиту на кожен. Покривається індексом ix_notifications_user_unread_audience.
     """
     rows = await db_session.execute(
         select(Notification.audience_organization_id, func.count())
-        .where(Notification.user_id == user_id, Notification.is_read.is_(False))
+        .where(*_filters(user_id, None), Notification.is_read.is_(False))
         .group_by(Notification.audience_organization_id)
         # NULLS FIRST: особисті першими, організації за зростанням id
         .order_by(Notification.audience_organization_id.asc().nulls_first())

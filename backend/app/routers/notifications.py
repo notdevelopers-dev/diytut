@@ -25,17 +25,14 @@ def _audience(
     audience: NotificationAudienceEnum | None = None,
     organization_id: Annotated[int | None, Query(gt=0, le=MAX_BIGINT)] = None,
 ) -> service.Audience | None:
-    """Фільтр за кабінетом: ?audience=personal або ?audience=organization&organization_id=…
+    """Фільтр за кабінетом: ?audience=personal або ?audience=organization[&organization_id=…]
 
-    Членство не перевіряється: фільтр лише звужує власні сповіщення користувача.
+    audience=organization без organization_id — кабінети всіх організацій користувача.
+    Членство в названій організації не перевіряється: фільтр лише звужує власні сповіщення.
     """
-    if audience is None or audience == NotificationAudienceEnum.personal:
-        if organization_id is not None:
-            raise errors.notification_organization_not_allowed()
-        return None if audience is None else service.Audience()
-    if organization_id is None:
-        raise errors.notification_organization_required()
-    return service.Audience(organization_id)
+    if organization_id is not None and audience != NotificationAudienceEnum.organization:
+        raise errors.notification_organization_not_allowed()
+    return None if audience is None else service.Audience(audience, organization_id)
 
 
 AudienceDep = Annotated[service.Audience | None, Depends(_audience)]

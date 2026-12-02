@@ -47,16 +47,43 @@ export const getTypeMeta = (type: string) => {
   return { label: meta.label, className: TONE_CLASSES[meta.tone] }
 }
 
-/** Непрочитані саме цього кабінету */
+/** Чи показується в audience сповіщення кабінету cabinetId (null — особистого) */
+export const inAudience = (
+  audience: NotificationAudience,
+  cabinetId: number | null,
+): boolean =>
+  audience.kind === 'personal'
+    ? cabinetId === null
+    : cabinetId !== null &&
+      (audience.organizationId === null ||
+        cabinetId === audience.organizationId)
+
+/** Новий лічильник: change отримує кабінет (null — особистий) і його поточну кількість */
+export const mapUnread = (
+  counts: UnreadCount,
+  change: (cabinetId: number | null, count: number) => number,
+): UnreadCount => {
+  const personal = change(null, counts.personal)
+  const organizations = counts.organizations
+    .map((item) => ({
+      ...item,
+      count: change(item.organization_id, item.count),
+    }))
+    .filter((item) => item.count > 0)
+  const total = organizations.reduce((sum, item) => sum + item.count, personal)
+  return { count: total, personal, organizations }
+}
+
+/** Непрочитані поточного кабінету */
 export const unreadFor = (
   counts: UnreadCount,
   audience: NotificationAudience,
 ): number =>
-  audience.kind === 'personal'
-    ? counts.personal
-    : (counts.organizations.find(
-        (item) => item.organization_id === audience.organizationId,
-      )?.count ?? 0)
+  counts.organizations.reduce(
+    (sum, item) =>
+      inAudience(audience, item.organization_id) ? sum + item.count : sum,
+    inAudience(audience, null) ? counts.personal : 0,
+  )
 
 /** «1 непрочитане», «2 непрочитані», «5 непрочитаних» */
 export const pluralUnread = (n: number) => {
@@ -76,23 +103,25 @@ export const describeUnreadElsewhere = (
   counts: UnreadCount,
   audience: NotificationAudience,
 ): string | null => {
-  if (audience.kind === 'personal') {
-    const total = counts.count - counts.personal
-    if (total === 0) return null
-    const where =
-      counts.organizations.length === 1
-        ? 'у кабінеті організації'
-        : 'у кабінетах організацій'
-    return `Ще ${pluralUnread(total)} ${where}`
-  }
+  const personal = inAudience(audience, null) ? 0 : counts.personal
+  const organizations = counts.organizations.filter(
+    (item) => !inAudience(audience, item.organization_id),
+  )
+  const inOrganizations = organizations.reduce(
+    (sum, item) => sum + item.count,
+    0,
+  )
   const parts: string[] = []
-  if (counts.personal > 0)
-    parts.push(`${pluralUnread(counts.personal)} у профілі волонтера`)
-  const otherOrganizations = counts.organizations
-    .filter((item) => item.organization_id !== audience.organizationId)
-    .reduce((sum, item) => sum + item.count, 0)
-  if (otherOrganizations > 0)
-    parts.push(`${pluralUnread(otherOrganizations)} в інших організаціях`)
+  if (personal > 0) parts.push(`${pluralUnread(personal)} у профілі волонтера`)
+  if (inOrganizations > 0) {
+    const where =
+      audience.kind === 'organization'
+        ? 'в інших організаціях'
+        : organizations.length === 1
+          ? 'у кабінеті організації'
+          : 'у кабінетах організацій'
+    parts.push(`${pluralUnread(inOrganizations)} ${where}`)
+  }
   return parts.length > 0 ? `Ще ${parts.join(' і ')}` : null
 }
 

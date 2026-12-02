@@ -35,7 +35,9 @@ export const NotificationsPage = () => {
     isFetchingNextPage,
   } = tab === 'unread' ? unread : all
   const { audience } = all
-  const { current: unreadCount, elsewhere } = useUnreadCount()
+  const { current, elsewhere } = useUnreadCount()
+  // Поки лічильник невідомий (вантажиться чи запит не вдався) — хоча б із завантаженого
+  const unreadCount = current ?? all.items.filter((n) => !n.is_read).length
   const { mutate: markAllRead, isPending } = useMarkAllRead()
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<Sort>('newest')

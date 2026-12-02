@@ -22,7 +22,8 @@ const organizationPage: PathBuilder = ({ organization_id }) =>
 
 /**
  * Кабінет організації. organization_id в URL каже, котрої з організацій користувача
- * стосується сповіщення: сторінки кабінету відкривають саме її (SCRUM-158).
+ * стосується сповіщення. Сторінки кабінету в main його поки не читають і відкривають
+ * організацію за замовчуванням; читати його вчить вибір активної організації (SCRUM-158).
  */
 const organizationCabinet =
   (path: string, tab?: DashboardTab): PathBuilder =>
