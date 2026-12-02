@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import circlePlusIcon from '@/assets/icons/organization/circle-plus.svg'
 import { useAuth } from '@/features/auth/hooks'
 import { useCities } from '@/features/cities/hooks'
@@ -9,13 +9,13 @@ import {
   EmptyState,
   SearchField,
   SectionTitle,
-  SoonButton,
 } from '@/features/organizations/components/dashboard/shared'
 import {
   useIncomingJoinRequests,
   useMyOrganization,
   useOrganization,
 } from '@/features/organizations/hooks'
+import { canEditOrganization } from '@/features/organizations/utils'
 import {
   ProjectCard,
   ProjectCardSkeleton,
@@ -49,6 +49,8 @@ export const OrganizationDashboardPage = () => {
     isApproved && orgId ? orgId : 0,
   )
   const canReview = membership?.role === 'owner' || membership?.role === 'admin'
+  // Створювати проєкти можуть власник і адміністратор (чернетки — навіть до схвалення)
+  const canCreateProject = canEditOrganization(membership)
   const {
     data: requests = [],
     isLoading: isRequestsLoading,
@@ -123,8 +125,17 @@ export const OrganizationDashboardPage = () => {
                 onChange={setProjectSearch}
                 placeholder="Пошук проєкту"
               />
-              {/* Форма створення — FE-202 (SCRUM-132) */}
-              <SoonButton iconSrc={circlePlusIcon}>Створити проєкт</SoonButton>
+              {/* Форма створення — FE-202 (SCRUM-132); бачать лише власник і адміністратор */}
+              {canCreateProject && (
+                <Link
+                  to="/organization/projects/create"
+                  data-testid="dashboard-create-project-link"
+                  className="flex h-8 w-fit shrink-0 items-center gap-2 rounded-[5px] bg-[#DCECFF] px-3 text-base text-black no-underline transition hover:bg-main/30"
+                >
+                  <img src={circlePlusIcon} alt="" width={19} height={19} />
+                  Створити проєкт
+                </Link>
+              )}
             </div>
             {!isApproved ? (
               <EmptyState
