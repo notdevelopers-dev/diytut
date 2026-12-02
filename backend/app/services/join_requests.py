@@ -60,7 +60,9 @@ async def _has_pending_request(
     return found is not None
 
 
-async def _notify_reviewers(db_session: AsyncSession, organization: Organization) -> None:
+async def _notify_reviewers(
+    db_session: AsyncSession, organization: Organization, join_request: JoinRequest
+) -> None:
     # Ті, хто може розглянути заявку: власник і ролі з правом розглядати заявки
     reviewer_ids = await db_session.scalars(
         permitted_member_ids(organization.id, OrgPermissionEnum.review_requests)
@@ -73,6 +75,7 @@ async def _notify_reviewers(db_session: AsyncSession, organization: Organization
             "Нова заявка на вступ",
             f"До організації «{organization.name}» надійшла нова заявка на вступ.",
             link=organization_join_requests_link(organization.id),
+            payload={"organization_id": organization.id, "join_request_id": join_request.id},
         )
 
 
@@ -99,9 +102,12 @@ async def create_join_request(
         message=data.message,
     )
     db_session.add(join_request)
-    await _notify_reviewers(db_session, organization)
-    # Заявка й сповіщення про неї зберігаються разом
+    # Заявка записується явно тут, а не автоматично під час запиту в _notify_reviewers: інакше
+    # порушення обмежень вилетіло б поза try. Сповіщенню потрібен id заявки, і зберігаються
+    # вони разом
     try:
+        await db_session.flush()
+        await _notify_reviewers(db_session, organization, join_request)
         await db_session.commit()
     except IntegrityError as error:
         # Паралельний запит встиг створити таку саму заявку
@@ -179,7 +185,19 @@ def _notify_applicant(
         type_ = NotificationTypeEnum.join_request_rejected
         title = "Заявку відхилено"
         message = f"Організація «{name}» відхилила {subject}."
-    create_notification(db_session, join_request.user_id, type_, title, message, link=link)
+    create_notification(
+        db_session,
+        join_request.user_id,
+        type_,
+        title,
+        message,
+        link=link,
+        payload={
+            "organization_id": join_request.organization_id,
+            "project_id": join_request.project_id,
+            "join_request_id": join_request.id,
+        },
+    )
 
 
 async def _accept_into_organization(

@@ -1,19 +1,27 @@
 from collections.abc import Iterable
+from typing import TypedDict
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Notification, NotificationTypeEnum
 
-# Шляхи на фронтенді, куди веде клік по сповіщенню.
-#
-# Тимчасове рішення: бекенд зберігає готовий шлях у notifications.link, бо так задумано
-# в моделі. Шляхи ще не підтверджені фронтендом, а частини маршрутів там поки немає;
-# якщо не підходять — узгодити й змінити тут. Недолік підходу: бекенд знає маршрути
-# фронтенду, а вже збережені сповіщення лишаються зі старим шляхом після їх зміни.
-# Альтернатива — зберігати замість шляху id пов'язаних об'єктів (organization_id,
-# project_id… або JSONB payload), а шлях з type та id будує фронтенд; це потребує
-# міграції. Докладніше — у README, розділ «Сповіщення».
-#
+# Куди веде клік по сповіщенню, фронтенд визначає з type і payload (задача 507): у payload —
+# id пов'язаних об'єктів, тож збережені сповіщення не застаріють після зміни маршрутів.
+# Готовий шлях у notifications.link бекенд поки теж заповнює функціями нижче — для фронтенду,
+# який ще не перейшов на payload; потім link і ці функції приберемо. Відповідність типів,
+# payload і шляхів — у README, розділ «Сповіщення».
+
+
+class NotificationPayload(TypedDict, total=False):
+    """id пов'язаних об'єктів і причина рішення; ключі зі значенням None не зберігаються."""
+
+    organization_id: int | None
+    project_id: int | None
+    join_request_id: int | None
+    # Причина чи коментар адміністратора платформи; у message вона теж є, останнім реченням
+    reason: str | None
+
+
 # Куди писати з питаннями щодо перевірки організації; показується у сповіщенні про відмову
 SUPPORT_EMAIL = "diytut-support@googlegroups.com"
 # Скільки триває розгляд заявки, зокрема повторної
@@ -71,6 +79,7 @@ def create_notification(
     title: str,
     message: str,
     link: str | None = None,
+    payload: NotificationPayload | None = None,
 ) -> Notification:
     """Додає сповіщення до сесії, але не зберігає його.
 
@@ -78,8 +87,9 @@ def create_notification(
     подією, про яку воно повідомляє, а за відкату не лишається сповіщення про те,
     чого не сталося.
     """
+    stored = {key: value for key, value in (payload or {}).items() if value is not None}
     notification = Notification(
-        user_id=user_id, type=type_, title=title, message=message, link=link
+        user_id=user_id, type=type_, title=title, message=message, link=link, payload=stored
     )
     db_session.add(notification)
     return notification
@@ -92,7 +102,8 @@ def create_notifications(
     title: str,
     message: str,
     link: str | None = None,
+    payload: NotificationPayload | None = None,
 ) -> None:
     """Те саме сповіщення кільком адресатам; як і create_notification, лише додає в сесію."""
     for user_id in user_ids:
-        create_notification(db_session, user_id, type_, title, message, link=link)
+        create_notification(db_session, user_id, type_, title, message, link=link, payload=payload)

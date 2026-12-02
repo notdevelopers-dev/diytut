@@ -626,7 +626,12 @@ def test_admin_deletes_project_with_everything_attached(
         [notification] = notifications(db, user_id)
         assert notification.type == NotificationTypeEnum.project_deleted
         assert notification.message.endswith("Причина: Фейкова подія")
-        assert notification.link == f"/organization?organization_id={org['id']}"
+        assert notification.link is None
+        assert notification.payload == {
+            "organization_id": org["id"],
+            "project_id": project_id,
+            "reason": "Фейкова подія",
+        }
     [for_credited] = notifications(db, credited)
     assert for_credited.type == NotificationTypeEnum.project_deleted
     assert "анульовано" in for_credited.message

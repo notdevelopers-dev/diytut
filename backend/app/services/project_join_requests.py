@@ -279,6 +279,7 @@ async def unignore_user(db_session: AsyncSession, organization_id: int, user_id:
 async def _notify_organizers(
     db_session: AsyncSession,
     project: Project,
+    join_request: JoinRequest,
     type_: NotificationTypeEnum,
     title: str,
     message: str,
@@ -295,6 +296,11 @@ async def _notify_organizers(
             title,
             message,
             link=project_join_requests_link(project.organization_id, project.id),
+            payload={
+                "organization_id": project.organization_id,
+                "project_id": project.id,
+                "join_request_id": join_request.id,
+            },
         )
 
 
@@ -351,6 +357,7 @@ async def create_project_join_request(
         await _notify_organizers(
             db_session,
             project,
+            join_request,
             NotificationTypeEnum.join_request_received,
             "Нова заявка на проєкт",
             f"На проєкт «{project.title}» надійшла нова заявка.",
@@ -454,6 +461,7 @@ async def cancel_my_project_request(
     await _notify_organizers(
         db_session,
         project,
+        join_request,
         NotificationTypeEnum.join_request_cancelled,
         "Заявку скасовано",
         f"Волонтер скасував заявку на проєкт «{project.title}».",

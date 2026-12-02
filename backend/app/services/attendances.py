@@ -102,6 +102,7 @@ def _notify_hours(
         title,
         message,
         link=project_page_link(project.id),
+        payload={"organization_id": project.organization_id, "project_id": project.id},
     )
 
 
@@ -126,7 +127,7 @@ def _notify_level_up(
 async def _review_organizer_ids(
     db_session: AsyncSession, organization_id: int, actor_id: int
 ) -> list[int]:
-    """Учасники з правом leave_reviews, яким надсилається review_available.
+    """Учасники з правом leave_reviews, яким надсилається volunteer_review_available.
 
     Без того, хто щойно підтвердив чи виправив години: він і так на сторінці підтвердження.
     """
@@ -151,6 +152,7 @@ def _notify_volunteer_review_available(
         "Можна залишити відгук",
         f"Поділіться враженнями про проєкт «{project.title}» — тепер можна залишити відгук.",
         link=project_page_link(project.id),
+        payload={"organization_id": project.organization_id, "project_id": project.id},
     )
 
 
@@ -160,7 +162,8 @@ def _notify_organizers_review_available(
     organizer_ids: Iterable[int],
     volunteers: list[User],
 ) -> None:
-    """review_available організаторам: одне сповіщення на пакет, а не на кожного волонтера.
+    """volunteer_review_available організаторам: одне сповіщення на пакет, а не на кожного
+    волонтера.
 
     Організатор, який сам був волонтером цієї події, не отримує сповіщення про себе: відгук
     про себе залишити не можна.
@@ -185,10 +188,11 @@ def _notify_organizers_review_available(
         create_notification(
             db_session,
             organizer_id,
-            NotificationTypeEnum.review_available,
+            NotificationTypeEnum.volunteer_review_available,
             title,
             message,
             link=link,
+            payload={"organization_id": project.organization_id, "project_id": project.id},
         )
 
 

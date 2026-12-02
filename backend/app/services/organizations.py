@@ -232,6 +232,7 @@ async def _notify_platform_admins(
         title,
         message,
         link=admin_organization_request_link(organization.id),
+        payload={"organization_id": organization.id},
     )
 
 

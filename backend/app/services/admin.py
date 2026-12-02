@@ -94,7 +94,16 @@ def _notify_creator(db_session: AsyncSession, organization: Organization) -> Non
             f"повторно в профілі організації: повторний розгляд триває {REVIEW_TERM}. Питання "
             f"щодо перевірки: {SUPPORT_EMAIL}. Причина: {organization.review_comment}"
         )
-    create_notification(db_session, organization.created_by, type_, title, message, link=link)
+    create_notification(
+        db_session,
+        organization.created_by,
+        type_,
+        title,
+        message,
+        link=link,
+        # Причина є лише у відмови (OrganizationReview); у схваленні comment — None
+        payload={"organization_id": organization.id, "reason": organization.review_comment},
+    )
 
 
 async def lock_organization(db_session: AsyncSession, organization_id: int) -> Organization:

@@ -6,12 +6,15 @@ from app.models import Notification
 
 
 async def list_notifications(
-    db_session: AsyncSession, user_id: int, *, limit: int, offset: int
+    db_session: AsyncSession, user_id: int, *, unread: bool, limit: int, offset: int
 ) -> list[Notification]:
-    """Сповіщення користувача, нові спершу."""
+    """Сповіщення користувача, нові спершу; з unread — лише непрочитані."""
+    filters = [Notification.user_id == user_id]
+    if unread:
+        filters.append(Notification.is_read.is_(False))
     query = (
         select(Notification)
-        .where(Notification.user_id == user_id)
+        .where(*filters)
         .order_by(Notification.created_at.desc(), Notification.id.desc())
         .limit(limit)
         .offset(offset)
