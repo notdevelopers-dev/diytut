@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Download } from 'lucide-react'
 import { RecentLoginsTable } from '../components/RecentLoginsTable'
 import { useLoginStats } from '../hooks'
+import { addDays, kyivHour, kyivToday } from '@/lib/kyiv-time'
 import type { DailyLogins, HourlyLogins } from '../types'
 
 type Period = 'today' | '7d' | '30d'
@@ -22,25 +23,19 @@ const WEEKDAYS = [
   'Субота',
 ]
 
-const toIso = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-
-const addDays = (d: Date, n: number) => {
-  const result = new Date(d)
-  result.setDate(result.getDate() + n)
-  return result
-}
-
-/** Обраний період, що закінчується сьогодні, і такий самий період перед ним */
+/**
+ * Обраний період, що закінчується сьогодні, і такий самий період перед ним. Дні — за
+ * Києвом, як рахує бекенд, а не за часовим поясом браузера адміністратора.
+ */
 const getPeriodRanges = (period: Period) => {
   const days = PERIODS.find((p) => p.key === period)?.days ?? 30
-  const today = new Date()
+  const today = kyivToday()
   const from = addDays(today, -(days - 1))
   const prevTo = addDays(from, -1)
   const prevFrom = addDays(prevTo, -(days - 1))
   return {
-    current: { from: toIso(from), to: toIso(today) },
-    previous: { from: toIso(prevFrom), to: toIso(prevTo) },
+    current: { from, to: today },
+    previous: { from: prevFrom, to: prevTo },
   }
 }
 
@@ -144,6 +139,16 @@ export const LoginStatsSection: React.FC = () => {
         logins: d.logins,
       }))
   const maxLogins = Math.max(1, ...bars.map((bar) => bar.logins))
+  // Сьогодні ще не скінчилося: входи порівнюємо з учорашніми до тієї самої години, а не
+  // з цілим днем, інакше зранку завжди «спад». Унікальних по годинах не додати (той самий
+  // користувач рахувався б у кожній годині), тож для них порівняння сьогодні немає
+  const isToday = period === 'today'
+  const previousLogins =
+    isToday && previous?.hours
+      ? previous.hours
+          .filter((h) => h.hour <= kyivHour())
+          .reduce((sum, h) => sum + h.logins, 0)
+      : previous?.total_logins
   const peak = hours
     ? getPeakHours(hours)
     : current
@@ -217,12 +222,16 @@ export const LoginStatsSection: React.FC = () => {
             <StatCard
               title="Загальна кількість входів"
               value={String(current.total_logins)}
-              badge={getDelta(current.total_logins, previous?.total_logins)}
+              badge={getDelta(current.total_logins, previousLogins)}
             />
             <StatCard
               title="Унікальні користувачі"
               value={String(current.unique_users)}
-              badge={getDelta(current.unique_users, previous?.unique_users)}
+              badge={
+                isToday
+                  ? null
+                  : getDelta(current.unique_users, previous?.unique_users)
+              }
             />
             <StatCard
               title={hours ? 'Пікова година' : 'Пікова активність'}

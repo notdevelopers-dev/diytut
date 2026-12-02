@@ -89,10 +89,13 @@ export const projectJoinErrorText = (error: unknown) => {
 export const projectCancelErrorText = (error: unknown) => {
   switch (getErrorStatus(error)) {
     case 409:
-      // Два різні 409 (README бекенду, DELETE /projects/{id}/my-request)
-      return getApiErrorMessage(error, '').startsWith(
-        'Accepted participation can no longer be cancelled',
-      )
+      // Два різні 409: за годину до початку бекенд віддає type cancel_window_closed
+      // (README бекенду, DELETE /projects/{id}/my-request)
+      return isAxiosError<{ detail?: unknown }>(error) &&
+        Array.isArray(error.response?.data?.detail) &&
+        (error.response.data.detail as { type?: unknown }[]).some(
+          (item) => item?.type === 'cancel_window_closed',
+        )
         ? 'До початку менше години: скасувати участь уже не можна.'
         : 'Проєкт уже розпочався: скасувати запит не можна.'
     case 404:

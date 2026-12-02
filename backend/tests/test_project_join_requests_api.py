@@ -538,9 +538,9 @@ def test_accepted_request_cannot_be_cancelled_within_hour(client, db, make_proje
     response = client.delete(my_request_url(project_id))
 
     assert response.status_code == 409
-    assert response.json()["detail"] == (
-        "Accepted participation can no longer be cancelled less than 1 hour before the start"
-    )
+    # Окремий type: так фронтенд відрізняє цей 409 від «Project has already started»
+    [error] = response.json()["detail"]
+    assert error["type"] == "cancel_window_closed"
     assert get_request(db, request_id).status is JoinRequestStatusEnum.accepted
     assert get_notifications(db, setup["owner"]) == []
 

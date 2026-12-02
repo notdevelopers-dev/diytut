@@ -105,13 +105,17 @@ class ProjectJoinRequestStatusRead(JoinRequestRead):
 
     @classmethod
     def from_status(
-        cls, join_request: JoinRequest, can_reapply_at: datetime | None
+        cls,
+        join_request: JoinRequest,
+        can_reapply_at: datetime | None,
+        cancel: tuple[bool, datetime | None],
     ) -> ProjectJoinRequestStatusRead:
+        can_cancel, cancel_deadline = cancel
         return cls(
             **JoinRequestRead.model_validate(join_request).model_dump(),
             can_reapply_at=can_reapply_at,
-            can_cancel=join_request.can_cancel,
-            cancel_deadline=join_request.cancel_deadline,
+            can_cancel=can_cancel,
+            cancel_deadline=cancel_deadline,
         )
 
 
@@ -163,6 +167,23 @@ class MyProjectJoinRequestRead(JoinRequestRead):
     # Як у ProjectJoinRequestStatusRead: для кнопки «Скасувати» на сторінці «Мої заявки»
     can_cancel: bool
     cancel_deadline: datetime | None
+
+    @classmethod
+    def from_request(
+        cls,
+        join_request: JoinRequest,
+        cancel: tuple[bool, datetime | None],
+        *,
+        show_details: bool,
+    ) -> MyProjectJoinRequestRead:
+        can_cancel, cancel_deadline = cancel
+        return cls(
+            **JoinRequestRead.model_validate(join_request).model_dump(),
+            # Точний час і місце — лише для доступних проєктів (R-22)
+            project=JoinRequestProject.for_viewer(join_request.project, show_details=show_details),
+            can_cancel=can_cancel,
+            cancel_deadline=cancel_deadline,
+        )
 
 
 class IgnoredUserRead(BaseModel):

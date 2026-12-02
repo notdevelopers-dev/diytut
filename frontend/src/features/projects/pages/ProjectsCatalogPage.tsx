@@ -16,17 +16,18 @@ import {
 } from '@/features/projects/hooks'
 import { isProjectCategory } from '@/features/projects/utils'
 import { useDebounce } from '@/hooks/useDebounce'
+import { kyivToIso } from '@/lib/kyiv-time'
 import type { ProjectCategory } from '@/types/project'
 
 /**
- * Дата й час із полів форми (місцевий час браузера) → ISO 8601 в UTC для бекенду.
- * Без часу «від» — початок дня, «до» — кінець дня.
+ * Дата й час із полів форми → ISO 8601 в UTC для бекенду. Час — київський, як і час
+ * подій на платформі (NF-08), хоч би де був волонтер. Без часу «від» — початок дня,
+ * «до» — кінець дня.
  */
 const toIso = (date: string, time: string, edge: 'start' | 'end') => {
   if (!date) return null
-  const fallback = edge === 'start' ? '00:00:00' : '23:59:59.999'
-  const local = new Date(`${date}T${time ? `${time}:00` : fallback}`)
-  return Number.isNaN(local.getTime()) ? null : local.toISOString()
+  const fallback = edge === 'start' ? '00:00' : '23:59:59.999'
+  return kyivToIso(date, time || fallback)
 }
 
 export const ProjectsCatalogPage = () => {
@@ -199,7 +200,7 @@ export const ProjectsCatalogPage = () => {
       {/* Коли: дата й необов'язковий час для кожної межі; час — лише разом із датою */}
       <fieldset className="mb-5 min-w-0" data-testid="project-period">
         <legend className="mb-1 text-xs text-[#8B99AA]">
-          Коли відбувається подія
+          Коли відбувається подія (за київським часом)
         </legend>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {(

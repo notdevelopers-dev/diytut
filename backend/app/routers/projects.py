@@ -223,10 +223,8 @@ async def list_join_requests(
 async def read_my_join_request(
     project_id: ProjectId, db_session: DbSessionDep, user_id: CurrentUserId
 ) -> ProjectJoinRequestStatusRead:
-    join_request, can_reapply_at = await join_requests_service.get_my_request_status(
-        db_session, user_id, project_id
-    )
-    return ProjectJoinRequestStatusRead.from_status(join_request, can_reapply_at)
+    status = await join_requests_service.get_my_request_status(db_session, user_id, project_id)
+    return ProjectJoinRequestStatusRead.from_status(*status)
 
 
 @router.delete("/{project_id}/my-request")

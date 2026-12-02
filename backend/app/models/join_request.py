@@ -1,5 +1,5 @@
 import enum
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 
 from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Text, desc, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -19,11 +19,6 @@ class JoinRequestStatusEnum(enum.StrEnum):
 class JoinRequestTargetEnum(enum.StrEnum):
     organization = enum.auto()
     project = enum.auto()
-
-
-# Схвалену заявку на проєкт можна скасувати не пізніше, ніж за стільки до початку події
-# (issue #58): організатор має час знайти заміну. Заявку на розгляді — до самого початку
-ACCEPTED_CANCEL_LEAD = timedelta(hours=1)
 
 
 class JoinRequest(Base):
@@ -111,25 +106,3 @@ class JoinRequest(Base):
     reviewer = relationship("User", foreign_keys=[reviewed_by])
     organization = relationship("Organization")
     project = relationship("Project")
-
-    @property
-    def cancel_deadline(self) -> datetime | None:
-        """До якого часу волонтер може скасувати схвалену заявку на проєкт; інакше None.
-
-        Для заявки на розгляді це був би час початку події, а його точно бачать лише
-        підтверджені учасники (R-22), тож його тут немає: що її ще можна скасувати, каже
-        can_cancel. Проєкт має бути завантажений разом із заявкою.
-        """
-        if self.project_id is None or self.status != JoinRequestStatusEnum.accepted:
-            return None
-        return self.project.starts_at - ACCEPTED_CANCEL_LEAD
-
-    @property
-    def can_cancel(self) -> bool:
-        """Чи може волонтер скасувати заявку на проєкт зараз (R-23, issue #58)."""
-        if self.project_id is None:
-            return False
-        if self.status == JoinRequestStatusEnum.pending:
-            return datetime.now(UTC) < self.project.starts_at
-        deadline = self.cancel_deadline
-        return deadline is not None and datetime.now(UTC) < deadline
