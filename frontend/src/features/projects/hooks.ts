@@ -23,6 +23,7 @@ import {
   cancelProjectJoinRequest,
   createProjectJoinRequest,
   fetchCategories,
+  fetchMyProjectRequests,
   fetchMyProjectRequestStatuses,
   fetchProject,
   fetchProjectJoinRequests,
@@ -209,12 +210,31 @@ const useJoinRequestMutation = <TVariables>(
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn,
-    onSuccess: (joinRequest) => putStatus(queryClient, joinRequest),
+    onSuccess: (joinRequest) => {
+      putStatus(queryClient, joinRequest)
+      // Нова чи скасована заявка змінює й список «Мої заявки»
+      void queryClient.invalidateQueries({ queryKey: MY_REQUESTS_KEY })
+    },
     // Стан кнопки міг застаріти (заявку змінено з іншої вкладки тощо): перечитуємо
     onError: () =>
-      queryClient.invalidateQueries({ queryKey: MY_REQUEST_STATUSES_KEY }),
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: MY_REQUEST_STATUSES_KEY }),
+        queryClient.invalidateQueries({ queryKey: MY_REQUESTS_KEY }),
+      ]),
   })
 }
+
+const MY_REQUESTS_KEY = ['projects', 'my-requests'] as const
+
+/** «Мої заявки»: сторінка власних заявок на проєкти зі зсувом offset */
+export const useMyProjectRequests = (offset: number) =>
+  useQuery({
+    queryKey: [...MY_REQUESTS_KEY, offset],
+    queryFn: () => fetchMyProjectRequests(offset),
+    // Під час переходу між сторінками лишаємо попередню замість скелетона
+    placeholderData: keepPreviousData,
+    meta: USER_SCOPED_META,
+  })
 
 /** Подати заявку: після успіху кнопка одразу переходить у «Запит очікує» */
 export const useCreateProjectJoinRequest = (projectId: number) =>

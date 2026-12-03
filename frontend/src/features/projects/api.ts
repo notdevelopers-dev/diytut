@@ -4,6 +4,7 @@ import type { JoinRequest, JoinRequestStatus } from '@/types/organization'
 import type {
   CategoryItem,
   ExperienceLevel,
+  MyProjectJoinRequest,
   Project,
   ProjectCategory,
   ProjectDetail,
@@ -90,6 +91,26 @@ export const cancelProjectJoinRequest = async (
     `/projects/${projectId}/my-request`,
   )
   return data
+}
+
+/** Скільки власних заявок на сторінці «Мої заявки» */
+export const MY_REQUESTS_PAGE_SIZE = 10
+
+/**
+ * Сторінка власних заявок на проєкти, свіжіші першими. Беремо на одну більше, щоб
+ * знати, чи є наступна сторінка: загальної кількості бекенд не віддає.
+ */
+export const fetchMyProjectRequests = async (
+  offset: number,
+): Promise<{ items: MyProjectJoinRequest[]; hasMore: boolean }> => {
+  const { data } = await apiClient.get<MyProjectJoinRequest[]>(
+    '/users/me/project-requests',
+    { params: { limit: MY_REQUESTS_PAGE_SIZE + 1, offset } },
+  )
+  return {
+    items: data.slice(0, MY_REQUESTS_PAGE_SIZE),
+    hasMore: data.length > MY_REQUESTS_PAGE_SIZE,
+  }
 }
 
 /** Проєкт разом із числом зайнятих місць; чернетку бачать лише учасники організації */
