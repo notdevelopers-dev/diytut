@@ -97,6 +97,14 @@ export const ProjectJoinAction = ({
   const createJoinRequest = useCreateProjectJoinRequest(projectId)
   const cancelJoinRequest = useCancelProjectJoinRequest(projectId)
   const { now, target: reapplyAt } = useNowUntil(status?.can_reapply_at ?? null)
+  // Схвалену заявку скасувати можна до cancel_deadline (за годину до початку, issue #58);
+  // таймер ховає кнопку саме в цю мить, а не з наступним оновленням статусу
+  const { now: cancelNow, target: cancelDeadline } = useNowUntil(
+    status?.cancel_deadline ?? null,
+  )
+  const canCancel =
+    status?.can_cancel !== false &&
+    !(Number.isFinite(cancelDeadline) && cancelDeadline <= cancelNow)
 
   const openModal = () => {
     // Не увійшов — на сторінку входу; анкету не заповнив — спершу анкета
@@ -129,17 +137,25 @@ export const ProjectJoinAction = ({
     })
   }
 
-  const cancelButton = (label: string) => (
-    <button
-      type="button"
-      data-testid="project-join-cancel"
-      onClick={() => setIsCancelOpen(true)}
-      disabled={cancelJoinRequest.isPending}
-      className={linkButtonClass}
-    >
-      {label}
-    </button>
-  )
+  const cancelButton = (label: string) =>
+    !canCancel ? (
+      // Бекенд однаково відповів би 409 (README бекенду, DELETE /projects/{id}/my-request)
+      <p data-testid="project-join-cancel-closed" className={hintClass}>
+        {status?.status === 'accepted'
+          ? 'До початку менше години: скасувати участь уже не можна'
+          : 'Скасувати вже не можна'}
+      </p>
+    ) : (
+      <button
+        type="button"
+        data-testid="project-join-cancel"
+        onClick={() => setIsCancelOpen(true)}
+        disabled={cancelJoinRequest.isPending}
+        className={linkButtonClass}
+      >
+        {label}
+      </button>
+    )
 
   const content = (() => {
     if (isLoading) {

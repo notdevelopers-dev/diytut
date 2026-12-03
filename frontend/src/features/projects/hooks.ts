@@ -187,6 +187,9 @@ const putStatus = (queryClient: QueryClient, joinRequest: JoinRequest) => {
   const status: ProjectJoinRequestStatus = {
     ...joinRequest,
     can_reapply_at: null,
+    // Щойно подану ще можна скасувати; точний дедлайн прийде з наступним запитом статусу
+    can_cancel: joinRequest.status === 'pending',
+    cancel_deadline: null,
   }
   for (const [key, data] of queryClient.getQueriesData<
     ProjectJoinRequestStatus[]
