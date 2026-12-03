@@ -237,3 +237,21 @@ class UserProfileRead(UserRead):
                 "hours_to_next_level": next_level[1] if next_level else None,
             }
         )
+
+
+class VolunteerCardRead(BaseModel):
+    """Картка волонтера для організації (R-26): без контактів та інших особистих даних.
+
+    Немає й біографії: це вільний текст, у якому волонтер міг залишити контакти.
+    """
+
+    id: int
+    first_name: str | None
+    last_name: str
+    nickname: str | None
+    city: CityRead | None
+    experience_level: ExperienceLevelEnum
+    confirmed_hours: Decimal
+    # Оцінка й кількість відгуків організацій про волонтера; без відгуків оцінка — None
+    average_rating: float | None
+    reviews_count: int

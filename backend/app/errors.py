@@ -577,3 +577,9 @@ def not_volunteer_feedback_viewer() -> HTTPException:
         status.HTTP_403_FORBIDDEN,
         "You do not have permission to view feedback about this volunteer",
     )
+
+
+def not_volunteer_card_viewer() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN, "You do not have permission to view this volunteer"
+    )
