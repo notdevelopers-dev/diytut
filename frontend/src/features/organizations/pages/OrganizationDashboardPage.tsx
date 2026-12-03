@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import circlePlusIcon from '@/assets/icons/organization/circle-plus.svg'
 import { useAuth } from '@/features/auth/hooks'
 import { useCities } from '@/features/cities/hooks'
@@ -151,7 +151,7 @@ export const OrganizationDashboardPage = () => {
             ) : (
               <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                 {visibleProjects.map((project) => (
-                  <li key={project.id}>
+                  <li key={project.id} className="flex flex-col gap-2">
                     <ProjectCard
                       project={project}
                       showOrganization={false}
@@ -162,6 +162,16 @@ export const OrganizationDashboardPage = () => {
                           : undefined
                       }
                     />
+                    {/* Розгляд заявок волонтерів на цей проєкт (MVP-308) */}
+                    {canReview && (
+                      <Link
+                        to={`/organization/projects/${project.id}/join-requests`}
+                        data-testid="project-join-requests-link"
+                        className="flex h-8 items-center justify-center rounded-[5px] bg-info px-3 text-sm text-black no-underline transition hover:brightness-95"
+                      >
+                        Заявки на проєкт
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>

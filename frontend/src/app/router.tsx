@@ -21,6 +21,7 @@ import {
   ProjectsCatalogPage,
   ProjectViewPage,
 } from '@/features/projects'
+import { ProjectJoinRequestsPage } from '@/features/projects/pages/ProjectJoinRequestsPage'
 import { NotificationsPage } from '@/features/notifications'
 import { StaticPage } from '@/features/static-pages'
 import { ProfilePage } from '@/features/users'
@@ -70,6 +71,15 @@ export const AppRoutes = () => (
           <ProtectedRoute>
             <CreateProjectPage />
           </ProtectedRoute>
+        }
+      />
+      {/* Заявки волонтерів на проєкт (MVP-308); шлях, який віддають сповіщення бекенду */}
+      <Route
+        path="/organization/projects/:id/join-requests"
+        element={
+          <OrgRoute>
+            <ProjectJoinRequestsPage />
+          </OrgRoute>
         }
       />
       <Route
