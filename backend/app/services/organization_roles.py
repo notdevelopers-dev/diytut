@@ -123,6 +123,7 @@ def notify_role_changed(
         "Роль в організації змінено",
         f"Ваша роль в організації «{organization.name}» тепер «{role_name}».",
         link=organization_dashboard_link(organization.id),
+        payload={"organization_id": organization.id},
     )
 
 

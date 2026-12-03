@@ -1,5 +1,6 @@
 from collections.abc import Iterable
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated, Any
 from urllib.parse import urlsplit
 
@@ -14,6 +15,7 @@ from pydantic import (
 )
 
 from app.models import (
+    Organization,
     OrganizationMember,
     OrganizationRole,
     OrgMemberRoleEnum,
@@ -222,10 +224,18 @@ class MemberRoleFields(BaseModel):
 class OrganizationProfile(OrganizationRead, MemberRoleFields):
     """Профіль організації для її учасника разом із його роллю й правами в ній."""
 
+    # Причина блокування (задача 510); null, якщо організацію не заблоковано. Лише тут і в
+    # адмінці: заблокована організація публічно не показується
+    blocked_reason: str | None
+
     @classmethod
     def from_membership(cls, membership: OrganizationMember) -> OrganizationProfile:
         organization = OrganizationRead.model_validate(membership.organization)
-        return cls(**organization.model_dump(), **MemberRoleFields.of(membership.role))
+        return cls(
+            **organization.model_dump(),
+            blocked_reason=membership.organization.blocked_reason,
+            **MemberRoleFields.of(membership.role),
+        )
 
 
 class OrganizationMembership(MemberRoleFields):
@@ -345,7 +355,9 @@ class OrganizationMemberPage(BaseModel):
     total: int
 
 
-class OrganizationListItem(BaseModel):
+class OrganizationCardFields(BaseModel):
+    """Поля картки каталогу, що беруться з самої організації."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -358,13 +370,43 @@ class OrganizationListItem(BaseModel):
     created_at: datetime
 
 
+class OrganizationReputation(BaseModel):
+    """Репутація організації за її проєктами, крім прихованих (задача 512); рахує
+    app/services/organization_reputation.py. Значення за замовчуванням — «ще нічого немає»."""
+
+    # Відгуки волонтерів про проєкти; без відгуків average_rating — null, а не 0
+    average_rating: float | None = None
+    reviews_count: int = 0
+    # Підтверджені волонтерські години в її проєктах, зокрема знеособлені після видалення
+    # акаунта, і скільки різних волонтерів їх відпрацювали (участь із 0 годин не рахується)
+    volunteer_hours: Decimal = Decimal("0.00")
+    volunteers_count: int = 0
+
+
+class OrganizationListItem(OrganizationCardFields, OrganizationReputation):
+    # Активних проєктів (опублікованих і ще не завершених), як у каталозі (задача 507)
+    projects_count: int
+
+    @classmethod
+    def from_organization(
+        cls,
+        organization: Organization,
+        *,
+        projects_count: int,
+        reputation: OrganizationReputation,
+    ) -> OrganizationListItem:
+        """Картка каталогу: поля організації й пораховані для всієї сторінки лічильники."""
+        fields = OrganizationCardFields.model_validate(organization).model_dump()
+        return cls(**fields, **reputation.model_dump(), projects_count=projects_count)
+
+
 class OrganizationPage(BaseModel):
     items: list[OrganizationListItem]
     # Скільки всього схвалених організацій під фільтром, для пагінації
     total: int
 
 
-class OrganizationDetailRead(OrganizationRead):
+class OrganizationDetailRead(OrganizationRead, OrganizationReputation):
     """Публічна сторінка організації (R-16): профіль і опубліковані проєкти.
 
     Точні час і місце проєктів — лише для тих, хто має до них доступ (R-22).

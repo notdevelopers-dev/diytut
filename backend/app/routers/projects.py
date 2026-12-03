@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query, status
+from fastapi import APIRouter, File, Path, Query, UploadFile, status
 from pydantic import Field, StringConstraints
 
 from app.auth import CurrentUserId, OptionalUserId
@@ -13,6 +13,7 @@ from app.schemas.attendances import (
     AttendanceUpdate,
     ProjectParticipantAttendanceRead,
 )
+from app.schemas.feedbacks import ProjectFeedbackItem, ProjectFeedbackPage
 from app.schemas.join_requests import (
     JoinRequestCreate,
     JoinRequestRead,
@@ -30,7 +31,9 @@ from app.schemas.projects import (
 )
 from app.schemas.users import MAX_BIGINT, MAX_INT32
 from app.services import attendances as attendances_service
+from app.services import feedbacks as feedbacks_service
 from app.services import project_join_requests as join_requests_service
+from app.services import project_photos as photos_service
 from app.services import projects as service
 
 # Більше карток на сторінці не буває: каталог віддає до 100 проєктів за раз
@@ -161,6 +164,29 @@ async def publish_project(
     return ProjectRead.from_project(project, accepted_count, show_details=True)
 
 
+@router.post("/{project_id}/photo")
+async def upload_project_photo(
+    project_id: ProjectId,
+    file: Annotated[UploadFile, File(description="JPEG, PNG або WebP до 10 МБ")],
+    db_session: DbSessionDep,
+    user_id: CurrentUserId,
+) -> ProjectRead:
+    project, accepted_count = await photos_service.set_project_photo(
+        db_session, user_id, project_id, file
+    )
+    return ProjectRead.from_project(project, accepted_count, show_details=True)
+
+
+@router.delete("/{project_id}/photo")
+async def delete_project_photo(
+    project_id: ProjectId, db_session: DbSessionDep, user_id: CurrentUserId
+) -> ProjectRead:
+    project, accepted_count = await photos_service.delete_project_photo(
+        db_session, user_id, project_id
+    )
+    return ProjectRead.from_project(project, accepted_count, show_details=True)
+
+
 @router.post("/{project_id}/join-requests", status_code=status.HTTP_201_CREATED)
 async def create_join_request(
     project_id: ProjectId,
@@ -253,3 +279,21 @@ async def update_attendance(
         db_session, user_id, project_id, volunteer_id, data
     )
     return AttendanceRead.model_validate(attendance)
+
+
+@router.get("/{project_id}/feedbacks")
+async def list_project_feedbacks(
+    project_id: ProjectId,
+    db_session: DbSessionDep,
+    user_id: OptionalUserId,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
+) -> ProjectFeedbackPage:
+    average_rating, total, items = await feedbacks_service.list_project_feedbacks(
+        db_session, project_id, user_id, limit=limit, offset=offset
+    )
+    return ProjectFeedbackPage(
+        average_rating=average_rating,
+        total=total,
+        items=[ProjectFeedbackItem.model_validate(feedback) for feedback in items],
+    )

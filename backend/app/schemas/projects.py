@@ -13,10 +13,12 @@ from pydantic import (
     StringConstraints,
     ValidationError,
     ValidationInfo,
+    computed_field,
     field_validator,
     model_validator,
 )
 
+from app import storage
 from app.models.experience import ExperienceLevelEnum
 from app.models.project import (
     EVENT_TIMEZONE,
@@ -476,6 +478,19 @@ class ProjectListItem(EventDetails):
     experience_level: ExperienceLevelEnum = ExperienceLevelEnum.novice
     categories: list[ProjectCategoryEnum] = []
     tags: list[str] = []
+    # Причина приховування адміністратором (задача 510); null, якщо проєкт не приховано.
+    # Прихований проєкт бачать лише учасники його організації й адміністратор платформи, тож
+    # стороннім (каталог, сторінка організації) поле завжди приходить як null. Воно в спільній
+    # схемі списку, бо потрібне в списку проєктів кабінету (/organizations/me/projects)
+    hidden_reason: str | None = None
+    # Шлях до файлу обкладинки в сховищі; назовні віддається лише cover_url
+    cover_key: str | None = Field(default=None, exclude=True)
+
+    @computed_field
+    @property
+    def cover_url(self) -> str | None:
+        """Адреса обкладинки (R-13), яку роздає nginx; null, якщо фото немає."""
+        return storage.public_url(self.cover_key) if self.cover_key else None
 
 
 class ProjectRead(ProjectListItem):

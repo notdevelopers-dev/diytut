@@ -31,6 +31,10 @@ class ProjectStatusEnum(enum.StrEnum):
     published = enum.auto()
     completed = enum.auto()
     cancelled = enum.auto()
+    # Приховав адміністратор платформи (задача 510): зникає з усіх публічних місць, а
+    # організація бачить його з причиною, але нічого не може в ньому змінювати. Приховати
+    # можна лише опублікований проєкт, і повертається він теж в опублікований
+    hidden = enum.auto()
 
 
 class ProjectCategoryEnum(enum.StrEnum):
@@ -118,6 +122,8 @@ class Project(Base):
             desc("id"),
             postgresql_where=text("status = 'published'"),
         ),
+        # Адмінка: усі проєкти платформи, нові за created_at першими (задача 510)
+        Index("ix_projects_created_at_id", desc("created_at"), desc("id")),
         # Кабінет організації: усі проєкти організації, нові за created_at першими
         Index(
             "ix_projects_org_created_at_id",
@@ -192,10 +198,15 @@ class Project(Base):
     )
     # Хештеги організації: вільний текст, нормалізований схемою (нижній регістр, без «#»)
     tags: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    # Обкладинка (R-13): шлях до файлу відносно MEDIA_ROOT, наприклад projects/<uuid>.webp.
+    # Адресу будує схема з MEDIA_URL, тож зміна префікса не потребує міграції даних
+    cover_key: Mapped[str | None] = mapped_column(Text)
     status: Mapped[ProjectStatusEnum] = mapped_column(default=ProjectStatusEnum.draft)
     # Коли проєкт опубліковано: за цим часом, а не за created_at, каталог ставить нові
     # проєкти першими, тож чернетка, опублікована пізніше, не загубиться серед старих
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Причина приховування для організації; є лише в статусі hidden
+    hidden_reason: Mapped[str | None] = mapped_column(Text)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

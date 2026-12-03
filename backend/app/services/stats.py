@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Attendance, Organization, OrgStatusEnum, Project, ProjectStatusEnum, User
 from app.schemas.stats import AdminStatsRead, OrganizationStats, PlatformStatsRead, ProjectStats
+from app.services.projects import active_project_filters
 
 # Скільки секунд публічний лічильник віддається з пам'яті, без запитів до БД
 PUBLIC_STATS_TTL_SECONDS = 60
@@ -16,8 +17,8 @@ _public_cache: tuple[float, PlatformStatsRead] | None = None
 
 
 def _is_active_project() -> ColumnElement[bool]:
-    """Проєкт у каталозі: опублікований і ще не завершився, як у list_active_projects."""
-    return and_(Project.status == ProjectStatusEnum.published, Project.ends_at > func.now())
+    """Проєкт у каталозі: опублікований і ще не завершився (active_project_filters)."""
+    return and_(*active_project_filters())
 
 
 def _count(entity, *conditions: ColumnElement[bool]) -> Select[tuple[int]]:

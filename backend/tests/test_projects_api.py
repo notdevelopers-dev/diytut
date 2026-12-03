@@ -893,9 +893,10 @@ def test_get_project_details_404_for_draft(
     assert response.json()["detail"] == "Project not found"
 
 
-def test_get_project_details_404_for_completed(
+def test_get_project_details_public_for_completed(
     client: TestClient, db, org_with_members: tuple[int, int, int, int]
 ) -> None:
+    """Завершений проєкт публічний (задача 512), але точні час і місце — як і раніше (R-22)."""
     org_id, _, _, _ = org_with_members
 
     async def seed(session) -> int:
@@ -906,8 +907,9 @@ def test_get_project_details_404_for_completed(
 
     completed_id = db(seed)
     response = client.get(f"/api/projects/{completed_id}")
-    assert response.status_code == 404
-    assert response.json()["detail"] == "Project not found"
+    assert response.status_code == 200
+    assert response.json()["status"] == "completed"
+    assert response.json()["details_hidden"] is True
 
 
 def test_get_project_details_404_for_cancelled(

@@ -1,13 +1,15 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Path, Query
 
 from app.auth import CurrentUserId
 from app.db import DbSessionDep
+from app.schemas.feedbacks import VolunteerFeedbackItem, VolunteerFeedbackPage
 from app.schemas.join_requests import MyProjectJoinRequestRead
 from app.schemas.organizations import OrganizationMembership
 from app.schemas.projects import SHOW_DETAILS
-from app.schemas.users import MAX_INT32, UserProfileRead, UserUpdate
+from app.schemas.users import MAX_BIGINT, MAX_INT32, UserProfileRead, UserUpdate
+from app.services.feedbacks import list_volunteer_feedbacks
 from app.services.organizations import get_user_memberships
 from app.services.project_join_requests import list_my_project_requests
 from app.services.users import get_profile, update_profile
@@ -55,3 +57,22 @@ async def read_my_project_requests(
         )
         for request in join_requests
     ]
+
+
+# Оголошено після /me*, щоб динамічний параметр не перехоплював статичні маршрути
+@router.get("/{target_user_id}/feedbacks")
+async def list_user_feedbacks(
+    target_user_id: Annotated[int, Path(gt=0, le=MAX_BIGINT)],
+    db_session: DbSessionDep,
+    user_id: CurrentUserId,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
+) -> VolunteerFeedbackPage:
+    average_rating, total, items = await list_volunteer_feedbacks(
+        db_session, user_id, target_user_id, limit=limit, offset=offset
+    )
+    return VolunteerFeedbackPage(
+        average_rating=average_rating,
+        total=total,
+        items=[VolunteerFeedbackItem.from_feedback(feedback) for feedback in items],
+    )
