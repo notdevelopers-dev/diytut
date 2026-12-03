@@ -136,6 +136,10 @@ async def count_accepted(db_session: AsyncSession, project_id: int) -> int:
 # Схвалену заявку на проєкт можна скасувати не пізніше, ніж за стільки до початку події
 # (issue #58): організатор має час знайти заміну. Заявку на розгляді — до самого початку
 ACCEPTED_CANCEL_LEAD = timedelta(hours=1)
+# Пізно схвалену заявку (менш ніж за годину до початку) волонтер ще може скасувати
+# протягом стількох хвилин після схвалення, але не після початку: про схвалення він
+# дізнався лише щойно
+ACCEPTED_CANCEL_GRACE = timedelta(minutes=15)
 
 
 class CancelWindow(NamedTuple):
@@ -160,6 +164,9 @@ def cancel_window(join_request: JoinRequest) -> CancelWindow:
         return CancelWindow(can_cancel=now < project.starts_at, deadline=None)
     if join_request.status == JoinRequestStatusEnum.accepted:
         deadline = project.starts_at - ACCEPTED_CANCEL_LEAD
+        if join_request.reviewed_at is not None:
+            grace_until = min(join_request.reviewed_at + ACCEPTED_CANCEL_GRACE, project.starts_at)
+            deadline = max(deadline, grace_until)
         return CancelWindow(can_cancel=now < deadline, deadline=deadline)
     return CancelWindow(can_cancel=False, deadline=None)
 

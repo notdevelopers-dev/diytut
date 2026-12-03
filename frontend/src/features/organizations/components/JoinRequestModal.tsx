@@ -13,6 +13,8 @@ interface JoinRequestModalProps {
   error: unknown
   /** Текст помилки для користувача; за замовчуванням — для заявки на вступ до ГО */
   describeError?: (error: unknown) => string
+  /** Умови, які волонтер має знати до подання (наприклад, правила скасування) */
+  note?: string
   onSubmit: (message: string) => void
   onClose: () => void
 }
@@ -40,6 +42,7 @@ export const JoinRequestModal = ({
   isSubmitting,
   error,
   describeError = organizationErrorText,
+  note,
   onSubmit,
   onClose,
 }: JoinRequestModalProps) => {
@@ -100,6 +103,8 @@ export const JoinRequestModal = ({
         <p className="-mt-2 text-right text-[10px] text-[#8B99AA]">
           {message.length}/{MAX_MESSAGE_LENGTH}
         </p>
+
+        {note && <p className="text-xs text-[#5F6F82]">{note}</p>}
 
         {Boolean(error) && (
           <p role="alert" className="text-center text-xs text-red-600">

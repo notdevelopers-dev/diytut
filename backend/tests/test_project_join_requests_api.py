@@ -565,6 +565,46 @@ def test_accepted_request_can_be_cancelled_earlier(client, db, make_project, set
     assert client.delete(my_request_url(project_id)).status_code == 200
 
 
+@pytest.mark.parametrize(
+    ("starts_in", "reviewed_ago", "expected"),
+    [
+        # Схвалили 5 хв тому, до початку 30 хв: ще діє пільга 15 хв після схвалення
+        (timedelta(minutes=30), timedelta(minutes=5), 200),
+        # Пільга минула
+        (timedelta(minutes=30), timedelta(minutes=20), 409),
+        # Схвалили давно, до початку 50 хв: пільга не діє, звичайне правило
+        (timedelta(minutes=50), timedelta(days=1), 409),
+    ],
+)
+def test_late_approval_grace_period(
+    client, db, make_project, setup, starts_in, reviewed_ago, expected
+) -> None:
+    project_id = make_project(setup["org"], starts_at=datetime.now(UTC) + starts_in)
+    add_request(
+        db, setup["org"], project_id, setup["volunteer"],
+        status=JoinRequestStatusEnum.accepted, reviewed_at=datetime.now(UTC) - reviewed_ago,
+    )  # fmt: skip
+    sign_in(client, setup["volunteer"])
+
+    assert client.delete(my_request_url(project_id)).status_code == expected
+
+
+def test_grace_period_ends_at_start(client, db, make_project, setup) -> None:
+    starts_at = datetime.now(UTC) + timedelta(minutes=10)
+    project_id = make_project(setup["org"], starts_at=starts_at)
+    add_request(
+        db, setup["org"], project_id, setup["volunteer"],
+        status=JoinRequestStatusEnum.accepted, reviewed_at=datetime.now(UTC),
+    )  # fmt: skip
+    sign_in(client, setup["volunteer"])
+
+    body = client.get(status_url(project_id)).json()
+
+    # Пільга 15 хв не виходить за початок події
+    assert body["can_cancel"] is True
+    assert datetime.fromisoformat(body["cancel_deadline"]) == starts_at
+
+
 def test_status_reports_cancel_deadline(client, db, make_project, setup) -> None:
     starts_at = datetime.now(UTC) + timedelta(days=2)
     accepted_project = make_project(setup["org"], starts_at=starts_at)

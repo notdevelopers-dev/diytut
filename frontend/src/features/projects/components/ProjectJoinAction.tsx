@@ -254,6 +254,8 @@ export const ProjectJoinAction = ({
           isSubmitting={createJoinRequest.isPending}
           error={createJoinRequest.error}
           describeError={projectJoinErrorText}
+          // Пізно схвалену заявку бекенд дає скасувати ще 15 хв (README, DELETE my-request)
+          note="Поки заявка на розгляді, її можна скасувати до початку події. Схвалену — не пізніше ніж за годину до початку, а якщо її схвалили пізніше — протягом 15 хвилин після схвалення."
           onSubmit={handleSubmit}
           onClose={() => setIsModalOpen(false)}
         />
