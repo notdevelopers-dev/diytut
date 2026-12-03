@@ -1,5 +1,6 @@
 # Alembic і relationship("...") бачать лише імпортовані моделі: кожен новий файл моделей
 # треба імпортувати тут
+from app.models.admin_action import AdminAction, AdminActionEnum
 from app.models.attendance import Attendance
 from app.models.base import Base
 from app.models.city import City
@@ -21,6 +22,8 @@ from app.models.project import Project, ProjectCategoryEnum, ProjectStatusEnum
 from app.models.user import GenderEnum, RoleEnum, User
 
 __all__ = [
+    "AdminAction",
+    "AdminActionEnum",
     "Attendance",
     "Base",
     "City",

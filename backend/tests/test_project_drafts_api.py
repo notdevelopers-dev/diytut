@@ -511,11 +511,11 @@ def test_invalid_session_is_treated_as_guest(client: TestClient, org, make_proje
     assert client.get(f"/api/projects/{draft_id}").status_code == 404
 
 
-@pytest.mark.parametrize("status", [ProjectStatusEnum.completed, ProjectStatusEnum.cancelled])
-def test_member_sees_finished_projects_guest_does_not(
-    client: TestClient, org, make_project, status: ProjectStatusEnum
+def test_member_sees_cancelled_project_guest_does_not(
+    client: TestClient, org, make_project
 ) -> None:
-    project_id = make_project(org["org"], status=status)
+    # Завершений проєкт публічний (задача 512), скасований — ні
+    project_id = make_project(org["org"], status=ProjectStatusEnum.cancelled)
 
     assert client.get(f"/api/projects/{project_id}").status_code == 404
     sign_in(client, org["member"])
@@ -856,7 +856,7 @@ def test_organization_projects_lists_all_statuses(
 
     assert response.status_code == 200
     data = response.json()
-    assert data["total"] == 4
+    assert data["total"] == len(ProjectStatusEnum)
     # Нові першими
     assert [project["id"] for project in data["items"]] == list(reversed(org_projects.values()))
     assert {project["status"] for project in data["items"]} == set(ProjectStatusEnum)
@@ -882,9 +882,9 @@ def test_organization_projects_pagination_keeps_total(
     first = client.get("/api/organizations/me/projects?limit=3").json()
     second = client.get("/api/organizations/me/projects?limit=3&offset=3").json()
 
-    assert first["total"] == second["total"] == 4
+    assert first["total"] == second["total"] == len(ProjectStatusEnum)
     assert len(first["items"]) == 3
-    assert len(second["items"]) == 1
+    assert len(second["items"]) == len(ProjectStatusEnum) - 3
     ids = [project["id"] for project in first["items"] + second["items"]]
     assert sorted(ids) == sorted(org_projects.values())
 

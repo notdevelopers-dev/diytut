@@ -18,11 +18,13 @@ router = APIRouter()
 async def list_notifications(
     db_session: DbSessionDep,
     user_id: CurrentUserId,
+    # Лише непрочитані: центр сповіщень показує нове, не завантажуючи весь список
+    unread: bool = False,
     limit: Annotated[int, Query(ge=1, le=MAX_NOTIFICATIONS)] = MAX_NOTIFICATIONS,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> list[NotificationRead]:
     notifications = await service.list_notifications(
-        db_session, user_id, limit=limit, offset=offset
+        db_session, user_id, unread=unread, limit=limit, offset=offset
     )
     return [NotificationRead.model_validate(n) for n in notifications]
 
