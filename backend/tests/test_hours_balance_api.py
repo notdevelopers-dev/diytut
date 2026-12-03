@@ -213,7 +213,20 @@ def test_update_profile_returns_balance(client: TestClient, db, make_user, make_
     assert response.json()["experience_level"] == "interested"
 
 
-def test_history_lists_own_attendances_newest_first(
+def test_auth_me_returns_experience_level(client: TestClient, db, make_user, make_project) -> None:
+    user_id = make_user()
+    sign_in(client, user_id)
+    assert client.get("/api/auth/me").json()["user"]["experience_level"] == "novice"
+
+    add_attendance(db, make_project(), user_id, "51")
+
+    user = client.get("/api/auth/me").json()["user"]
+    assert user["experience_level"] == "interested"
+    # Сума й прогрес — лише в GET /users/me
+    assert "confirmed_hours" not in user
+
+
+def test_hours_return_balance_and_history_newest_first(
     client: TestClient, db, make_user, make_project, org_id: int
 ) -> None:
     user_id, other_id = make_user(), make_user()
@@ -226,40 +239,70 @@ def test_history_lists_own_attendances_newest_first(
     add_attendance(db, make_project(), None, "9")
     sign_in(client, user_id)
 
-    response = client.get("/api/users/me/attendances")
+    response = client.get("/api/users/me/hours")
 
     assert response.status_code == 200
     body = response.json()
-    assert [item["id"] for item in body] == ids[::-1]
-    assert [Decimal(item["hours"]) for item in body] == [Decimal("3.5"), Decimal(0), Decimal(2)]
-    assert set(body[0]) == {"id", "hours", "confirmed_at", "updated_at", "project"}
-    assert body[0]["project"]["id"] == projects[2]
-    assert body[0]["project"]["organization_id"] == org_id
-    assert set(body[0]["project"]) == {"id", "organization_id", "title"}
+    assert body["confirmed_hours"] == "5.50"
+    assert body["experience_level"] == "novice"
+    assert body["next_level"] == "interested"
+    assert body["hours_to_next_level"] == "44.51"
+    assert body["total"] == 3
+    items = body["items"]
+    assert [item["id"] for item in items] == ids[::-1]
+    assert [Decimal(item["hours"]) for item in items] == [Decimal("3.5"), Decimal(0), Decimal(2)]
+    assert set(items[0]) == {"id", "hours", "confirmed_at", "updated_at", "project"}
+    assert items[0]["project"]["id"] == projects[2]
+    assert items[0]["project"]["organization_id"] == org_id
+    assert set(items[0]["project"]) == {"id", "organization_id", "title"}
 
 
-def test_history_is_paginated(client: TestClient, db, make_user, make_project) -> None:
+def test_hours_history_is_paginated(client: TestClient, db, make_user, make_project) -> None:
     user_id = make_user()
     ids = [add_attendance(db, make_project(), user_id, "1") for _ in range(3)]
     sign_in(client, user_id)
 
-    page = client.get("/api/users/me/attendances", params={"limit": 2, "offset": 1}).json()
+    body = client.get("/api/users/me/hours", params={"limit": 2, "offset": 1}).json()
 
-    assert [item["id"] for item in page] == ids[::-1][1:]
+    # total — усі записи, а не розмір сторінки; баланс не залежить від сторінки
+    assert body["total"] == 3
+    assert body["confirmed_hours"] == "3.00"
+    assert [item["id"] for item in body["items"]] == ids[::-1][1:]
+
+
+def test_hours_keeps_hours_above_the_top_boundary(
+    client: TestClient, db, make_user, make_project
+) -> None:
+    user_id = make_user()
+    for hours in ("300", "300", "99.99"):
+        add_attendance(db, make_project(), user_id, hours)
+    sign_in(client, user_id)
+
+    body = client.get("/api/users/me/hours").json()
+
+    assert body["confirmed_hours"] == "699.99"
+    assert body["experience_level"] == "pro"
+    assert body["next_level"] is None
+    assert body["hours_to_next_level"] is None
 
 
 @pytest.mark.parametrize("params", [{"limit": 0}, {"limit": 101}, {"offset": -1}])
-def test_history_pagination_validation(client: TestClient, make_user, params: dict) -> None:
+def test_hours_pagination_validation(client: TestClient, make_user, params: dict) -> None:
     sign_in(client, make_user())
 
-    assert client.get("/api/users/me/attendances", params=params).status_code == 422
+    assert client.get("/api/users/me/hours", params=params).status_code == 422
 
 
-def test_history_requires_auth(client: TestClient) -> None:
-    assert client.get("/api/users/me/attendances").status_code == 401
+def test_hours_require_auth(client: TestClient) -> None:
+    assert client.get("/api/users/me/hours").status_code == 401
 
 
-def test_history_is_empty_without_attendances(client: TestClient, make_user) -> None:
+def test_hours_without_attendances(client: TestClient, make_user) -> None:
     sign_in(client, make_user())
 
-    assert client.get("/api/users/me/attendances").json() == []
+    body = client.get("/api/users/me/hours").json()
+
+    assert body["total"] == 0
+    assert body["items"] == []
+    assert body["confirmed_hours"] == "0.00"
+    assert body["experience_level"] == "novice"

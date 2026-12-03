@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -417,13 +417,18 @@ async def list_project_attendances(
     return [(join_request, attendance) for join_request, attendance in rows]
 
 
-async def list_my_attendances(
+async def get_my_hours(
     db_session: AsyncSession, user_id: int, *, limit: int, offset: int
-) -> list[Attendance]:
-    """Історія участі волонтера (R-26): підтверджені записи з проєктами, найновіші першими.
+) -> tuple[Decimal, int, list[Attendance]]:
+    """Баланс годин волонтера й сторінка його історії участі (R-26).
 
+    Повертає суму годин, кількість записів в історії та записи з проєктами, найновіші першими.
     Нулі теж показуємо: це підтверджена неявка, а не відсутність рішення.
     """
+    hours = (await get_confirmed_hours(db_session, [user_id]))[user_id]
+    total = await db_session.scalar(
+        select(func.count()).select_from(Attendance).where(Attendance.user_id == user_id)
+    )
     result = await db_session.scalars(
         select(Attendance)
         .options(joinedload(Attendance.project, innerjoin=True))
@@ -432,4 +437,4 @@ async def list_my_attendances(
         .limit(limit)
         .offset(offset)
     )
-    return list(result)
+    return hours, total or 0, list(result)
