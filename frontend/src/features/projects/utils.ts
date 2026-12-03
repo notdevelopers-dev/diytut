@@ -1,5 +1,11 @@
 import { isAxiosError } from 'axios'
-import { getApiErrorMessage, getErrorStatus } from '@/lib/errors'
+import {
+  getApiErrorMessage,
+  getApiErrorTypes,
+  getErrorStatus,
+} from '@/lib/errors'
+import { CANCEL_CLOSED_TEXT } from '@/features/projects/cancelWindow'
+import { KYIV_TIME_ZONE } from '@/lib/kyiv-time'
 import type { ExperienceLevel, ProjectCategory } from '@/types/project'
 
 /** Назви рівнів досвіду з документа скоупу (R-27) */
@@ -95,24 +101,13 @@ export const projectJoinErrorText = (error: unknown) => {
 }
 
 /** Тексти для помилок скасування заявки */
-/**
- * Правила скасування заявки на проєкт для вікна подання (issue #58; README бекенду,
- * DELETE /projects/{id}/my-request): пізно схвалену бекенд дає скасувати ще 15 хв
- */
-export const PROJECT_CANCEL_RULES =
-  'Поки заявка на розгляді, її можна скасувати до початку події. Схвалену — не пізніше ніж за годину до початку, а якщо її схвалили пізніше — протягом 15 хвилин після схвалення.'
-
 export const projectCancelErrorText = (error: unknown) => {
   switch (getErrorStatus(error)) {
     case 409:
-      // Два різні 409: за годину до початку бекенд віддає type cancel_window_closed
+      // Два різні 409: вікно скасування минуло (cancel_window_closed) чи подія почалася
       // (README бекенду, DELETE /projects/{id}/my-request)
-      return isAxiosError<{ detail?: unknown }>(error) &&
-        Array.isArray(error.response?.data?.detail) &&
-        (error.response.data.detail as { type?: unknown }[]).some(
-          (item) => item?.type === 'cancel_window_closed',
-        )
-        ? 'До початку менше години: скасувати участь уже не можна.'
+      return getApiErrorTypes(error).includes('cancel_window_closed')
+        ? `${CANCEL_CLOSED_TEXT}.`
         : 'Проєкт уже розпочався: скасувати запит не можна.'
     case 404:
       return 'Активного запиту вже немає.'
@@ -121,9 +116,7 @@ export const projectCancelErrorText = (error: unknown) => {
   }
 }
 
-/** Події відбуваються в Україні: дні й час показуємо за київським часом, як бекенд */
-const EVENT_TIME_ZONE = 'Europe/Kyiv'
-
+// Події відбуваються в Україні: дні й час показуємо за київським часом, як бекенд
 /** День події: «2026-11-30» (starts_on) чи ISO-момент (starts_at) → Date для формату */
 const toEventDate = (value: string) =>
   // Дата без часу — це вже київський день: беремо полудень UTC, щоб пояс не зсунув
@@ -134,13 +127,13 @@ const toEventDate = (value: string) =>
 const dayFormat = new Intl.DateTimeFormat('uk-UA', {
   day: 'numeric',
   month: 'long',
-  timeZone: EVENT_TIME_ZONE,
+  timeZone: KYIV_TIME_ZONE,
 })
 
 const timeFormat = new Intl.DateTimeFormat('uk-UA', {
   hour: '2-digit',
   minute: '2-digit',
-  timeZone: EVENT_TIME_ZONE,
+  timeZone: KYIV_TIME_ZONE,
 })
 
 /** «30 листопада» або «30 листопада – 2 грудня» для багатоденної події */
