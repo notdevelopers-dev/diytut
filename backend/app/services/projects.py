@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
@@ -35,6 +35,7 @@ from app.services.cities import ensure_city_exists
 from app.services.organizations import get_user_membership, require_permission
 from app.services.project_join_requests import (
     count_accepted,
+    ensure_not_hidden,
     get_confirmed_hours,
     lock_project,
     project_requests,
@@ -83,6 +84,10 @@ REQUIREMENT_FIELDS = frozenset({"is_adult_only", "experience_level", "starts_at"
 # Завершений чи скасований проєкт уже не змінюється: від нього залежать нараховані години
 # й відгуки
 NOT_EDITABLE_STATUSES = frozenset({ProjectStatusEnum.completed, ProjectStatusEnum.cancelled})
+# Чию сторінку й відгуки бачать усі, а не лише учасники організації. Завершений — бо його
+# відгуки показуються на сторінці організації (задача 512), і за назвою проєкту там має бути
+# що відкрити. Заявки однаково приймає лише опублікований (is_open)
+PUBLIC_STATUSES = frozenset({ProjectStatusEnum.published, ProjectStatusEnum.completed})
 
 
 def _escape_like(value: str) -> str:
@@ -90,14 +95,32 @@ def _escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+def active_project_filters() -> list[ColumnElement[bool]]:
+    """Активний проєкт: опублікований і ще не завершився. Так його рахують каталог,
+    статистика платформи й кількість проєктів у списку організацій."""
+    return [Project.status == ProjectStatusEnum.published, Project.ends_at > func.now()]
+
+
 def _catalog_filters() -> list[ColumnElement[bool]]:
-    """Що потрапляє в каталог: опубліковані проєкти схвалених організацій, які ще не
-    завершилися. Запит має приєднати Project.organization."""
-    return [
-        Project.status == ProjectStatusEnum.published,
-        Organization.status == OrgStatusEnum.approved,
-        Project.ends_at > func.now(),
-    ]
+    """Що потрапляє в каталог: активні проєкти схвалених організацій. Запит має приєднати
+    Project.organization."""
+    return [*active_project_filters(), Organization.status == OrgStatusEnum.approved]
+
+
+async def count_active_projects(
+    db_session: AsyncSession, organization_ids: Iterable[int]
+) -> dict[int, int]:
+    """Скільки активних проєктів у кожної з організацій (задача 507); без проєктів — немає
+    в словнику. Один запит на всю сторінку списку."""
+    ids = list(organization_ids)
+    if not ids:
+        return {}
+    rows = await db_session.execute(
+        select(Project.organization_id, func.count())
+        .where(Project.organization_id.in_(ids), *active_project_filters())
+        .group_by(Project.organization_id)
+    )
+    return {organization_id: count for organization_id, count in rows}
 
 
 async def list_active_projects(
@@ -218,9 +241,9 @@ async def get_visible_project(
 ) -> tuple[Project, bool]:
     """Проєкт і те, чи бачить користувач його точні час і місце (R-22).
 
-    Опублікований проєкт схваленої організації бачать усі, а чернетку, завершений,
-    скасований чи проєкт несхваленої організації — лише учасники його організації
-    (з будь-якою роллю). Для решти такого проєкту не існує: 404, а не 403.
+    Опублікований і завершений проєкт схваленої організації бачать усі (PUBLIC_STATUSES), а
+    чернетку, скасований, прихований чи проєкт несхваленої організації — лише учасники його
+    організації (з будь-якою роллю). Для решти такого проєкту не існує: 404, а не 403.
     """
     project = await db_session.scalar(
         select(Project)
@@ -230,8 +253,7 @@ async def get_visible_project(
     if project is None:
         raise errors.project_not_found()
     publicly_visible = (
-        project.status == ProjectStatusEnum.published
-        and project.organization.status == OrgStatusEnum.approved
+        project.status in PUBLIC_STATUSES and project.organization.status == OrgStatusEnum.approved
     )
     if not publicly_visible:
         if (
@@ -333,7 +355,8 @@ async def lock_managed_project(
     й сам проєкт не зміняться між перевірками й записом. Спершу членство, потім проєкт — у
     тому ж порядку блокує й розгляд заявок, тож паралельні запити не заблокують одне одного.
     Проєкт чужої організації, зокрема чернетку, не видно: 404, щоб не видно було й того,
-    які id зайняті. Учаснику без прав — not_manager().
+    які id зайняті. Учаснику без прав — not_manager(). Прихований адміністратором проєкт
+    заморожено (задача 510): будь-яка дія з ним — 409.
     """
     project = await db_session.get(Project, project_id)
     if project is None:
@@ -350,6 +373,7 @@ async def lock_managed_project(
     project = await lock_project(db_session, project_id)
     if project is None:
         raise errors.project_not_found()
+    ensure_not_hidden(project)
     return membership, project
 
 
@@ -415,6 +439,7 @@ async def _notify_about_changes(
             f"Організація «{organization_name}» оновила проєкт «{project.title}». "
             f"Змінено: {', '.join(labels)}. Подробиці — на сторінці проєкту.",
             link=project_page_link(project.id),
+            payload={"organization_id": project.organization_id, "project_id": project.id},
         )
 
 

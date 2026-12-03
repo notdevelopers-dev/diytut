@@ -95,6 +95,7 @@ async def remove_member(
             "Вас видалено з організації",
             f"Організація «{actor.organization.name}» видалила вас зі складу учасників.",
             link=organization_page_link(organization_id),
+            payload={"organization_id": organization_id},
         )
     await db_session.commit()
 
