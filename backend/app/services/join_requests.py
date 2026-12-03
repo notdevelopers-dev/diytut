@@ -29,9 +29,12 @@ from app.schemas.join_requests import JoinRequestCreate, JoinRequestReview
 from app.services import project_join_requests
 from app.services.organization_roles import get_assignable_role
 from app.services.organizations import (
+    MAX_ORGANIZATIONS_PER_USER,
+    count_memberships,
     get_approved_organization,
     get_system_role,
     get_user_membership,
+    lock_user,
     permitted_member_ids,
     require_permission,
 )
@@ -94,6 +97,10 @@ async def create_join_request(
 
     if await _has_pending_request(db_session, user_id, organization.id):
         raise errors.join_request_already_pending()
+    # Без блокування: заявку на вступ не варто подавати, коли прийняти її не вийде, а
+    # остаточно ліміт перевіряє прийняття
+    if await count_memberships(db_session, user_id) >= MAX_ORGANIZATIONS_PER_USER:
+        raise errors.too_many_organizations(MAX_ORGANIZATIONS_PER_USER)
 
     join_request = JoinRequest(
         user_id=user_id,
@@ -213,6 +220,11 @@ async def _accept_into_organization(
     )
     if membership_here is not None:
         raise errors.applicant_already_member()
+    # Організація вже заблокована, тепер волонтер: паралельні прийняття до різних
+    # організацій рахують його членства по черзі
+    await lock_user(db_session, join_request.user_id)
+    if await count_memberships(db_session, join_request.user_id) >= MAX_ORGANIZATIONS_PER_USER:
+        raise errors.applicant_too_many_organizations(MAX_ORGANIZATIONS_PER_USER)
 
     organization_id = join_request.organization_id
     role = await get_system_role(db_session, organization_id, OrgMemberRoleEnum.member)

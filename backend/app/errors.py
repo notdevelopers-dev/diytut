@@ -119,6 +119,25 @@ def not_organization_owner() -> HTTPException:
     )
 
 
+def too_many_organizations(limit: int) -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT, f"User cannot belong to more than {limit} organizations"
+    )
+
+
+def too_many_pending_organizations(limit: int) -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT,
+        f"User cannot have more than {limit} organizations pending review",
+    )
+
+
+def applicant_too_many_organizations(limit: int) -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT, f"Volunteer already belongs to {limit} organizations"
+    )
+
+
 def organization_not_rejected() -> HTTPException:
     return HTTPException(
         status.HTTP_409_CONFLICT, "Only a rejected organization can be resubmitted for review"
