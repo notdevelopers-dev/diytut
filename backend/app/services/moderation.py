@@ -130,7 +130,7 @@ async def list_projects(
     """Усі проєкти платформи, зокрема чернетки й приховані, нові першими."""
     filters = []
     if status is not None:
-        filters.append(Project.status == status)
+        filters.append(Project.has_current_status(status))
     if organization_id is not None:
         filters.append(Project.organization_id == organization_id)
     if search and search.strip():

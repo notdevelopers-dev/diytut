@@ -162,9 +162,11 @@ async def lock_project(db_session: AsyncSession, project_id: int) -> Project:
     )
 
 
-async def _get_public_project(db_session: AsyncSession, project_id: int) -> Project:
+async def _get_public_project(
+    db_session: AsyncSession, project_id: int, *, lock: bool = False
+) -> Project:
     # Проєкт несхваленої чи заблокованої організації для волонтера не існує, як і чернетка
-    project = await db_session.scalar(
+    query = (
         select(Project)
         .join(Project.organization)
         .where(
@@ -173,9 +175,29 @@ async def _get_public_project(db_session: AsyncSession, project_id: int) -> Proj
             Organization.status == OrgStatusEnum.approved,
         )
     )
+    if lock:
+        query = query.with_for_update(read=True, of=Project).execution_options(
+            populate_existing=True
+        )
+    project = await db_session.scalar(query)
     if project is None:
         raise errors.project_not_found()
     return project
+
+
+async def _lock_public_project(db_session: AsyncSession, project: Project) -> Project:
+    """Тримає проєкт і його організацію незмінними, доки заявку не збережено: скасування
+    чи редагування, що йдуть паралельно, або чекають на заявку, або вона бачить їх результат.
+
+    Блокування спільне, тож заявки різних волонтерів не чекають одна на одну. Спершу
+    організація, потім проєкт — у тому ж порядку, що й у дій організації (lock_managed_project).
+    """
+    await db_session.execute(
+        select(Organization.id)
+        .where(Organization.id == project.organization_id)
+        .with_for_update(read=True)
+    )
+    return await _get_public_project(db_session, project.id, lock=True)
 
 
 async def _latest_request(
@@ -312,6 +334,7 @@ async def create_project_join_request(
     if user is None:
         raise errors.not_authenticated()
     project = await _get_public_project(db_session, project_id)
+    project = await _lock_public_project(db_session, project)
     if not is_open(project):
         raise errors.project_already_started()
 
@@ -454,6 +477,11 @@ async def cancel_my_project_request(
     if join_request is None:
         raise errors.join_request_not_found()
     project = join_request.project
+    # Свіжий проєкт окремим запитом: поки чекали на блокування заявки, його могли скасувати,
+    # а приєднаний у тому ж запиті рядок лишився б старим
+    await db_session.refresh(project)
+    if project.status == ProjectStatusEnum.cancelled:
+        raise errors.project_cancelled()
     if project.starts_at <= datetime.now(UTC):
         raise errors.project_already_started()
 
@@ -491,6 +519,22 @@ async def list_my_project_requests(
         db_session, user_id, [request.project for request in join_requests]
     )
     return join_requests, visible
+
+
+async def list_participants(
+    db_session: AsyncSession, user_id: int, project_id: int, *, limit: int, offset: int
+) -> tuple[list[JoinRequest], int, dict[int, Decimal]]:
+    """Учасники проєкту (схвалені заявки) для його організації, їх загальна кількість і
+    підтверджені години кожного. Права — як на перегляд заявок; давніші заявки спершу."""
+    join_requests, hours = await list_project_requests(
+        db_session,
+        user_id,
+        project_id,
+        status=JoinRequestStatusEnum.accepted,
+        limit=limit,
+        offset=offset,
+    )
+    return join_requests, await count_accepted(db_session, project_id), hours
 
 
 async def list_project_requests(

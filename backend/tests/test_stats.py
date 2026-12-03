@@ -484,8 +484,9 @@ def test_admin_stats_count_everything_by_status(
             "active": 1,
             "by_status": {
                 "draft": 1,
-                "published": 2,
-                "completed": 1,
+                # Опублікований із минулою подією рахується завершеним
+                "published": 1,
+                "completed": 2,
                 "cancelled": 1,
                 "hidden": 0,
             },
