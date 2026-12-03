@@ -19,13 +19,17 @@ import { useDebounce } from '@/hooks/useDebounce'
 import { kyivToIso } from '@/lib/kyiv-time'
 import type { ProjectCategory } from '@/types/project'
 
+/** Раніші роки в фільтрі — це недонабраний рік, а не справжня межа */
+const MIN_FILTER_YEAR = 2000
+
 /**
  * Дата й час із полів форми → ISO 8601 в UTC для бекенду. Час — київський, як і час
  * подій на платформі (NF-08), хоч би де був волонтер. Без часу «від» — початок дня,
  * «до» — кінець дня.
  */
 const toIso = (date: string, time: string, edge: 'start' | 'end') => {
-  if (!date) return null
+  // Поки рік набирають, поле дати віддає проміжні «0002-…», «0020-…»: їх не надсилаємо
+  if (!date || Number(date.slice(0, 4)) < MIN_FILTER_YEAR) return null
   const fallback = edge === 'start' ? '00:00' : '23:59:59.999'
   return kyivToIso(date, time || fallback)
 }
@@ -52,8 +56,9 @@ export const ProjectsCatalogPage = () => {
   const [timeFrom, setTimeFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [timeTo, setTimeTo] = useState('')
-  const periodFrom = toIso(dateFrom, timeFrom, 'start')
-  const periodTo = toIso(dateTo, timeTo, 'end')
+  // Як і пошук: запит — після паузи, а не на кожну цифру року чи хвилини
+  const periodFrom = useDebounce(toIso(dateFrom, timeFrom, 'start'), 400)
+  const periodTo = useDebounce(toIso(dateTo, timeTo, 'end'), 400)
   // Бекенд відповів би 422: такий проміжок не надсилаємо, а пояснюємо біля полів
   const isPeriodInvalid =
     periodFrom !== null && periodTo !== null && periodFrom > periodTo

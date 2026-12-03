@@ -23,14 +23,19 @@ const kyivWallClockAsUtc = (instant: number) => {
       .formatToParts(new Date(instant))
       .map((part) => [part.type, Number(part.value)]),
   )
-  return Date.UTC(
-    parts.year,
-    parts.month - 1,
-    parts.day,
-    parts.hour,
-    parts.minute,
-    parts.second,
+  // Не Date.UTC(year, …) напряму: роки 0–99 він трактує як 1900–1999
+  const date = new Date(
+    Date.UTC(
+      2000,
+      parts.month - 1,
+      parts.day,
+      parts.hour,
+      parts.minute,
+      parts.second,
+    ),
   )
+  date.setUTCFullYear(parts.year)
+  return date.getTime()
 }
 
 /** Зсув Києва від UTC у мілісекундах у момент instant (+2 год узимку, +3 влітку) */
