@@ -27,7 +27,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
     "oxlint": "1.95.0",
-    "oxlint-tsgolint": "7.0.2006",
+    "oxlint-tsgolint": "7.0.2009",
     "prettier": "3.10.1",
     "tailwindcss": "^4.3.3",
     "typescript": "7.0.2",
