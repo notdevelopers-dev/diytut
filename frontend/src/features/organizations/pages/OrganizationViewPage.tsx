@@ -1,19 +1,24 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { Plus, Star } from 'lucide-react'
 import { useToast } from '@/components/feedback'
 import { useAuth } from '@/features/auth/hooks'
 import { useCities } from '@/features/cities/hooks'
 import { JoinButton } from '@/features/organizations/components/JoinButton'
 import type { JoinState } from '@/features/organizations/components/JoinButton'
 import { JoinRequestModal } from '@/features/organizations/components/JoinRequestModal'
+import { OrganizationReviews } from '@/features/organizations/components/OrganizationReviews'
 import {
   useCreateJoinRequest,
   useMyJoinRequest,
   useMyOrganizations,
   useOrganization,
 } from '@/features/organizations/hooks'
-import { canEditOrganization } from '@/features/organizations/utils'
+import {
+  canEditOrganization,
+  formatRating,
+  reviewsLabel,
+} from '@/features/organizations/utils'
 import { ProjectCard } from '@/features/projects/components/ProjectCard'
 import {
   useCategories,
@@ -183,10 +188,30 @@ export const OrganizationViewPage = () => {
           >
             {organization.name}
           </h1>
-          {/* Сторінку бачать лише схвалені організації, тож статус завжди «перевірена» */}
-          <p className="mt-1 inline-flex items-center gap-1 rounded-[5px] bg-[#B5F291] px-2 py-0.5 text-[11px] text-black">
-            ✓ Перевірена організація
-          </p>
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5">
+            {/* Сторінку бачать лише схвалені організації, тож статус завжди «перевірена» */}
+            <p className="inline-flex items-center gap-1 rounded-[5px] bg-[#B5F291] px-2 py-0.5 text-[11px] text-black">
+              ✓ Перевірена організація
+            </p>
+            {/* Без відгуків оцінки не показуємо: нуль виглядав би як погана оцінка */}
+            {organization.average_rating !== null &&
+              organization.reviews_count > 0 && (
+                <a
+                  href="#organization-reviews"
+                  data-testid="organization-rating"
+                  className="inline-flex items-center gap-1 rounded-[5px] border border-[#DCECFF] bg-white px-2 py-0.5 text-[11px] text-black no-underline hover:border-main"
+                >
+                  <Star
+                    aria-hidden="true"
+                    width={11}
+                    height={11}
+                    className="fill-[#F8B26C] text-[#F8B26C]"
+                  />
+                  {formatRating(organization.average_rating)} ·{' '}
+                  {reviewsLabel(organization.reviews_count)}
+                </a>
+              )}
+          </div>
         </div>
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-8">
@@ -282,6 +307,8 @@ export const OrganizationViewPage = () => {
           </ul>
         )}
       </section>
+
+      <OrganizationReviews organizationId={organization.id} />
 
       {/* Контакти: у макеті смуга внизу сторінки */}
       <section

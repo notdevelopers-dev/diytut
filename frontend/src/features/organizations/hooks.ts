@@ -18,7 +18,9 @@ import {
   fetchMyOrganization,
   fetchMyOrganizations,
   fetchOrganization,
+  fetchOrganizationFeedbacks,
   fetchOrganizations,
+  ORGANIZATION_FEEDBACKS_PAGE_SIZE,
   fetchIgnoredUsers,
   reviewJoinRequest,
   unignoreUser,
@@ -106,6 +108,26 @@ export const useOrganization = (organizationId: number) =>
     retry: false,
     // Учасникам бекенд віддає точні час і адресу проєктів (R-22)
     meta: USER_SCOPED_META,
+  })
+
+/** Відгуки про організацію з «Показати ще»: довантажувати є що, поки показано менше за total */
+export const useOrganizationFeedbacks = (organizationId: number) =>
+  useInfiniteQuery({
+    queryKey: ['organizations', 'feedbacks', organizationId],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      fetchOrganizationFeedbacks(organizationId, pageParam),
+    getNextPageParam: (lastPage, _pages, lastOffset) =>
+      lastOffset + ORGANIZATION_FEEDBACKS_PAGE_SIZE < lastPage.total
+        ? lastOffset + ORGANIZATION_FEEDBACKS_PAGE_SIZE
+        : undefined,
+    enabled: Number.isInteger(organizationId) && organizationId > 0,
+    select: (data) => ({
+      items: data.pages.flatMap((page) => page.items),
+      total: data.pages.at(-1)?.total ?? 0,
+      averageRating: data.pages[0]?.average_rating ?? null,
+      distribution: data.pages[0]?.rating_distribution ?? {},
+    }),
   })
 
 export const MY_ORGANIZATIONS_QUERY_KEY = ['organizations', 'mine'] as const
