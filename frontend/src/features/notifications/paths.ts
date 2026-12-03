@@ -22,8 +22,7 @@ const organizationPage: PathBuilder = ({ organization_id }) =>
 
 /**
  * Кабінет організації. organization_id в URL каже, котрої з організацій користувача
- * стосується сповіщення. Сторінки кабінету в main його поки не читають і відкривають
- * організацію за замовчуванням; читати його вчить вибір активної організації (SCRUM-158).
+ * стосується сповіщення: кабінет і редагування роблять її активною (useOrganizationFromUrl).
  */
 const organizationCabinet =
   (path: string, tab?: DashboardTab): PathBuilder =>
@@ -38,18 +37,21 @@ const organizationCabinet =
 const dashboard = (tab?: DashboardTab) =>
   organizationCabinet('/organization/dashboard', tab)
 
-// Окремих сторінок заявок на проєкт і підтвердження участі ще немає, тож поки — кабінет.
-// Коли з'являться, вести сюди: /organization/projects/{project_id}/join-requests і
+/** Заявки на проєкт у кабінеті (SCRUM-164); без project_id — розділ заявок кабінету */
+const projectJoinRequests: PathBuilder = (payload) =>
+  payload.project_id
+    ? organizationCabinet(
+        `/organization/projects/${payload.project_id}/join-requests`,
+      )(payload)
+    : dashboard('requests')(payload)
+
+// Сторінки підтвердження участі ще немає, тож поки — кабінет. Коли з'явиться, вести сюди:
 // /organization/projects/{project_id}/attendances (з тим самим ?organization_id=)
-const projectJoinRequests = dashboard()
 const projectAttendances = dashboard()
 
 /** Кожен тип мусить мати шлях: новий тип без запису тут не збереться */
 const PATHS: Record<NotificationType, PathBuilder> = {
-  join_request_received: (payload) =>
-    payload.project_id
-      ? projectJoinRequests(payload)
-      : dashboard('requests')(payload),
+  join_request_received: projectJoinRequests,
   join_request_cancelled: projectJoinRequests,
   // Рішення щодо заявки: на проєкт — його сторінка, на вступ — сторінка організації
   join_request_accepted: (payload) =>

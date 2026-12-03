@@ -7,7 +7,10 @@ import {
 } from '@tanstack/react-query'
 import type { InfiniteData, QueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth/hooks'
-import { useProfileMode } from '@/features/users/profileMode'
+import {
+  useActiveOrganization,
+  useProfileMode,
+} from '@/features/users/profileMode'
 import { USER_SCOPED_META } from '@/lib/query-client'
 import {
   fetchNotifications,
@@ -44,20 +47,24 @@ const audienceKey = (audience: NotificationAudience) =>
 const REFRESH_MS = 30_000
 
 const PERSONAL: NotificationAudience = { kind: 'personal' }
-/**
- * Кабінети всіх організацій користувача разом. Обрати одну з кількох організацій
- * фронтенд поки не вміє, а показувати лише організацію за замовчуванням означало б
- * сховати сповіщення решти. Коли з'явиться активна організація (SCRUM-158), передавати
- * тут її id: { kind: 'organization', organizationId: active.id }.
- */
-const ALL_ORGANIZATIONS: NotificationAudience = {
-  kind: 'organization',
-  organizationId: null,
-}
 
-/** Кабінет, сповіщення якого показуємо: у режимі організації — організацій, інакше особисті */
-export const useNotificationAudience = (): NotificationAudience =>
-  useProfileMode() === 'organization' ? ALL_ORGANIZATIONS : PERSONAL
+/**
+ * Кабінет, сповіщення якого показуємо: у режимі організації — активної (SCRUM-158), інакше
+ * особисті. Нове в інших організаціях показує підказка з лічильника; перемикання
+ * організації показує вже її сповіщення.
+ */
+export const useNotificationAudience = (): NotificationAudience => {
+  const mode = useProfileMode()
+  const { organization } = useActiveOrganization()
+  const organizationId = organization?.id ?? null
+  return useMemo(
+    () =>
+      mode === 'organization' && organizationId !== null
+        ? { kind: 'organization', organizationId }
+        : PERSONAL,
+    [mode, organizationId],
+  )
+}
 
 /** Без заповненої анкети бекенд сповіщень не віддає */
 const useNotificationsEnabled = () => {
