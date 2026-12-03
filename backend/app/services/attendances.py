@@ -415,3 +415,21 @@ async def list_project_attendances(
         .offset(offset)
     )
     return [(join_request, attendance) for join_request, attendance in rows]
+
+
+async def list_my_attendances(
+    db_session: AsyncSession, user_id: int, *, limit: int, offset: int
+) -> list[Attendance]:
+    """Історія участі волонтера (R-26): підтверджені записи з проєктами, найновіші першими.
+
+    Нулі теж показуємо: це підтверджена неявка, а не відсутність рішення.
+    """
+    result = await db_session.scalars(
+        select(Attendance)
+        .options(joinedload(Attendance.project, innerjoin=True))
+        .where(Attendance.user_id == user_id)
+        .order_by(Attendance.confirmed_at.desc(), Attendance.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(result)

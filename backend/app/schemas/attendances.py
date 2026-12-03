@@ -66,6 +66,28 @@ class AttendanceRead(BaseModel):
     updated_at: datetime
 
 
+class MyAttendanceProject(BaseModel):
+    """Проєкт із історії участі волонтера: достатньо, щоб показати назву й відкрити сторінку."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    organization_id: int
+    title: str
+
+
+class MyAttendanceRead(BaseModel):
+    """Рядок історії участі волонтера: скільки годин і за який проєкт йому нараховано (R-26)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    hours: Decimal
+    confirmed_at: datetime
+    updated_at: datetime
+    project: MyAttendanceProject
+
+
 class ProjectParticipantAttendanceRead(BaseModel):
     """Схвалений учасник проєкту й стан підтвердження його участі."""
 
