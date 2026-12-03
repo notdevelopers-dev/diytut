@@ -1,3 +1,4 @@
+import { pluralUk } from '@/lib/plural'
 import type {
   NotificationAudience,
   NotificationType,
@@ -86,14 +87,8 @@ export const unreadFor = (
   )
 
 /** «1 непрочитане», «2 непрочитані», «5 непрочитаних» */
-export const pluralUnread = (n: number) => {
-  const mod10 = n % 10
-  const mod100 = n % 100
-  if (mod10 === 1 && mod100 !== 11) return `${n} непрочитане`
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14))
-    return `${n} непрочитані`
-  return `${n} непрочитаних`
-}
+const pluralUnread = (n: number) =>
+  `${n} ${pluralUk(n, 'непрочитане', 'непрочитані', 'непрочитаних')}`
 
 /**
  * Підказка про нове в інших кабінетах: сповіщення ділимо за кабінетами, тож без неї

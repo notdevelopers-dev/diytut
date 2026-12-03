@@ -1,19 +1,14 @@
 import { useMemo, useState } from 'react'
+import { pluralUk } from '@/lib/plural'
 import { useMarkAllRead, useNotifications, useUnreadCount } from '../hooks'
 import { NotificationItem } from '../components/NotificationItem'
 
 type Tab = 'all' | 'unread'
 type Sort = 'newest' | 'oldest'
 
-/** «1 нове», «2 нові», «5 нових» */
-const pluralNew = (n: number) => {
-  const mod10 = n % 10
-  const mod100 = n % 100
-  if (mod10 === 1 && mod100 !== 11) return `${n} нове сповіщення`
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14))
-    return `${n} нові сповіщення`
-  return `${n} нових сповіщень`
-}
+/** «1 нове сповіщення», «2 нові сповіщення», «5 нових сповіщень» */
+const pluralNew = (n: number) =>
+  `${n} ${pluralUk(n, 'нове сповіщення', 'нові сповіщення', 'нових сповіщень')}`
 
 /**
  * Усі сповіщення поточного кабінету (/notifications). Вигляд — за макетом Figma

@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { useCities } from '@/features/cities/hooks'
 import { useReviewJoinRequest } from '@/features/organizations/hooks'
 import { getApiErrorMessage, getErrorStatus } from '@/lib/errors'
+import { pluralUk } from '@/lib/plural'
 import type {
   JoinRequestDecision,
   OrganizationJoinRequest,
@@ -17,14 +18,8 @@ type Sort = 'newest' | 'oldest'
 const PAGE_SIZE = 10
 
 /** «1 новий запит», «2 нові запити», «5 нових запитів» */
-const pluralRequests = (n: number) => {
-  const mod10 = n % 10
-  const mod100 = n % 100
-  if (mod10 === 1 && mod100 !== 11) return `${n} новий запит чекає`
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14))
-    return `${n} нові запити чекають`
-  return `${n} нових запитів чекають`
-}
+const pluralRequests = (n: number) =>
+  `${n} ${pluralUk(n, 'новий запит чекає', 'нові запити чекають', 'нових запитів чекають')}`
 
 type Feedback = { tone: 'success' | 'error'; text: string }
 

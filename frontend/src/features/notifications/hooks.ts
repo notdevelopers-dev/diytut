@@ -101,7 +101,12 @@ export const useNotifications = ({ unread = false, enabled = true } = {}) => {
   const audience = useNotificationAudience()
   const isAllowed = useNotificationsEnabled()
   const query = useInfiniteQuery({
-    queryKey: [...LIST_QUERY_KEY, ...audienceKey(audience), { unread }],
+    // unread перед кабінетом: так списки лише непрочитаних інвалідуються за префіксом
+    queryKey: [
+      ...LIST_QUERY_KEY,
+      unread ? 'unread' : 'all',
+      ...audienceKey(audience),
+    ],
     queryFn: ({ pageParam }) =>
       fetchNotifications(audience, { offset: pageParam, unread }),
     meta: USER_SCOPED_META,
@@ -149,12 +154,7 @@ const updateUnread = (
  * пропустило б стільки сповіщень, скільки позначено.
  */
 const refetchUnreadLists = (queryClient: QueryClient) =>
-  queryClient.invalidateQueries({
-    queryKey: LIST_QUERY_KEY,
-    predicate: (query) =>
-      (query.queryKey.at(-1) as { unread?: boolean } | undefined)?.unread ===
-      true,
-  })
+  queryClient.invalidateQueries({ queryKey: [...LIST_QUERY_KEY, 'unread'] })
 
 const useRefreshNotifications = () => {
   const queryClient = useQueryClient()
