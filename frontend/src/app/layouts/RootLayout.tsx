@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { SiteFooter } from '@/app/layouts/SiteFooter'
+import clockIcon from '@/assets/icons/clock.svg'
 import addOrganizationIcon from '@/assets/icons/menu/add-organization.svg'
 import avatarIcon from '@/assets/icons/menu/avatar.svg'
 import closeIcon from '@/assets/icons/menu/close.svg'
@@ -186,7 +187,7 @@ export const RootLayout = () => {
     // розтягнутися на всю цю висоту (min-h-full) без підрахунку висот шапки й футера.
     // overflow-x-clip, а не hidden: hidden робить обгортку контейнером прокрутки,
     // і sticky всередині сторінок (бічна панель адмінки) перестає працювати
-    <div className="relative grid min-h-screen grid-rows-[auto_1fr_auto] bg-[#F7FBFF] overflow-x-clip">
+    <div className="relative grid min-h-screen grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] bg-[#F7FBFF] overflow-x-clip">
       {/* 1. Шапка за макетом із Figma: логотип ДійТут + жовта кнопка ☰ */}
       <header className="w-full bg-[#F7FBFF]">
         {/* Шапка за макетом Figma: логотип, пошук, дзвіночок, аватар, меню.
@@ -471,6 +472,13 @@ export const RootLayout = () => {
                     icon={settingsIcon}
                     label="Редагувати профіль"
                     onClick={() => goTo('/profile', { edit: true })}
+                  />
+                  <MenuItem
+                    icon={clockIcon}
+                    label="Мої заявки"
+                    note="Заявки на участь у проєктах"
+                    isActive={location.pathname === '/my/applications'}
+                    onClick={() => goTo('/my/applications')}
                   />
                 </MenuSection>
 
