@@ -95,6 +95,13 @@ export const projectJoinErrorText = (error: unknown) => {
 }
 
 /** Тексти для помилок скасування заявки */
+/**
+ * Правила скасування заявки на проєкт для вікна подання (issue #58; README бекенду,
+ * DELETE /projects/{id}/my-request): пізно схвалену бекенд дає скасувати ще 15 хв
+ */
+export const PROJECT_CANCEL_RULES =
+  'Поки заявка на розгляді, її можна скасувати до початку події. Схвалену — не пізніше ніж за годину до початку, а якщо її схвалили пізніше — протягом 15 хвилин після схвалення.'
+
 export const projectCancelErrorText = (error: unknown) => {
   switch (getErrorStatus(error)) {
     case 409:

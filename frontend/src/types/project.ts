@@ -81,7 +81,7 @@ export interface ProjectJoinRequestStatus
  * Власна заявка волонтера з GET /api/users/me/project-requests (MyProjectJoinRequestRead)
  * разом із коротким описом проєкту. Точний час — лише після схвалення (R-22)
  */
-export interface MyProjectJoinRequest extends JoinRequest {
+export interface MyProjectJoinRequest extends JoinRequest, ProjectCancelWindow {
   project: {
     id: number
     organization_id: number

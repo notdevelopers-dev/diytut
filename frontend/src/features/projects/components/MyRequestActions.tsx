@@ -7,6 +7,7 @@ import {
   useCreateProjectJoinRequest,
 } from '@/features/projects/hooks'
 import {
+  PROJECT_CANCEL_RULES,
   projectCancelErrorText,
   projectJoinErrorText,
 } from '@/features/projects/utils'
@@ -24,6 +25,24 @@ const useCountdownNow = (target: number) => {
     return () => clearTimeout(timer)
   }, [target, now])
   return now
+}
+
+/** Найбільша затримка setTimeout (~24,8 доби); довший дедлайн перевіряємо повторно */
+const MAX_TIMEOUT_MS = 2 ** 31 - 1
+
+/** Чи настав момент `iso`: один таймер на цей момент, а не щосекундне оновлення */
+const useIsPast = (iso: string | null) => {
+  const target = iso ? Date.parse(iso) : NaN
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!Number.isFinite(target) || target <= now) return
+    const timer = setTimeout(
+      () => setNow(Date.now()),
+      Math.min(target - now + 100, MAX_TIMEOUT_MS),
+    )
+    return () => clearTimeout(timer)
+  }, [target, now])
+  return Number.isFinite(target) && target <= now
 }
 
 /** 86 400 с → «1 д 00:00:00», 3 599 с → «00:59:59» */
@@ -74,6 +93,8 @@ export const MyRequestActions = ({
     ? Date.parse(latest.can_reapply_at)
     : NaN
   const now = useCountdownNow(reapplyAt)
+  // Схвалену заявку скасувати можна до cancel_deadline (issue #58): кнопка зникає саме тоді
+  const isCancelDeadlinePast = useIsPast(request.cancel_deadline)
 
   if (latest?.id !== request.id) return null
   // На завершений чи скасований проєкт заявки вже не змінити
@@ -108,6 +129,17 @@ export const MyRequestActions = ({
     if (Number.isFinite(startsAt) && startsAt <= now) return null
     if (project.starts_on && project.starts_on < kyivToday(now)) return null
     const isAccepted = request.status === 'accepted'
+    // Бекенд однаково відповів би 409 (README бекенду, DELETE /projects/{id}/my-request)
+    if (!request.can_cancel || isCancelDeadlinePast) {
+      return isAccepted ? (
+        <p
+          data-testid="my-request-cancel-closed"
+          className="text-center text-xs text-[#5F6F82]"
+        >
+          До початку менше години: скасувати участь уже не можна
+        </p>
+      ) : null
+    }
     return (
       <>
         <button
@@ -173,6 +205,7 @@ export const MyRequestActions = ({
           isSubmitting={createRequest.isPending}
           error={createRequest.error}
           describeError={projectJoinErrorText}
+          note={PROJECT_CANCEL_RULES}
           onSubmit={handleReapply}
           onClose={() => setIsModalOpen(false)}
         />
