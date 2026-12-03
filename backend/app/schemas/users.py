@@ -1,5 +1,6 @@
 import re
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated, Any
 from zoneinfo import ZoneInfo
 
@@ -14,7 +15,13 @@ from pydantic import (
     field_validator,
 )
 
-from app.models import GenderEnum, RoleEnum
+from app.models import GenderEnum, RoleEnum, User
+from app.models.experience import (
+    HOURS_STEP,
+    ExperienceLevelEnum,
+    level_for_hours,
+    next_level_info,
+)
 
 MIN_AGE = 14
 ADULT_AGE = 18
@@ -203,7 +210,41 @@ class CityRead(BaseModel):
     region: str
 
 
-class UserProfileRead(UserRead):
-    """Профіль користувача разом з інформацією про місто."""
+class HoursBalance(BaseModel):
+    """Баланс підтверджених годин волонтера й прогрес рівня досвіду (R-26, R-27)."""
+
+    # Сума підтверджених годин: у JSON рядок із двома знаками після коми, як і всі години
+    confirmed_hours: Decimal
+    experience_level: ExperienceLevelEnum
+    # None на найвищому рівні
+    next_level: ExperienceLevelEnum | None
+    # Скільки годин бракує до наступного рівня; None на найвищому рівні
+    hours_to_next_level: Decimal | None
+
+    @classmethod
+    def from_hours(cls, confirmed_hours: Decimal) -> HoursBalance:
+        next_level = next_level_info(confirmed_hours)
+        # Без записів участі сума — Decimal(0), а в JSON має бути "0.00", як і в решти годин
+        confirmed_hours = confirmed_hours.quantize(HOURS_STEP)
+        return cls(
+            confirmed_hours=confirmed_hours,
+            experience_level=level_for_hours(confirmed_hours),
+            next_level=next_level[0] if next_level else None,
+            hours_to_next_level=next_level[1] if next_level else None,
+        )
+
+
+class UserProfileRead(UserRead, HoursBalance):
+    """Профіль користувача разом з містом, балансом годин і рівнем досвіду."""
 
     city: CityRead | None = None
+
+    @classmethod
+    def from_user(cls, user: User, confirmed_hours: Decimal) -> UserProfileRead:
+        return cls.model_validate(
+            {
+                **{name: getattr(user, name) for name in UserRead.model_fields},
+                "city": user.city,
+                **HoursBalance.from_hours(confirmed_hours).model_dump(),
+            }
+        )
