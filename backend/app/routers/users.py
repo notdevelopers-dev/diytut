@@ -1,32 +1,42 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Path, Query
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import CurrentUserId
 from app.db import DbSessionDep
+from app.models import User
+from app.schemas.attendances import MyHoursRead
 from app.schemas.feedbacks import VolunteerFeedbackItem, VolunteerFeedbackPage
 from app.schemas.join_requests import MyProjectJoinRequestRead
 from app.schemas.organizations import OrganizationMembership
 from app.schemas.projects import SHOW_DETAILS
-from app.schemas.users import MAX_BIGINT, MAX_INT32, UserProfileRead, UserUpdate
+from app.schemas.users import MAX_BIGINT, MAX_INT32, HoursBalance, UserProfileRead, UserUpdate
+from app.services.attendances import get_my_hours
 from app.services.feedbacks import list_volunteer_feedbacks
 from app.services.organizations import get_user_memberships
-from app.services.project_join_requests import list_my_project_requests
+from app.services.project_join_requests import get_confirmed_hours, list_my_project_requests
 from app.services.users import get_profile, update_profile
 
 router = APIRouter()
 
 
+async def _profile_response(db_session: AsyncSession, user: User) -> UserProfileRead:
+    """Профіль з балансом годин і рівнем: години рахуються із записів участі (R-26)."""
+    hours = (await get_confirmed_hours(db_session, [user.id]))[user.id]
+    return UserProfileRead.from_user(user, hours)
+
+
 @router.get("/me")
 async def read_my_profile(db_session: DbSessionDep, user_id: CurrentUserId) -> UserProfileRead:
-    return UserProfileRead.model_validate(await get_profile(db_session, user_id))
+    return await _profile_response(db_session, await get_profile(db_session, user_id))
 
 
 @router.patch("/me")
 async def update_my_profile(
     data: UserUpdate, db_session: DbSessionDep, user_id: CurrentUserId
 ) -> UserProfileRead:
-    return UserProfileRead.model_validate(await update_profile(db_session, user_id, data))
+    return await _profile_response(db_session, await update_profile(db_session, user_id, data))
 
 
 @router.get("/me/organizations")
@@ -38,6 +48,20 @@ async def read_my_organizations(
 ) -> list[OrganizationMembership]:
     memberships = await get_user_memberships(db_session, user_id, limit=limit, offset=offset)
     return [OrganizationMembership.from_membership(m) for m in memberships]
+
+
+@router.get("/me/hours")
+async def read_my_hours(
+    db_session: DbSessionDep,
+    user_id: CurrentUserId,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
+) -> MyHoursRead:
+    hours, total, attendances = await get_my_hours(db_session, user_id, limit=limit, offset=offset)
+    return MyHoursRead.model_validate(
+        {**HoursBalance.from_hours(hours).model_dump(), "total": total, "items": attendances},
+        from_attributes=True,
+    )
 
 
 @router.get("/me/project-requests")
