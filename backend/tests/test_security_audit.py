@@ -139,6 +139,8 @@ def _make_project(
         ("get", "/api/users/me/organizations", None),
         ("get", "/api/users/me/hours", None),
         ("get", "/api/users/me/project-requests", None),
+        ("get", "/api/users/me/projects?status=completed", None),
+        ("get", "/api/users/1/card", None),
         ("post", "/api/organizations", {}),
         ("get", "/api/organizations/me", None),
         ("patch", "/api/organizations/me", {}),

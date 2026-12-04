@@ -1,3 +1,4 @@
+import enum
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -19,6 +20,7 @@ from app.models import (
     ProjectStatusEnum,
 )
 from app.models.experience import ExperienceLevelEnum, level_for_hours
+from app.schemas.feedbacks import FeedbackOrganizationBrief
 from app.schemas.projects import CURRENT_STATUS, EventDetails
 from app.schemas.users import MAX_BIGINT, _empty_to_none
 
@@ -175,6 +177,29 @@ class ProjectParticipantPage(BaseModel):
 
 class MyProjectJoinRequestRead(JoinRequestRead):
     project: JoinRequestProject
+
+
+class MyProjectsFilter(enum.StrEnum):
+    """Які проєкти волонтера показати."""
+
+    # Заявку схвалено, подія ще не завершилася
+    upcoming = enum.auto()
+    # Подія завершилася, і волонтер не позначений відсутнім
+    completed = enum.auto()
+
+
+class MyProject(JoinRequestProject):
+    organization: FeedbackOrganizationBrief
+
+
+class MyProjectRead(BaseModel):
+    """Проєкт, у якому волонтер бере чи брав участь (R-26)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    project: MyProject
+    # None, доки організатор не підтвердив участь
+    hours: Decimal | None
 
 
 class IgnoredUserRead(BaseModel):

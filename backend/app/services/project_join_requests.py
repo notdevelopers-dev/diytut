@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Literal
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import ColumnElement, and_, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,7 +35,7 @@ from app.models import (
 from app.models.experience import ExperienceLevelEnum, level_for_hours, meets_level
 from app.models.project import EVENT_TIMEZONE
 from app.notifications import create_notification, project_join_requests_link
-from app.schemas.join_requests import JoinRequestCreate
+from app.schemas.join_requests import JoinRequestCreate, MyProjectsFilter
 from app.services.organizations import (
     get_user_membership,
     permitted_member_ids,
@@ -574,3 +574,68 @@ async def list_project_requests(
     join_requests = list(await db_session.scalars(query))
     hours = await get_confirmed_hours(db_session, (r.user_id for r in join_requests))
     return join_requests, hours
+
+
+def _participation(
+    user_id: int, which: MyProjectsFilter
+) -> tuple[ColumnElement[bool], tuple[ColumnElement, ...]]:
+    """Умова й порядок для списку проєктів волонтера. Запит має зовнішньо приєднати його
+    Attendance."""
+    accepted = Project.id.in_(
+        select(JoinRequest.project_id).where(
+            JoinRequest.user_id == user_id,
+            JoinRequest.target == JoinRequestTargetEnum.project,
+            JoinRequest.status == JoinRequestStatusEnum.accepted,
+        )
+    )
+    # Статус за часом — те саме правило, що й Project.current_status. Приховати адміністратор
+    # може лише опублікований проєкт, тож за датами прихований такий самий, як опублікований
+    hidden = Project.status == ProjectStatusEnum.hidden
+    if which == MyProjectsFilter.upcoming:
+        running = or_(
+            Project.has_current_status(ProjectStatusEnum.published),
+            and_(hidden, Project.ends_at > func.now()),
+        )
+        condition = and_(accepted, running, Attendance.id.is_(None))
+        return condition, (Project.starts_at, Project.id)
+
+    # Зокрема завершений організатором раніше за ends_at
+    finished = or_(
+        Project.has_current_status(ProjectStatusEnum.completed),
+        and_(hidden, Project.ends_at <= func.now()),
+    )
+    # 0 годин — підтверджена неявка: такий проєкт волонтер не пройшов
+    condition = or_(Attendance.hours > 0, and_(Attendance.id.is_(None), accepted, finished))
+    # За початком, а не за ends_at: завершений кнопкою проєкт має ends_at у майбутньому й стояв
+    # би вище за ті, що насправді скінчилися пізніше. Завершити можна лише після початку, тож
+    # starts_at тут завжди в минулому, і це та сама дата, яку показує список
+    return condition, (Project.starts_at.desc(), Project.id.desc())
+
+
+async def list_my_projects(
+    db_session: AsyncSession, user_id: int, which: MyProjectsFilter, *, limit: int, offset: int
+) -> list[tuple[Project, Decimal | None]]:
+    """Проєкти волонтера, майбутні чи пройдені, з нарахованими годинами (R-26); None —
+    участь ще не підтверджена.
+
+    upcoming — найближчі першими, completed — ті, що почалися найпізніше, першими.
+    """
+    condition, order = _participation(user_id, which)
+    # Лише проєкти, з якими волонтер пов'язаний: так запит не перебирає всі проєкти платформи
+    related = (
+        select(JoinRequest.project_id)
+        .where(JoinRequest.user_id == user_id, JoinRequest.target == JoinRequestTargetEnum.project)
+        .union(select(Attendance.project_id).where(Attendance.user_id == user_id))
+    )
+    rows = await db_session.execute(
+        select(Project, Attendance.hours)
+        .outerjoin(
+            Attendance, and_(Attendance.project_id == Project.id, Attendance.user_id == user_id)
+        )
+        .options(joinedload(Project.organization, innerjoin=True))
+        .where(Project.id.in_(related), condition)
+        .order_by(*order)
+        .limit(limit)
+        .offset(offset)
+    )
+    return [(project, hours) for project, hours in rows]
