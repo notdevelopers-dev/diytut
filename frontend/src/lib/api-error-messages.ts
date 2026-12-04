@@ -50,8 +50,8 @@ const charactersGenitive = (n: number) =>
 
 /**
  * Власні коди бекенду (app.errors.ErrorCode). Тексту немає лише в тих, яких користувач не
- * побачить: такі запити інтерфейс не надсилає (наприклад, роль разом із відмовою) або
- * кнопки для дії немає. Для них показується загальний текст за статусом (STATUS_MESSAGES).
+ * побачить: такі запити інтерфейс не надсилає (наприклад, роль разом із відмовою). Для них
+ * показується загальний текст за статусом (STATUS_MESSAGES).
  * Місце, де потрібен інший текст, передає свій у getApiErrorMessage(…, { messages }).
  */
 export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
@@ -65,6 +65,10 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
   nickname_taken: 'Цей нікнейм уже зайнято. Оберіть інший',
   city_not_found: 'Оберіть місто зі списку',
   invalid_phone: 'Введіть номер у форматі +380XXXXXXXXX',
+  invalid_person_name:
+    'Можна вводити лише літери, а між словами — пробіл, дефіс чи апостроф',
+  invalid_nickname:
+    'Нікнейм може містити лише латинські літери, цифри, «_» і «.»',
   under_min_age: withNumber(
     'min_age',
     (n) =>
@@ -84,6 +88,7 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
   not_organization_member: 'Ви не є учасником цієї організації',
   organization_not_found: 'Організацію не знайдено',
   edrpou_taken: 'Організацію з таким кодом ЄДРПОУ вже зареєстровано',
+  invalid_email: 'Введіть адресу у форматі name@example.com',
   invalid_edrpou: withNumber(
     'length',
     (n) =>
@@ -95,7 +100,7 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
   invalid_url: 'Неправильне посилання',
   url_scheme_not_allowed: 'Посилання має починатися з http:// або https://',
   not_organization_editor:
-    'Редагувати організацію можуть лише власник або адміністратор',
+    'Редагувати організацію можуть лише учасники з правом змінювати її профіль',
   not_organization_owner:
     'Повторно подати заявку може лише власник організації',
   organization_blocked: 'Організацію заблоковано',
@@ -110,11 +115,11 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
   not_platform_admin: 'Потрібні права адміністратора платформи',
   comment_required: 'Вкажіть причину відмови',
   organization_not_blockable: 'Заблокувати можна лише підтверджену організацію',
-  organization_not_blocked: 'Організацію вже розблоковано',
+  organization_not_blocked: 'Організація не заблокована',
   project_hidden:
     'Проєкт приховав адміністратор платформи: змінювати його поки не можна',
   project_not_hideable: 'Приховати можна лише опублікований проєкт',
-  project_not_hidden: 'Проєкт уже не прихований',
+  project_not_hidden: 'Проєкт не прихований',
 
   // Сповіщення й статистика
   notification_not_found: 'Сповіщення не знайдено',
@@ -129,16 +134,16 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
   // Проєкти
   project_not_found: 'Проєкт не знайдено',
   not_project_manager:
-    'Створювати проєкти можуть лише власник або адміністратор організації',
+    'Створювати проєкти можуть лише учасники організації з правом керувати проєктами',
   not_project_publisher:
-    'Публікувати проєкти можуть лише власник або адміністратор організації',
+    'Публікувати проєкти можуть лише учасники організації з правом керувати проєктами',
   not_project_editor:
-    'Редагувати проєкти можуть лише власник або адміністратор організації',
+    'Змінювати проєкти можуть лише учасники організації з правом керувати проєктами',
   not_project_canceller:
-    'Скасувати проєкт можуть лише власник або адміністратор організації',
+    'Скасовувати проєкти можуть лише учасники організації з правом скасування',
   not_project_completer:
-    'Завершити проєкт можуть лише власник або адміністратор організації',
-  project_not_draft: 'Проєкт уже опубліковано',
+    'Завершувати проєкти можуть лише учасники організації з правом керувати проєктами',
+  project_not_draft: 'Опублікувати можна лише чернетку',
   project_not_cancellable:
     'Скасувати можна лише опублікований проєкт, який ще не завершився',
   project_not_completable:
@@ -208,25 +213,25 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
   join_request_already_pending: 'Ви вже надіслали запит до цієї організації',
   join_request_not_found: 'Запит не знайдено',
   not_join_request_reviewer:
-    'Розглядати запити можуть лише власник і адміністратори',
+    'Розглядати запити можуть лише учасники організації з таким правом',
   join_request_already_reviewed: 'Запит уже розглянуто. Оновіть сторінку',
   join_request_cancelled: 'Волонтер уже скасував цей запит',
 
   // Запити на участь у проєкті
   project_already_started: 'Проєкт уже розпочався',
-  cancel_window_closed:
-    'Схвалений запит можна скасувати не пізніше ніж за годину до початку',
+  cancel_window_closed: 'Час на скасування схваленого запиту минув',
   project_not_open: 'Проєкт не приймає запитів',
   project_full: 'На проєкті не лишилося вільних місць',
   organizer_cannot_apply:
-    'Організатори не можуть подати запит на власний проєкт',
+    'Ви розглядаєте запити цієї організації, тож не можете подати запит на її проєкт',
   project_join_request_already_active: 'Ви вже надіслали запит на цей проєкт',
   reapply_too_soon:
     'Ваш запит нещодавно відхилили. Повторний можна надіслати пізніше',
   applicant_ignored: 'Організація не приймає ваших запитів',
   ignored_user_not_found: 'Користувача немає в списку ігнорованих',
   project_adult_only: 'Проєкт лише для повнолітніх',
-  experience_level_too_low: 'Ваш рівень досвіду поки замалий для цього проєкту',
+  experience_level_too_low:
+    'Ваш рівень досвіду поки нижчий, ніж потрібно для цього проєкту',
   applicant_not_adult:
     'На день початку проєкту волонтерові ще не виповниться 18 років',
   applicant_level_too_low:
@@ -235,7 +240,7 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
 
   // Підтвердження участі
   not_attendance_manager:
-    'Підтверджувати участь можуть лише власник або адміністратор організації',
+    'Підтверджувати участь можуть лише учасники організації з правом нараховувати години',
   project_not_finished:
     'Підтвердити участь можна лише після завершення проєкту',
   project_cancelled_no_attendance:
@@ -270,7 +275,7 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
 
   // Відгуки
   not_project_feedback_author:
-    'Відгук про проєкт може залишити лише його учасник',
+    'Відгук про проєкт може залишити лише волонтер, який брав у ньому участь',
   not_volunteer_feedback_author:
     'Залишати відгуки про волонтерів можуть лише учасники організації з таким правом',
   feedback_about_self: 'Не можна залишити відгук про себе',
@@ -278,7 +283,22 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
   feedback_already_exists: 'Відгук уже залишено',
   attendance_volunteer_deleted:
     'Користувача видалено: відгук залишити не можна',
+  // Картку й відгуки бачать лише пов'язані з волонтером організації; для неіснуючого
+  // волонтера бекенд відповідає так само, тож текст не каже, чи він існує
+  not_volunteer_card_viewer: 'Картка цього волонтера вам недоступна',
+  not_volunteer_feedback_viewer: 'Відгуки про цього волонтера вам недоступні',
 }
+
+/**
+ * Власні коди, текст яких не каже, якого поля стосується («Неправильне посилання»): у
+ * загальному повідомленні getApiErrorMessage додає назву поля, якщо її знає.
+ */
+export const FIELD_RELATIVE_CODES: ReadonlySet<string> = new Set<ApiErrorCode>([
+  'invalid_person_name',
+  'null_not_allowed',
+  'invalid_url',
+  'url_scheme_not_allowed',
+])
 
 /**
  * Стандартні коди валідації pydantic, які може повернути бекенд. Вони загальні: форма, що
@@ -366,6 +386,32 @@ export const PYDANTIC_ERROR_MESSAGES = {
 } satisfies Record<string, ErrorText>
 
 export type PydanticErrorCode = keyof typeof PYDANTIC_ERROR_MESSAGES
+
+/** Помилка поля для загального повідомлення, коли окремого речення для неї немає */
+export const fieldErrorSentence = (label: string, text: string) =>
+  `Перевірте поле «${label}»: ${text.charAt(0).toLowerCase()}${text.slice(1)}`
+
+/**
+ * Найчастіші стандартні помилки в загальному повідомленні, окремими реченнями з назвою поля:
+ * «Заповніть поле «Назва»» замість «Назва: обов’язкове поле». Решта — fieldErrorSentence.
+ */
+export const PYDANTIC_FIELD_MESSAGES: Partial<
+  Record<PydanticErrorCode, (label: string, ctx: ErrorContext) => string>
+> = {
+  missing: (label) => `Заповніть поле «${label}»`,
+  string_too_short: (label, ctx) => {
+    const n = ctxNumber(ctx, 'min_length')
+    return n === null || n <= 1
+      ? `Заповніть поле «${label}»`
+      : `Поле «${label}» має містити щонайменше ${n} ${plural(n, ['символ', 'символи', 'символів'])}`
+  },
+  string_too_long: (label, ctx) => {
+    const n = ctxNumber(ctx, 'max_length')
+    return n === null
+      ? `Задовгий текст у полі «${label}»`
+      : `Поле «${label}» може містити не більше ${charactersGenitive(n)}`
+  },
+}
 
 /**
  * Загальний текст за статусом відповіді, якщо для коду помилки тексту немає (або коду немає

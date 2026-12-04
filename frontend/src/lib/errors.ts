@@ -2,7 +2,10 @@ import { isAxiosError } from 'axios'
 import type { ApiErrorCode } from './api-error-codes'
 import {
   API_ERROR_MESSAGES,
+  FIELD_RELATIVE_CODES,
+  fieldErrorSentence,
   PYDANTIC_ERROR_MESSAGES,
+  PYDANTIC_FIELD_MESSAGES,
   STATUS_MESSAGES,
 } from './api-error-messages'
 import type {
@@ -33,9 +36,9 @@ export interface ApiErrorOptions {
   /** Свої тексти для кодів, напр. з поясненням, що сталося зі списком на сторінці */
   messages?: ApiErrorMessages
   /**
-   * Назви полів форми за полями запиту (`{ title: 'Назва' }`). Стандартні помилки pydantic
-   * («Не більше 100 символів») не кажуть, якого поля стосуються, тож без назви поля їх не
-   * показуємо, а лишаємо загальний текст за статусом.
+   * Назви полів форми за полями запиту (`{ title: 'Назва' }`), щоб помилка поля в загальному
+   * повідомленні казала, якого поля стосується: «Заповніть поле «Назва»». Стандартну помилку
+   * pydantic без назви поля не показуємо, а лишаємо загальний текст за статусом.
    */
   fields?: Partial<Record<string, string>>
 }
@@ -125,17 +128,20 @@ const describe = (
   { messages = {}, fields = {} }: ApiErrorOptions,
 ): string | undefined => {
   const text = apiErrorText(item, messages)
-  if (text === undefined) return undefined
-  const isGeneric =
-    !Object.hasOwn(messages, item.type) &&
-    !Object.hasOwn(API_ERROR_MESSAGES, item.type)
-  if (!isGeneric) return text
-  // «Обов’язкове поле» поза формою зрозуміле лише з назвою поля
+  if (text === undefined || Object.hasOwn(messages, item.type)) return text
   const field = apiErrorField(item)
   const label = field === undefined ? undefined : lookup(fields, field)
-  return label === undefined
-    ? undefined
-    : `${label}: ${text.charAt(0).toLowerCase()}${text.slice(1)}`
+  if (Object.hasOwn(API_ERROR_MESSAGES, item.type)) {
+    return label !== undefined && FIELD_RELATIVE_CODES.has(item.type)
+      ? fieldErrorSentence(label, text)
+      : text
+  }
+  // Стандартна помилка pydantic («Обов’язкове поле») поза формою зрозуміла лише з назвою поля
+  if (label === undefined) return undefined
+  const sentence = lookup(PYDANTIC_FIELD_MESSAGES, item.type)
+  return sentence === undefined
+    ? fieldErrorSentence(label, text)
+    : sentence(label, item.ctx)
 }
 
 /**

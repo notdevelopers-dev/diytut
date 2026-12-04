@@ -5,6 +5,7 @@
 export const USER_FIELD_LABELS: Partial<Record<string, string>> = {
   first_name: 'Ім’я',
   last_name: 'Прізвище',
+  patronymic: 'По батькові',
   nickname: 'Нікнейм',
   phone: 'Телефон',
   birth_date: 'Дата народження',
