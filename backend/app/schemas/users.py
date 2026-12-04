@@ -75,23 +75,45 @@ def _check_age(value: date) -> date:
     return value
 
 
-# Літери будь-якої абетки; апостроф, дефіс і пробіл лише між літерами
+# ʼ (U+02BC) у Unicode — літера, тож вона входить у слова, як і було з \p{L} у шаблоні
+_NAME_SEPARATOR = re.compile(r"[ '’-]")
+_NICKNAME = re.compile(r"[a-z0-9_.]+")
+
+
+def _check_person_name(value: str) -> str:
+    """Слова з літер будь-якої абетки; між словами — один пробіл, апостроф чи дефіс.
+
+    Власна перевірка замість pattern: pydantic дав би загальний string_pattern_mismatch із
+    регулярним виразом у ctx, а фронтенду потрібен код, за яким показати підказку.
+    str.isalpha() — це саме літери Unicode (категорія L), а порожнє слово (два роздільники
+    поспіль чи роздільник на краю) не проходить.
+    """
+    if not all(word.isalpha() for word in _NAME_SEPARATOR.split(value)):
+        raise invalid_value(
+            ErrorCode.INVALID_PERSON_NAME,
+            "Only letters, with a single space, apostrophe or hyphen between words",
+        )
+    return value
+
+
+def _check_nickname(value: str) -> str:
+    if not _NICKNAME.fullmatch(value):
+        raise invalid_value(
+            ErrorCode.INVALID_NICKNAME, "Only Latin letters, digits, '_' and '.' are allowed"
+        )
+    return value
+
+
 PersonName = Annotated[
     str,
-    StringConstraints(
-        strip_whitespace=True, min_length=1, max_length=100, pattern=r"^\p{L}+(?:[ '’ʼ-]\p{L}+)*$"
-    ),
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
+    AfterValidator(_check_person_name),
 ]
 # Нікнейм зберігається в нижньому регістрі, тож Taras і taras — один нікнейм
 Nickname = Annotated[
     str,
-    StringConstraints(
-        strip_whitespace=True,
-        to_lower=True,
-        min_length=3,
-        max_length=30,
-        pattern=r"^[A-Za-z0-9_.]+$",
-    ),
+    StringConstraints(strip_whitespace=True, to_lower=True, min_length=3, max_length=30),
+    AfterValidator(_check_nickname),
 ]
 Phone = Annotated[str, BeforeValidator(_normalize_phone)]
 BirthDate = Annotated[date, AfterValidator(_check_age)]

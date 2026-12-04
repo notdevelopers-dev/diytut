@@ -1,3 +1,4 @@
+import re
 from collections.abc import Iterable
 from datetime import datetime
 from decimal import Decimal
@@ -57,15 +58,22 @@ def _check_edrpou(value: str) -> str:
 OrganizationName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)
 ]
-# Перевірка формату без зовнішніх залежностей; адресу зберігаємо в нижньому регістрі
+_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+
+def _check_email(value: str) -> str:
+    """Формат адреси без зовнішніх залежностей. Власна перевірка замість pattern, щоб
+    помилка мала свій код (invalid_email), а не загальний string_pattern_mismatch."""
+    if not _EMAIL.fullmatch(value):
+        raise invalid_value(ErrorCode.INVALID_EMAIL, "Email address is not valid")
+    return value
+
+
+# Адресу зберігаємо в нижньому регістрі
 OrganizationEmail = Annotated[
     str,
-    StringConstraints(
-        strip_whitespace=True,
-        to_lower=True,
-        max_length=254,
-        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
-    ),
+    StringConstraints(strip_whitespace=True, to_lower=True, max_length=254),
+    AfterValidator(_check_email),
 ]
 Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 Edrpou = Annotated[str, StringConstraints(strip_whitespace=True), AfterValidator(_check_edrpou)]

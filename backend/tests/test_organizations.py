@@ -20,7 +20,7 @@ from app.models import (
 )
 from app.schemas.organizations import _check_edrpou
 from app.services import organizations as organizations_service
-from tests.conftest import add_org_member, org_member
+from tests.conftest import add_org_member, error_type, org_member
 
 # Справжні коди ЄДРПОУ з різних діапазонів алгоритму контрольної цифри
 VALID_EDRPOU = ["14360570", "21133352", "40075815", "00032106"]
@@ -246,6 +246,16 @@ def test_invalid_field_is_rejected(client: TestClient, form: dict, field: str, v
 
     assert response.status_code == 422
     assert error_fields(response) == {field}
+
+
+@pytest.mark.usefixtures("user_id")
+@pytest.mark.parametrize("email", ["not-an-email", "a@b", "a b@c.ua", "a@@b.ua"])
+def test_invalid_email_has_own_code(client: TestClient, form: dict, email: str) -> None:
+    response = create(client, form, email=email)
+
+    assert response.status_code == 422
+    assert error_type(response) == "invalid_email"
+    assert "ctx" not in response.json()["detail"][0]
 
 
 @pytest.mark.usefixtures("user_id")

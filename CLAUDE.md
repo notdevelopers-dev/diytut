@@ -95,7 +95,7 @@ CI (`.github/workflows/ci.yml`) runs these backend checks, and all of them must 
 - **Services** hold all queries and business rules and own the transaction: they call `commit()` themselves.
   - They raise HTTP errors directly through the factories in `app/errors.py`, so add new errors there.
   - Every error carries a machine code from `ErrorCode` (`app/errors.py`) in FastAPI's 422 shape: `detail: [{type, loc, msg, ctx?}]`. Use `api_error(...)`, or `field_error(...)` for a field (`loc: ["body", field]`). `type` is the contract: the frontend picks the Ukrainian text by it, so never rename an existing code. `msg` is English and only for developers. Put limits and counts the text needs into `ctx`.
-  - Custom validators in `schemas/` raise `invalid_value(ErrorCode..., "...")`, not `ValueError`, which pydantic would report as a generic `value_error`.
+  - Custom validators in `schemas/` raise `invalid_value(ErrorCode..., "...")`, not `ValueError`, which pydantic would report as a generic `value_error`. Check a field's format the same way, with its own code, not with `pattern=`: pydantic's `string_pattern_mismatch` carries only the regex.
   - `tests/test_errors.py` fails if a factory returns an error without a code from `ErrorCode`, or if a code in `ErrorCode` is unused.
   - A new code also goes into `API_ERROR_CODES` in `frontend/src/lib/api-error-codes.ts`, in the same order; CI (`npm run check:error-codes`) fails while the two lists differ. If users can see the error, add its Ukrainian text to `frontend/src/lib/api-error-messages.ts`.
 - **Constraint names** are generated deterministically by `NAMING_CONVENTION` in `app/models/base.py`, so never name constraints by hand.
