@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   useInfiniteQuery,
   useMutation,
@@ -103,10 +104,20 @@ export const useUnreadCount = () => {
   }
 }
 
-/** Перемкнути режим на кабінет: null — профіль волонтера, id — ця організація */
-export const openNotificationCabinet = (organizationId: number | null) => {
-  if (organizationId === null) setProfileMode('volunteer')
-  else switchToOrganization(organizationId)
+/**
+ * Перемкнути режим на кабінет (null — профіль волонтера, id — ця організація) і, як
+ * перемикач у меню, відкрити профіль: інакше на екрані лишилася б сторінка іншого кабінету,
+ * а кабінет організації з ?organization_id= ще й повернув би попередню активну організацію.
+ * Сторінка сповіщень сама показує сповіщення нового кабінету, тож з неї не йдемо.
+ */
+export const useOpenNotificationCabinet = () => {
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  return (organizationId: number | null) => {
+    if (organizationId === null) setProfileMode('volunteer')
+    else switchToOrganization(organizationId)
+    if (pathname !== '/notifications') void navigate('/profile')
+  }
 }
 
 /**

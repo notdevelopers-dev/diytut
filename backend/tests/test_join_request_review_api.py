@@ -18,6 +18,7 @@ from app.models import (
     OrgStatusEnum,
     User,
 )
+from app.notifications import create_notification
 from tests.conftest import add_org_member, org_member
 
 
@@ -177,6 +178,33 @@ def test_accept_adds_member_and_notifies(client, db, pending) -> None:
     assert notification.is_read is False
     assert "Фонд" in notification.message
     assert notification.audience_organization_id is None
+
+
+def test_rejoining_member_starts_with_empty_cabinet(client, db, pending) -> None:
+    # Сповіщення кабінету з попереднього членства (лишилися після виходу, міграції чи
+    # створені паралельно з виходом) — і особисте, яке має лишитися
+    async def create(session) -> None:
+        create_notification(
+            session,
+            pending["volunteer"],
+            NotificationTypeEnum.member_role_changed,
+            "Роль змінено",
+            "Стара роль",
+            audience_organization_id=pending["org"],
+        )
+        create_notification(
+            session, pending["volunteer"], NotificationTypeEnum.level_up, "Рівень", "Новий рівень"
+        )
+        await session.flush()
+
+    db(create)
+    sign_in(client, pending["owner"])
+
+    client.patch(review_url(pending["request"]), json={"status": "accepted"})
+
+    # Старе сповіщення кабінету не з'являється знову непрочитаним
+    types = {n.type for n in get_notifications(db, pending["volunteer"])}
+    assert types == {NotificationTypeEnum.level_up, NotificationTypeEnum.join_request_accepted}
 
 
 def test_reject_does_not_add_member(client, db, pending) -> None:

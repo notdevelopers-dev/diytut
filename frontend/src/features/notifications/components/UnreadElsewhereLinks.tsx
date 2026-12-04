@@ -1,10 +1,12 @@
 import { Fragment } from 'react'
-import { openNotificationCabinet } from '../hooks'
+import { useOpenNotificationCabinet } from '../hooks'
+import { listSeparator } from '../utils'
 import type { UnreadElsewhere } from '../utils'
 
 /**
- * «Ще 2 непрочитані у профілі волонтера і 1 непрочитане в «Фонд Добро»»: кожна частина —
- * кнопка, що перемикає режим чи активну організацію, і список одразу показує той кабінет.
+ * «Ще 2 непрочитані у профілі волонтера, 1 непрочитане в «А» і 3 непрочитані в «Б»»: кожна
+ * частина — кнопка, що перемикає режим чи активну організацію (і відкриває профіль, як
+ * перемикач у меню); список сповіщень одразу показує той кабінет.
  */
 export const UnreadElsewhereLinks = ({
   items,
@@ -13,16 +15,17 @@ export const UnreadElsewhereLinks = ({
   items: UnreadElsewhere[]
   className?: string
 }) => {
+  const openCabinet = useOpenNotificationCabinet()
   if (items.length === 0) return null
   return (
     <p className={className}>
       Ще{' '}
       {items.map((item, index) => (
         <Fragment key={item.organizationId ?? 'personal'}>
-          {index > 0 && ' і '}
+          {listSeparator(index, items.length)}
           <button
             type="button"
-            onClick={() => openNotificationCabinet(item.organizationId)}
+            onClick={() => openCabinet(item.organizationId)}
             className="cursor-pointer font-medium text-main underline hover:text-main-hover"
           >
             {item.label}

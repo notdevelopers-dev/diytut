@@ -129,7 +129,13 @@ export const getUnreadElsewhere = (
 
 /** Те саме одним реченням, для aria-label дзвіночка */
 export const describeUnreadElsewhere = (items: UnreadElsewhere[]) =>
-  items.length > 0 ? `Ще ${items.map((item) => item.label).join(' і ')}` : null
+  items.length > 0
+    ? `Ще ${items.map((item, index) => `${listSeparator(index, items.length)}${item.label}`).join('')}`
+    : null
+
+/** Роздільник перед index-м елементом переліку: «а, b і c» */
+export const listSeparator = (index: number, length: number) =>
+  index === 0 ? '' : index === length - 1 ? ' і ' : ', '
 
 /** 2026-11-18T10:42:00Z → «18.11.2026» і «12:42» (час користувача) */
 export const formatNotificationDate = (iso: string) => {

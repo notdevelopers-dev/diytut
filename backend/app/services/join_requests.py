@@ -20,7 +20,7 @@ from app.models import (
     ProjectStatusEnum,
     User,
 )
-from app.notifications import create_notification
+from app.notifications import create_notification, delete_organization_notifications
 from app.schemas.join_requests import JoinRequestCreate, JoinRequestReview
 from app.services import project_join_requests
 from app.services.organization_roles import get_assignable_role
@@ -218,6 +218,9 @@ async def _accept_into_organization(
     db_session.add(
         OrganizationMember(organization_id=organization_id, user_id=join_request.user_id, role=role)
     )
+    # Новий учасник починає з порожнього кабінету: сповіщення з попереднього членства (зокрема
+    # залишені міграцією чи створені паралельно з виходом) не повертаються знову непрочитаними
+    await delete_organization_notifications(db_session, join_request.user_id, organization_id)
 
 
 async def _check_project_decision(
