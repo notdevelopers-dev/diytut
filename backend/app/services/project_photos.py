@@ -122,7 +122,7 @@ async def _photo_project(
             raise errors.organization_blocked()
         ensure_not_hidden(project)
     # Обкладинка завершеного чи скасованого проєкту вже нікого не залучить
-    if project.status in NOT_EDITABLE_STATUSES:
+    if project.current_status in NOT_EDITABLE_STATUSES:
         raise errors.project_not_editable()
     return membership, project
 

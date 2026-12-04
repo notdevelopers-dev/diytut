@@ -1,18 +1,21 @@
 import enum
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
+    ColumnElement,
     DateTime,
     ForeignKey,
     Index,
     Integer,
     Numeric,
     Text,
+    and_,
     desc,
+    or_,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
@@ -207,6 +210,9 @@ class Project(Base):
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Причина приховування для організації; є лише в статусі hidden
     hidden_reason: Mapped[str | None] = mapped_column(Text)
+    # Чому й коли організація скасувала проєкт; є лише в статусі cancelled
+    cancel_reason: Mapped[str | None] = mapped_column(Text)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -217,3 +223,26 @@ class Project(Base):
 
     organization = relationship("Organization", back_populates="projects")
     city = relationship("City")
+
+    @property
+    def current_status(self) -> ProjectStatusEnum:
+        """Статус з урахуванням часу: опублікований проєкт, подія якого скінчилася, уже
+        завершений (задача 403).
+
+        Фонової задачі немає, тож у БД такий проєкт лишається published. API віддає саме цей
+        статус, і правила «чи можна ще змінити проєкт» перевіряють його, а не колонку status.
+        У запитах те саме правило — has_current_status.
+        """
+        if self.status == ProjectStatusEnum.published and self.ends_at <= datetime.now(UTC):
+            return ProjectStatusEnum.completed
+        return self.status
+
+    @classmethod
+    def has_current_status(cls, status: ProjectStatusEnum) -> ColumnElement[bool]:
+        """Умова SQL «current_status дорівнює status»."""
+        published = cls.status == ProjectStatusEnum.published
+        if status == ProjectStatusEnum.published:
+            return and_(published, cls.ends_at > func.now())
+        if status == ProjectStatusEnum.completed:
+            return or_(cls.status == status, and_(published, cls.ends_at <= func.now()))
+        return cls.status == status

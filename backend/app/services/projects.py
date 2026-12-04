@@ -23,7 +23,7 @@ from app.models import (
     User,
 )
 from app.models.experience import ExperienceLevelEnum
-from app.notifications import create_notification, project_page_link
+from app.notifications import create_notification, create_notifications, project_page_link
 from app.schemas.projects import (
     ProjectCreate,
     ProjectDraft,
@@ -34,6 +34,7 @@ from app.schemas.projects import (
 from app.services.cities import ensure_city_exists
 from app.services.organizations import get_user_membership, require_permission
 from app.services.project_join_requests import (
+    ACTIVE_STATUSES,
     count_accepted,
     ensure_not_hidden,
     get_confirmed_hours,
@@ -243,7 +244,9 @@ async def get_visible_project(
 
     Опублікований і завершений проєкт схваленої організації бачать усі (PUBLIC_STATUSES), а
     чернетку, скасований, прихований чи проєкт несхваленої організації — лише учасники його
-    організації (з будь-якою роллю). Для решти такого проєкту не існує: 404, а не 403.
+    організації (з будь-якою роллю). Скасований проєкт схваленої організації бачить ще й
+    волонтер, який подавав на нього заявку: на нього веде сповіщення про скасування. Для
+    решти такого проєкту не існує: 404, а не 403.
     """
     project = await db_session.scalar(
         select(Project)
@@ -256,13 +259,28 @@ async def get_visible_project(
         project.status in PUBLIC_STATUSES and project.organization.status == OrgStatusEnum.approved
     )
     if not publicly_visible:
-        if (
-            user_id is None
-            or await get_user_membership(db_session, user_id, project.organization_id) is None
-        ):
+        if user_id is None:
             raise errors.project_not_found()
-        return project, True
+        if await get_user_membership(db_session, user_id, project.organization_id) is not None:
+            return project, True
+        cancelled_for_public = (
+            project.status == ProjectStatusEnum.cancelled
+            and project.organization.status == OrgStatusEnum.approved
+        )
+        if not cancelled_for_public or not await _has_applied(db_session, user_id, project.id):
+            raise errors.project_not_found()
     return project, project.id in await projects_with_details(db_session, user_id, [project])
+
+
+async def _has_applied(db_session: AsyncSession, user_id: int, project_id: int) -> bool:
+    """Чи подавав користувач заявку на проєкт, хоч би яким став її статус."""
+    found = await db_session.scalar(
+        project_requests()
+        .with_only_columns(JoinRequest.id)
+        .where(JoinRequest.user_id == user_id, JoinRequest.project_id == project_id)
+        .limit(1)
+    )
+    return found is not None
 
 
 async def read_project(
@@ -285,7 +303,7 @@ async def list_organization_projects(
     """Усі проєкти організації для її кабінету, зокрема чернетки; нові спершу."""
     filters = [Project.organization_id == organization_id]
     if status is not None:
-        filters.append(Project.status == status)
+        filters.append(Project.has_current_status(status))
     total = await db_session.scalar(select(func.count()).select_from(Project).where(*filters))
     projects = await db_session.scalars(
         select(Project)
@@ -404,6 +422,92 @@ async def publish_project(
     return project, 0
 
 
+async def cancel_project(
+    db_session: AsyncSession, user_id: int, project_id: int, reason: str
+) -> tuple[Project, int]:
+    """published → cancelled, поки подія не скінчилася (R-12, R-24).
+
+    Заявки на розгляді закриваються (cancelled), схвалені лишаються: за ними видно, хто
+    збирався прийти. Власники тих і тих отримують project_cancelled з причиною.
+    """
+    membership, project = await lock_managed_project(
+        db_session,
+        user_id,
+        project_id,
+        OrgPermissionEnum.cancel_projects,
+        errors.not_project_canceller,
+    )
+    # Після кінця події скасовувати нічого: проєкт уже завершений, і за ним нараховують години
+    if project.current_status != ProjectStatusEnum.published:
+        raise errors.project_not_cancellable()
+
+    # Блокування: волонтер не скасує свою заявку між читанням адресатів і збереженням
+    join_requests = list(
+        await db_session.scalars(
+            project_requests()
+            .where(JoinRequest.project_id == project.id, JoinRequest.status.in_(ACTIVE_STATUSES))
+            .order_by(JoinRequest.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    )
+    for join_request in join_requests:
+        if join_request.status == JoinRequestStatusEnum.pending:
+            join_request.status = JoinRequestStatusEnum.cancelled
+
+    project.status = ProjectStatusEnum.cancelled
+    project.cancel_reason = reason
+    project.cancelled_at = func.now()
+    # Причина — останнім реченням, як і причини адміністратора: після неї нічого не дописуємо
+    create_notifications(
+        db_session,
+        [join_request.user_id for join_request in join_requests],
+        NotificationTypeEnum.project_cancelled,
+        "Проєкт скасовано",
+        f"Організація «{membership.organization.name}» скасувала проєкт «{project.title}». "
+        f"Причина: {reason}",
+        link=project_page_link(project.id),
+        payload={
+            "organization_id": project.organization_id,
+            "project_id": project.id,
+            "reason": reason,
+        },
+    )
+
+    # Статус проєкту, заявки й сповіщення зберігаються в одній транзакції
+    await db_session.commit()
+    # cancelled_at і updated_at обчислює БД
+    await db_session.refresh(project)
+    return project, await count_accepted(db_session, project.id)
+
+
+async def complete_project(
+    db_session: AsyncSession, user_id: int, project_id: int
+) -> tuple[Project, int]:
+    """published → completed за рішенням організатора, не чекаючи ends_at.
+
+    Лише після початку події: за завершений проєкт уже нараховують години. Після ends_at
+    проєкт завершений і без цього (Project.current_status).
+    """
+    _, project = await lock_managed_project(
+        db_session,
+        user_id,
+        project_id,
+        OrgPermissionEnum.manage_projects,
+        errors.not_project_completer,
+    )
+    if project.current_status != ProjectStatusEnum.published:
+        raise errors.project_not_completable()
+    if project.starts_at > datetime.now(UTC):
+        raise errors.project_not_started()
+
+    project.status = ProjectStatusEnum.completed
+    await db_session.commit()
+    # updated_at обчислює БД
+    await db_session.refresh(project)
+    return project, await count_accepted(db_session, project.id)
+
+
 async def _notify_about_changes(
     db_session: AsyncSession, project: Project, organization_name: str, changed: set[str]
 ) -> None:
@@ -485,7 +589,7 @@ async def update_project(
         OrgPermissionEnum.manage_projects,
         errors.not_project_editor,
     )
-    if project.status in NOT_EDITABLE_STATUSES:
+    if project.current_status in NOT_EDITABLE_STATUSES:
         raise errors.project_not_editable()
     published = project.status == ProjectStatusEnum.published
     # Учасники вже на події: змінювати її пізно. Чернетку з минулою датою виправити можна

@@ -19,8 +19,11 @@ from app.schemas.join_requests import (
     JoinRequestRead,
     ProjectJoinRequestRead,
     ProjectJoinRequestStatusRead,
+    ProjectParticipantPage,
+    ProjectParticipantRead,
 )
 from app.schemas.projects import (
+    CancelProject,
     ProjectCreate,
     ProjectListItem,
     ProjectPage,
@@ -162,6 +165,44 @@ async def publish_project(
 ) -> ProjectRead:
     project, accepted_count = await service.publish_project(db_session, user_id, project_id)
     return ProjectRead.from_project(project, accepted_count, show_details=True)
+
+
+@router.post("/{project_id}/cancel")
+async def cancel_project(
+    project_id: ProjectId, data: CancelProject, db_session: DbSessionDep, user_id: CurrentUserId
+) -> ProjectRead:
+    project, accepted_count = await service.cancel_project(
+        db_session, user_id, project_id, data.reason
+    )
+    return ProjectRead.from_project(project, accepted_count, show_details=True)
+
+
+@router.post("/{project_id}/complete")
+async def complete_project(
+    project_id: ProjectId, db_session: DbSessionDep, user_id: CurrentUserId
+) -> ProjectRead:
+    project, accepted_count = await service.complete_project(db_session, user_id, project_id)
+    return ProjectRead.from_project(project, accepted_count, show_details=True)
+
+
+@router.get("/{project_id}/participants")
+async def list_participants(
+    project_id: ProjectId,
+    db_session: DbSessionDep,
+    user_id: CurrentUserId,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
+) -> ProjectParticipantPage:
+    join_requests, total, hours = await join_requests_service.list_participants(
+        db_session, user_id, project_id, limit=limit, offset=offset
+    )
+    return ProjectParticipantPage(
+        items=[
+            ProjectParticipantRead.from_request(request, hours[request.user_id])
+            for request in join_requests
+        ],
+        total=total,
+    )
 
 
 @router.post("/{project_id}/photo")

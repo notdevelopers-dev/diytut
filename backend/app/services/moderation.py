@@ -130,7 +130,7 @@ async def list_projects(
     """Усі проєкти платформи, зокрема чернетки й приховані, нові першими."""
     filters = []
     if status is not None:
-        filters.append(Project.status == status)
+        filters.append(Project.has_current_status(status))
     if organization_id is not None:
         filters.append(Project.organization_id == organization_id)
     if search and search.strip():
@@ -318,9 +318,16 @@ async def delete_project(
     схваленими заявками чи участю сповіщаємо: зміни нарахувань волонтер має бачити (критерій
     MVP №9). Усе — в одній транзакції.
     """
-    # Спершу заявки, потім проєкт — у тому ж порядку, що й розгляд заявки (заявка, організація,
-    # проєкт). Інакше розгляд, що тримає заявку й чекає на проєкт, і видалення, що тримає
-    # проєкт і чекає на його заявки, заблокували б одне одного
+    # Блокування в тому ж порядку, що й у розгляду заявки та скасування проєкту: організація,
+    # заявки, проєкт. Інакше, наприклад, скасування, що тримає організацію й проєкт і чекає на
+    # заявки, і видалення, що тримає заявки й чекає на проєкт, заблокували б одне одного.
+    # Організацію проєкту читаємо без блокування: вона в проєкту не змінюється
+    organization_id = await db_session.scalar(
+        select(Project.organization_id).where(Project.id == project_id)
+    )
+    if organization_id is None:
+        raise errors.project_not_found()
+    await lock_organization(db_session, organization_id)
     await db_session.execute(
         select(JoinRequest.id).where(JoinRequest.project_id == project_id).with_for_update()
     )
