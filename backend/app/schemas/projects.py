@@ -258,8 +258,11 @@ _ERROR_CODES = frozenset(ErrorCode)
 def _reraisable(details: list[Any]) -> list[Any]:
     """Помилки з `ValidationError.errors()` для нового `ValidationError.from_exception_data`.
 
-    Стандартні коди pydantic той приймає рядком, а власні (app.errors.ErrorCode) — лише як
-    PydanticCustomError, тож їх відтворюємо з готового тексту й ctx.
+    Перевірка публікації збирає помилки кількох валідацій в одну ValidationError, а pydantic
+    не вміє об'єднувати їх інакше, ніж через from_exception_data. Стандартні коди той приймає
+    рядком, а власні (app.errors.ErrorCode) — лише як PydanticCustomError, тож їх відтворюємо
+    з готового тексту й ctx: у тексті вже немає місць для підстановки, і він не зміниться.
+    Що код, текст і ctx переживають це, перевіряє tests/test_project_tags.py.
     """
     return [
         {**detail, "type": PydanticCustomError(detail["type"], detail["msg"], detail.get("ctx"))}
