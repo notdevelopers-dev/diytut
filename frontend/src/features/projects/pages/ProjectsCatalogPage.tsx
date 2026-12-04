@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useLocation, useSearchParams } from 'react-router-dom'
+import {
+  useLocation,
+  useNavigationType,
+  useSearchParams,
+} from 'react-router-dom'
 import { inputClass, selectClass } from '@/components/ui/formStyles'
 import { CityCombobox } from '@/features/cities/components/CityCombobox'
 import { useCities } from '@/features/cities/hooks'
@@ -92,17 +96,22 @@ const PeriodEdgeInput = ({
 
 /**
  * Каталог тримає фільтри у своєму стані й сам дописує їх в адресу сторінки. Перехід
- * ззовні (пошук у шапці, посилання «Проєкти», хештег з іншої сторінки) заново читає
- * фільтри з адреси: каталог із новим key починає з них.
+ * ззовні (пошук у шапці, посилання «Проєкти», хештег з іншої сторінки) і «Назад» чи
+ * «Вперед» у браузері заново читають фільтри з адреси: каталог із новим key починає з
+ * них. Без цього «Назад» на запис, який каталог раніше сам переписав (позначка в state
+ * лишається в історії), повернув би туди поточні фільтри замість тих, що були.
  */
 export const ProjectsCatalogPage = () => {
   const location = useLocation()
+  const navigationType = useNavigationType()
   const [seenKey, setSeenKey] = useState(location.key)
   const [catalogKey, setCatalogKey] = useState(location.key)
   // Оновлення стану під час рендеру, без ефекту
   if (location.key !== seenKey) {
     setSeenKey(location.key)
-    if (!isOwnFiltersUpdate(location.state)) setCatalogKey(location.key)
+    if (navigationType === 'POP' || !isOwnFiltersUpdate(location.state)) {
+      setCatalogKey(location.key)
+    }
   }
   return <ProjectsCatalog key={catalogKey} />
 }
@@ -157,6 +166,16 @@ const ProjectsCatalog = () => {
   }, [filtersSearch, searchParams, setSearchParams])
 
   const { cities, isLoading: isCitiesLoading, error: citiesError } = useCities()
+  const cityNames = useMemo(
+    () => new Map(cities.map((city) => [city.id, city.name])),
+    [cities],
+  )
+  // Місто з адреси, якого немає в довіднику (давнє чи зіпсоване посилання), поле не
+  // покаже, тож і фільтрувати за ним не будемо (оновлення стану під час рендеру)
+  if (cityId !== null && cityNames.size > 0 && !cityNames.has(cityId)) {
+    setCityId(null)
+  }
+
   const { data: organizationNames } = useOrganizationNames()
   const { data: categoryItems = [], isError: isCategoriesError } =
     useCategories()
@@ -182,11 +201,6 @@ const ProjectsCatalog = () => {
   const projects = data?.items ?? []
   const joinStatuses = useMyProjectRequestStatuses(
     projects.map((project) => project.id),
-  )
-
-  const cityNames = useMemo(
-    () => new Map(cities.map((city) => [city.id, city.name])),
-    [cities],
   )
 
   const categoryNames = useMemo(
@@ -342,35 +356,38 @@ const ProjectsCatalog = () => {
             ))}
           </select>
         </label>
-        <label className="block min-w-0">
-          <span className="mb-1 block text-xs text-[#8B99AA]">
-            Мій рівень досвіду
-          </span>
-          <select
-            data-testid="project-level"
-            value={experienceLevel ?? ''}
-            onChange={(e) =>
-              setExperienceLevel(
-                isExperienceLevel(e.target.value) ? e.target.value : null,
-              )
-            }
-            aria-describedby="project-level-hint"
-            className={selectClass('md')}
-          >
-            <option value="">Будь-який</option>
-            {EXPERIENCE_LEVELS.map((level) => (
-              <option key={level} value={level}>
-                {EXPERIENCE_LABELS[level]}
-              </option>
-            ))}
-          </select>
-          <span
+        {/* Підказка поза label: інакше читач екрана почує її і в назві поля, і в описі */}
+        <div className="min-w-0">
+          <label className="block">
+            <span className="mb-1 block text-xs text-[#8B99AA]">
+              Мій рівень досвіду
+            </span>
+            <select
+              data-testid="project-level"
+              value={experienceLevel ?? ''}
+              onChange={(e) =>
+                setExperienceLevel(
+                  isExperienceLevel(e.target.value) ? e.target.value : null,
+                )
+              }
+              aria-describedby="project-level-hint"
+              className={selectClass('md')}
+            >
+              <option value="">Будь-який</option>
+              {EXPERIENCE_LEVELS.map((level) => (
+                <option key={level} value={level}>
+                  {EXPERIENCE_LABELS[level]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p
             id="project-level-hint"
-            className="mt-1 block text-[10px] text-[#8B99AA]"
+            className="mt-1 text-[10px] text-[#8B99AA]"
           >
             Проєкти, на які можна подати запит із цим рівнем
-          </span>
-        </label>
+          </p>
+        </div>
       </div>
 
       {/* Сфери: можна обрати кілька — покажемо проєкти з будь-якою з них */}
