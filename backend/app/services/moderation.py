@@ -25,8 +25,6 @@ from app.notifications import (
     SUPPORT_EMAIL,
     NotificationPayload,
     create_notifications,
-    organization_dashboard_link,
-    project_page_link,
 )
 from app.services.admin import get_organization_request, lock_organization
 from app.services.admin_actions import log_organization_action, log_project_action
@@ -76,8 +74,8 @@ async def block_organization(
             f"проєкти не показуються волонтерам, а змінювати організацію не можна. {_QUESTIONS}",
             reason,
         ),
-        link=organization_dashboard_link(organization.id),
         payload={"organization_id": organization.id, "reason": reason},
+        audience_organization_id=organization.id,
     )
     log_organization_action(
         db_session, admin_id, AdminActionEnum.organization_blocked, organization, reason
@@ -105,8 +103,8 @@ async def unblock_organization(
             f"Організацію «{organization.name}» розблоковано: її проєкти знову видно волонтерам.",
             reason,
         ),
-        link=organization_dashboard_link(organization.id),
         payload={"organization_id": organization.id, "reason": reason},
+        audience_organization_id=organization.id,
     )
     log_organization_action(
         db_session, admin_id, AdminActionEnum.organization_unblocked, organization, reason
@@ -195,12 +193,12 @@ async def hide_project(
             f"бачать, а змінювати його не можна. {_QUESTIONS}",
             reason,
         ),
-        link=project_page_link(project.id),
         payload={
             "organization_id": project.organization_id,
             "project_id": project.id,
             "reason": reason,
         },
+        audience_organization_id=project.organization_id,
     )
     log_project_action(db_session, admin_id, AdminActionEnum.project_hidden, project, reason)
     await db_session.commit()
@@ -226,12 +224,12 @@ async def unhide_project(
             f"Адміністратор платформи повернув проєкт «{project.title}»: його знову видно.",
             reason,
         ),
-        link=project_page_link(project.id),
         payload={
             "organization_id": project.organization_id,
             "project_id": project.id,
             "reason": reason,
         },
+        audience_organization_id=project.organization_id,
     )
     log_project_action(db_session, admin_id, AdminActionEnum.project_unhidden, project, reason)
     await db_session.commit()
@@ -266,12 +264,12 @@ async def remove_project_photo(
             f"Адміністратор платформи видалив обкладинку проєкту «{project.title}». {_QUESTIONS}",
             reason,
         ),
-        link=project_page_link(project.id),
         payload={
             "organization_id": project.organization_id,
             "project_id": project.id,
             "reason": reason,
         },
+        audience_organization_id=project.organization_id,
     )
     log_project_action(db_session, admin_id, AdminActionEnum.project_photo_removed, project, reason)
     await db_session.commit()
@@ -336,9 +334,8 @@ async def delete_project(
     cover_key = project.cover_key
 
     managers = await _project_manager_ids(db_session, project)
-    # project_deleted отримують і організація, і волонтери, тож шлях з типу не визначити; він і
-    # не потрібен: сторінки проєкту вже немає. Тому без посилання для всіх, а project_id лишається
-    # в payload лише як довідка
+    # project_deleted отримують і організація (у її кабінет), і волонтери (особисто). Посилання
+    # немає ні в кого: сторінки проєкту вже немає, тож project_id у payload — лише довідка
     payload: NotificationPayload = {
         "organization_id": project.organization_id,
         "project_id": project.id,
@@ -355,10 +352,11 @@ async def delete_project(
             reason,
         ),
         payload=payload,
+        audience_organization_id=project.organization_id,
     )
+    # Учасник організації, що сам був волонтером проєкту, отримує й особисте сповіщення: воно
+    # в профілі волонтера, а не в кабінеті, і каже про анульовані години
     volunteers, credited = await _affected_volunteers(db_session, project.id)
-    # Учасник організації вже отримав сповіщення для організації
-    volunteers -= set(managers)
     deleted = f"Адміністратор платформи видалив проєкт «{title}»."
     create_notifications(
         db_session,

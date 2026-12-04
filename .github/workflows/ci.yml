@@ -75,6 +75,8 @@ jobs:
       - run: npm ci
       - run: npm run format:check
       - run: npm run lint
+      # Типи сповіщень фронтенду збігаються з NotificationTypeEnum бекенду
+      - run: npm run check:notification-types
       - run: npm run build
 
   docker:

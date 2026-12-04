@@ -21,7 +21,7 @@ from app.models import (
     RoleEnum,
     User,
 )
-from app.notifications import admin_organization_request_link, create_notifications
+from app.notifications import create_notifications
 from app.schemas.organizations import REVIEWED_FIELDS, OrganizationCreate, OrganizationUpdate
 from app.services.cities import ensure_city_exists
 from app.services.project_visibility import projects_with_details
@@ -231,7 +231,6 @@ async def _notify_platform_admins(
         type_,
         title,
         message,
-        link=admin_organization_request_link(organization.id),
         payload={"organization_id": organization.id},
     )
 

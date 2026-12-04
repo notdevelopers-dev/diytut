@@ -1,52 +1,36 @@
-import type { ProfileMode } from '@/features/users/profileMode'
-import type { AppNotification } from './api'
-
-/**
- * Сповіщення належать користувачеві, а не режиму, тож ділимо їх за типом:
- * у режимі організації — те, що стосується організації, у профілі — решта.
- */
-const ORGANIZATION_TYPES = new Set<string>([
-  'join_request_received',
-  'join_request_cancelled',
-  'organization_approved',
-  'organization_rejected',
-])
-
-export const isOrganizationNotification = (n: AppNotification) =>
-  ORGANIZATION_TYPES.has(n.type)
-
-/**
- * Сповіщення для поточного режиму. Без організації режим завжди «волонтер»,
- * тож тоді показуємо все (напр. «організацію відхилено» творцю, якого бекенд
- * уже не вважає учасником).
- */
-export const filterByMode = (
-  items: AppNotification[],
-  mode: ProfileMode,
-  hasOrganization: boolean,
-): AppNotification[] => {
-  if (!hasOrganization) return items
-  return items.filter((n) =>
-    mode === 'organization'
-      ? isOrganizationNotification(n)
-      : !isOrganizationNotification(n),
-  )
-}
+import { pluralUk } from '@/lib/plural'
+import type {
+  NotificationAudience,
+  NotificationType,
+  UnreadCount,
+} from './types'
 
 type Tone = 'info' | 'success' | 'danger' | 'neutral'
 
-/** Коротка позначка й колір для кожного типу; невідомий тип — «Сповіщення» */
-const TYPE_META: Record<string, { label: string; tone: Tone }> = {
+/** Коротка позначка й колір; кожен тип мусить мати свою (інакше збірка впаде) */
+const TYPE_META: Record<NotificationType, { label: string; tone: Tone }> = {
   join_request_received: { label: 'Нова заявка', tone: 'info' },
   join_request_cancelled: { label: 'Заявку скасовано', tone: 'neutral' },
   join_request_accepted: { label: 'Прийнято', tone: 'success' },
   join_request_rejected: { label: 'Відхилено', tone: 'danger' },
   project_cancelled: { label: 'Проєкт скасовано', tone: 'danger' },
+  project_updated: { label: 'Зміни в проєкті', tone: 'info' },
   hours_credited: { label: 'Години', tone: 'success' },
   level_up: { label: 'Новий рівень', tone: 'success' },
+  member_role_changed: { label: 'Нова роль', tone: 'info' },
+  member_removed: { label: 'Склад організації', tone: 'neutral' },
   review_available: { label: 'Відгук', tone: 'info' },
+  volunteer_review_available: { label: 'Відгук', tone: 'info' },
   organization_approved: { label: 'Схвалено', tone: 'success' },
   organization_rejected: { label: 'Відхилено', tone: 'danger' },
+  organization_submitted: { label: 'Нова організація', tone: 'info' },
+  organization_resubmitted: { label: 'Повторна заявка', tone: 'info' },
+  organization_blocked: { label: 'Заблоковано', tone: 'danger' },
+  organization_unblocked: { label: 'Розблоковано', tone: 'success' },
+  project_hidden: { label: 'Проєкт приховано', tone: 'danger' },
+  project_unhidden: { label: 'Проєкт повернено', tone: 'success' },
+  project_deleted: { label: 'Проєкт видалено', tone: 'danger' },
+  project_photo_removed: { label: 'Фото видалено', tone: 'danger' },
 }
 
 const TONE_CLASSES: Record<Tone, string> = {
@@ -56,38 +40,102 @@ const TONE_CLASSES: Record<Tone, string> = {
   neutral: 'border-[#C2D4EA] bg-white text-[#5F6F82]',
 }
 
+/** Тип, якого ця збірка ще не знає, — нейтральна позначка: суть і так у title */
+const FALLBACK_META = { label: 'Сповіщення', tone: 'neutral' } as const
+
 export const getTypeMeta = (type: string) => {
-  const meta = TYPE_META[type] ?? { label: 'Сповіщення', tone: 'neutral' }
+  const meta = TYPE_META[type as NotificationType] ?? FALLBACK_META
   return { label: meta.label, className: TONE_CLASSES[meta.tone] }
 }
 
-/**
- * Посилання, сторінки для яких уже є; решта лише позначаються прочитаними.
- * Заявки на вступ ведуть у кабінет організації, доки немає розгляду (FE-203).
- */
-const OPENABLE_LINKS = [
-  /^\/organizations\/\d+$/,
-  /^\/organization\/edit(\?|$)/,
-  // Кабінет організації (FE-201): /organization?organization_id=… відкриває його
-  /^\/organization(\?|$)/,
-  // Заявки на проєкт (SCRUM-164): /organization/projects/:id/join-requests?…
-  /^\/organization\/projects\/\d+\/join-requests(\?|$)/,
-]
+/** Чи показується в audience сповіщення кабінету cabinetId (null — особистого) */
+export const inAudience = (
+  audience: NotificationAudience,
+  cabinetId: number | null,
+): boolean =>
+  audience.kind === 'personal'
+    ? cabinetId === null
+    : cabinetId !== null &&
+      (audience.organizationId === null ||
+        cabinetId === audience.organizationId)
 
-export const getOpenableLink = (link: string | null): string | null => {
-  if (!link) return null
-  // Розгляд заявок (FE-203) поки живе у вкладці кабінету «Вхідні запити»
-  if (/^\/organization\/join-requests(\?|$)/.test(link)) {
-    // organization_id лишаємо: панель відкриє саме ту організацію (SCRUM-158)
-    const organizationId = new URLSearchParams(link.split('?')[1]).get(
-      'organization_id',
-    )
-    return organizationId
-      ? `/organization/dashboard?tab=requests&organization_id=${organizationId}`
-      : '/organization/dashboard?tab=requests'
-  }
-  return OPENABLE_LINKS.some((re) => re.test(link)) ? link : null
+/** Новий лічильник: change отримує кабінет (null — особистий) і його поточну кількість */
+export const mapUnread = (
+  counts: UnreadCount,
+  change: (cabinetId: number | null, count: number) => number,
+): UnreadCount => {
+  const personal = change(null, counts.personal)
+  const organizations = counts.organizations
+    .map((item) => ({
+      ...item,
+      count: change(item.organization_id, item.count),
+    }))
+    .filter((item) => item.count > 0)
+  const total = organizations.reduce((sum, item) => sum + item.count, personal)
+  return { count: total, personal, organizations }
 }
+
+/** Непрочитані поточного кабінету */
+export const unreadFor = (
+  counts: UnreadCount,
+  audience: NotificationAudience,
+): number =>
+  counts.organizations.reduce(
+    (sum, item) =>
+      inAudience(audience, item.organization_id) ? sum + item.count : sum,
+    inAudience(audience, null) ? counts.personal : 0,
+  )
+
+/** «1 непрочитане», «2 непрочитані», «5 непрочитаних» */
+const pluralUnread = (n: number) =>
+  `${n} ${pluralUk(n, 'непрочитане', 'непрочитані', 'непрочитаних')}`
+
+/** Інший кабінет із непрочитаними: куди перемкнутися й що написати на кнопці */
+export interface UnreadElsewhere {
+  /** null — профіль волонтера, id — кабінет цієї організації */
+  organizationId: number | null
+  /** «2 непрочитані у профілі волонтера», «1 непрочитане в «Фонд Добро»» */
+  label: string
+}
+
+/**
+ * Нове в інших кабінетах: сповіщення ділимо за кабінетами, тож без цього волонтер не
+ * дізнався б про нову заявку до організації (а адміністратор платформи в режимі
+ * організації — про нову організацію), поки не перемкнув режим. Профіль волонтера
+ * першим, далі організації; назви — з членств користувача.
+ */
+export const getUnreadElsewhere = (
+  counts: UnreadCount,
+  audience: NotificationAudience,
+  organizationNames: ReadonlyMap<number, string>,
+): UnreadElsewhere[] => {
+  const items: UnreadElsewhere[] = []
+  if (!inAudience(audience, null) && counts.personal > 0) {
+    items.push({
+      organizationId: null,
+      label: `${pluralUnread(counts.personal)} у профілі волонтера`,
+    })
+  }
+  for (const item of counts.organizations) {
+    if (inAudience(audience, item.organization_id)) continue
+    const name = organizationNames.get(item.organization_id)
+    items.push({
+      organizationId: item.organization_id,
+      label: `${pluralUnread(item.count)} ${name ? `в «${name}»` : 'у кабінеті організації'}`,
+    })
+  }
+  return items
+}
+
+/** Те саме одним реченням, для aria-label дзвіночка */
+export const describeUnreadElsewhere = (items: UnreadElsewhere[]) =>
+  items.length > 0
+    ? `Ще ${items.map((item, index) => `${listSeparator(index, items.length)}${item.label}`).join('')}`
+    : null
+
+/** Роздільник перед index-м елементом переліку: «а, b і c» */
+export const listSeparator = (index: number, length: number) =>
+  index === 0 ? '' : index === length - 1 ? ' і ' : ', '
 
 /** 2026-11-18T10:42:00Z → «18.11.2026» і «12:42» (час користувача) */
 export const formatNotificationDate = (iso: string) => {

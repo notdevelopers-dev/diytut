@@ -417,7 +417,9 @@ def test_new_organization_notifies_platform_admins(
         [notification] = notifications(db, admin_id)
         assert notification.type == NotificationTypeEnum.organization_submitted
         assert form["name"] in notification.message
-        assert notification.link == f"/admin?organization_id={organization_id}"
+        assert notification.payload == {"organization_id": organization_id}
+        # Адміністраторам платформи — особисто: кабінету організації вони не мають
+        assert notification.audience_organization_id is None
 
 
 def test_failed_creation_notifies_nobody(client: TestClient, db, make_user, form: dict) -> None:
@@ -441,7 +443,7 @@ def test_resubmission_notifies_platform_admins(
 
     [notification] = notifications(db, admin_id)
     assert notification.type == NotificationTypeEnum.organization_resubmitted
-    assert notification.link == f"/admin?organization_id={organization_id}"
+    assert notification.audience_organization_id is None
 
 
 def test_full_rejection_and_resubmission_cycle(

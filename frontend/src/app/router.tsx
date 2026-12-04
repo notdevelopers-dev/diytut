@@ -29,8 +29,8 @@ import { ProfilePage } from '@/features/users'
 import { STATIC_PAGES } from '@/content/staticPages'
 
 /**
- * Старі посилання сповіщень /organization?organization_id=… ведуть у панель тієї
- * самої організації: параметр зберігаємо (SCRUM-158, кілька організацій).
+ * Старий шлях кабінету /organization?organization_id=… (закладки, колишні посилання зі
+ * сповіщень) веде в панель тієї самої організації: параметр зберігаємо (SCRUM-158).
  */
 const OrganizationRedirect = () => {
   const { search } = useLocation()
@@ -58,7 +58,7 @@ export const AppRoutes = () => (
     {/* Внутрішній сайт під спільним RootLayout */}
     <Route element={<RootLayout />}>
       <Route path="/" element={<HomePage />} />
-      {/* Кабінет організації (SCRUM-131); старі посилання сповіщень /organization?… ведуть сюди */}
+      {/* Кабінет організації (SCRUM-131); старий шлях /organization?… веде сюди */}
       <Route
         path="/organization/dashboard"
         element={
@@ -67,7 +67,7 @@ export const AppRoutes = () => (
           </OrgRoute>
         }
       />
-      {/* Заявки на проєкт (SCRUM-164); цей шлях бекенд кладе в сповіщення */}
+      {/* Заявки на проєкт (SCRUM-164); сюди ведуть і сповіщення (notifications/paths.ts) */}
       <Route
         path="/organization/projects/:id/join-requests"
         element={

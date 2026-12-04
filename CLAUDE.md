@@ -35,7 +35,7 @@ The backend, the frontend and nginx form one system. When you add or change an e
 - **Uploaded files** (project covers) are served by nginx from `/media/` (the `media` volume), outside the `/api/` rate limit, so a page with many images does not spend the API budget. API responses carry only the URL (`cover_url`). In dev the backend serves `/media` itself (`SERVE_MEDIA=true`) and Vite proxies it. See `app/storage.py`.
 - **Eager loading.** On the backend, load the related rows for a list in the same query, with `joinedload` or `selectinload`, never one query per row.
 - **Server-side pagination and filtering.** Lists are paginated on the server (`limit`/`offset`, with a backend maximum). Filtering and search run in SQL, not by downloading everything to the client.
-- **Cross-side changes.** If a change on one side requires a change on the other, such as a new or renamed field, a new endpoint, or frontend routes used in `notification.link`, do both. Backend and frontend usually ship as separate `[BE]`/`[FE]` tasks, so if the other side is out of scope, state exactly what it needs to change.
+- **Cross-side changes.** If a change on one side requires a change on the other, such as a new or renamed field, a new endpoint, or a new notification type or `payload` key, do both. Backend and frontend usually ship as separate `[BE]`/`[FE]` tasks, so if the other side is out of scope, state exactly what it needs to change.
 
 ## Running the stack
 
@@ -102,8 +102,9 @@ CI (`.github/workflows/ci.yml`) runs these backend checks, and all of them must 
 - **Enums** are Postgres enum types. Adding a value, for example to `NotificationTypeEnum`, needs a migration.
 - **Notifications**: `create_notification()` in `app/notifications.py` only adds the row to the session.
   - The caller's `commit()` saves it, so the notification is atomic with the event it reports.
-  - Pass the related ids (and an admin's `reason`) as `payload`: the frontend builds the path from `type` and `payload`, and the table in `backend/README.md` ("Сповіщення") is the contract. A new notification type needs a row there.
-  - The legacy `notification.link` paths come from helper functions in the same file and are kept until the frontend switches to `payload`. Change them only together with the matching frontend routes.
+  - Pass the related ids (and an admin's `reason`) as `payload`: the frontend builds the path from `type` and `payload` in `frontend/src/features/notifications/paths.ts`. The backend stores no frontend paths.
+  - Pass `audience_organization_id=<org id>` when the recipient gets the notification as a member of that organization (it shows in that organization's cabinet); leave it `None` for a personal notification (volunteer profile, platform admins). The frontend filters by this field, never by type.
+  - The table in `backend/README.md` ("Сповіщення") is the contract: `type`, `payload` keys and cabinet. A new type needs a row there, a migration, and an entry in `frontend/src/features/notifications/types.ts`; CI (`npm run check:notification-types`) fails while the two lists differ.
 
 ### Business rules
 

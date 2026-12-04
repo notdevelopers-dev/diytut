@@ -30,7 +30,7 @@ from app.models import (
     User,
 )
 from app.models.experience import ExperienceLevelEnum, level_for_hours, meets_level
-from app.notifications import create_notification, project_attendances_link, project_page_link
+from app.notifications import create_notification
 from app.schemas.attendances import AttendanceBatchCreate, AttendanceUpdate
 from app.services.organizations import permitted_member_ids, require_permission
 from app.services.project_join_requests import get_confirmed_hours, project_requests
@@ -101,7 +101,6 @@ def _notify_hours(
         NotificationTypeEnum.hours_credited,
         title,
         message,
-        link=project_page_link(project.id),
         payload={"organization_id": project.organization_id, "project_id": project.id},
     )
 
@@ -151,7 +150,6 @@ def _notify_volunteer_review_available(
         NotificationTypeEnum.review_available,
         "Можна залишити відгук",
         f"Поділіться враженнями про проєкт «{project.title}» — тепер можна залишити відгук.",
-        link=project_page_link(project.id),
         payload={"organization_id": project.organization_id, "project_id": project.id},
     )
 
@@ -168,7 +166,6 @@ def _notify_organizers_review_available(
     Організатор, який сам був волонтером цієї події, не отримує сповіщення про себе: відгук
     про себе залишити не можна.
     """
-    link = project_attendances_link(project.organization_id, project.id)
     for organizer_id in organizer_ids:
         others = [volunteer for volunteer in volunteers if volunteer.id != organizer_id]
         if len(others) == 1:
@@ -191,8 +188,8 @@ def _notify_organizers_review_available(
             NotificationTypeEnum.volunteer_review_available,
             title,
             message,
-            link=link,
             payload={"organization_id": project.organization_id, "project_id": project.id},
+            audience_organization_id=project.organization_id,
         )
 
 

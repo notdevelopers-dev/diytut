@@ -34,7 +34,7 @@ from app.models import (
 )
 from app.models.experience import ExperienceLevelEnum, level_for_hours, meets_level
 from app.models.project import EVENT_TIMEZONE
-from app.notifications import create_notification, project_join_requests_link
+from app.notifications import create_notification
 from app.schemas.join_requests import JoinRequestCreate, MyProjectsFilter
 from app.services.organizations import (
     get_user_membership,
@@ -360,12 +360,12 @@ async def _notify_organizers(
             type_,
             title,
             message,
-            link=project_join_requests_link(project.organization_id, project.id),
             payload={
                 "organization_id": project.organization_id,
                 "project_id": project.id,
                 "join_request_id": join_request.id,
             },
+            audience_organization_id=project.organization_id,
         )
 
 

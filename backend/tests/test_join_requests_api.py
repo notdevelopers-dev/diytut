@@ -301,7 +301,7 @@ def test_reviewers_notified_about_new_request(client, make_org, make_user, db) -
     for reviewer_id in (owner_id, admin_id):
         [notification] = get_notifications(db, reviewer_id)
         assert notification.type is NotificationTypeEnum.join_request_received
-        assert notification.link == f"/organization/join-requests?organization_id={org_id}"
+        assert notification.audience_organization_id == org_id
         assert "Фонд" in notification.message
         assert notification.is_read is False
     # Учасник без права й волонтер (про власну дію) сповіщень не отримують

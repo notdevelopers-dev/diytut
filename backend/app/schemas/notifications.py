@@ -1,8 +1,18 @@
+import enum
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
 from app.models import NotificationTypeEnum
+
+
+class NotificationAudienceEnum(enum.StrEnum):
+    """Фільтр сповіщень за кабінетом (параметр audience)."""
+
+    # Особисті: профіль волонтера (audience_organization_id = null)
+    personal = enum.auto()
+    # Кабінет однієї організації: потрібен і organization_id
+    organization = enum.auto()
 
 
 class NotificationPayloadRead(BaseModel):
@@ -26,14 +36,24 @@ class NotificationRead(BaseModel):
     title: str
     message: str
     is_read: bool
+    # null — особисте сповіщення (профіль волонтера); id — для кабінету цієї організації
+    audience_organization_id: int | None
     payload: NotificationPayloadRead
-    # Готовий шлях для фронтенду, що ще не будує його з payload; буде прибрано
-    link: str | None
     created_at: datetime
 
 
-class UnreadCount(BaseModel):
+class OrganizationUnreadCount(BaseModel):
+    organization_id: int
     count: int
+
+
+class UnreadCount(BaseModel):
+    # Усі непрочитані сповіщення користувача
+    count: int
+    # З них особисті (профіль волонтера)
+    personal: int
+    # З них для кабінетів організацій: лише ті, де є непрочитані, за зростанням id
+    organizations: list[OrganizationUnreadCount]
 
 
 class ReadAllResult(BaseModel):

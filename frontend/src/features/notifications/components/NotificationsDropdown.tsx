@@ -1,14 +1,16 @@
 import type { CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
-import { useMarkAllRead, useNotifications } from '../hooks'
+import { useMarkAllRead, useNotifications, useUnreadCount } from '../hooks'
 import { NotificationItem } from './NotificationItem'
+import { UnreadElsewhereLinks } from './UnreadElsewhereLinks'
 
 /** Скільки останніх сповіщень показувати у випадному списку */
 const DROPDOWN_LIMIT = 6
 
 /**
  * Випадний список сповіщень під дзвіночком (SCRUM-136): останні сповіщення
- * поточного режиму, «Позначити все прочитаним» і перехід до всіх сповіщень.
+ * поточного кабінету, «Позначити все прочитаним», підказка про нове в інших
+ * кабінетах і перехід до всіх сповіщень.
  */
 export const NotificationsDropdown = ({
   style,
@@ -18,10 +20,13 @@ export const NotificationsDropdown = ({
   style: CSSProperties
   onClose: () => void
 }) => {
-  const { items, unreadCount, isLoading, isError, mode } = useNotifications()
+  const { items, isLoading, isError, audience } = useNotifications()
+  const { current, elsewhere } = useUnreadCount()
+  // Поки лічильник невідомий (вантажиться чи запит не вдався) — хоча б із завантаженого
+  const unreadCount = current ?? items.filter((n) => !n.is_read).length
   const { mutate: markAllRead, isPending } = useMarkAllRead()
   const title =
-    mode === 'organization' ? 'Сповіщення організації' : 'Сповіщення'
+    audience.kind === 'organization' ? 'Сповіщення організації' : 'Сповіщення'
 
   return (
     <div
@@ -34,13 +39,18 @@ export const NotificationsDropdown = ({
         <span className="text-base font-bold text-black">{title}</span>
         <button
           type="button"
-          onClick={() => markAllRead(items)}
+          onClick={() => markAllRead()}
           disabled={unreadCount === 0 || isPending}
           className="cursor-pointer text-xs font-medium text-main hover:text-main-hover disabled:cursor-default disabled:text-[#8B99AA]"
         >
           ✓ Позначити все прочитаним
         </button>
       </div>
+
+      <UnreadElsewhereLinks
+        items={elsewhere}
+        className="border-b-2 border-[#DCECFF] bg-[#F3F8FF] px-4 py-2 text-xs text-[#5F6F82]"
+      />
 
       <div className="flex-1 divide-y divide-[#EEF4FB] overflow-y-auto">
         {isLoading ? (

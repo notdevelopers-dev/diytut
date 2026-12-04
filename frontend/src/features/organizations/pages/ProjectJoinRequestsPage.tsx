@@ -41,8 +41,8 @@ const matches = (query: string, values: (string | null | undefined)[]) =>
   !query || values.some((value) => (value ?? '').toLowerCase().includes(query))
 
 /**
- * Заявки на проєкт (SCRUM-164, /organization/projects/:id/join-requests — шлях зі
- * сповіщень бекенду). Місця x/y, «Прийняти» (не більше, ніж місць, R-24),
+ * Заявки на проєкт (SCRUM-164, /organization/projects/:id/join-requests; сюди ведуть і
+ * сповіщення, notifications/paths.ts). Місця x/y, «Прийняти» (не більше, ніж місць, R-24),
  * «Відхилити», «Відхилити й ігнорувати» та список ігнорованих зі зняттям ігнору.
  */
 export const ProjectJoinRequestsPage = () => {

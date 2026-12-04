@@ -1,11 +1,12 @@
 import { useNavigate } from 'react-router-dom'
-import type { AppNotification } from '../api'
 import { useMarkNotificationRead } from '../hooks'
-import { formatNotificationDate, getOpenableLink, getTypeMeta } from '../utils'
+import { getNotificationPath } from '../paths'
+import type { AppNotification } from '../types'
+import { formatNotificationDate, getTypeMeta } from '../utils'
 
 /**
  * Один рядок сповіщення (для випадного списку й сторінки).
- * Клік позначає прочитаним; якщо сторінка за посиланням уже існує — відкриває її.
+ * Клік позначає прочитаним і, якщо сповіщення кудись веде, відкриває цю сторінку.
  */
 export const NotificationItem = ({
   notification,
@@ -19,15 +20,15 @@ export const NotificationItem = ({
 }) => {
   const navigate = useNavigate()
   const { mutate: markRead } = useMarkNotificationRead()
-  const link = getOpenableLink(notification.link)
+  const path = getNotificationPath(notification)
   const meta = getTypeMeta(notification.type)
   const { date, time } = formatNotificationDate(notification.created_at)
 
   const handleClick = () => {
-    if (!notification.is_read) markRead(notification.id)
-    if (link) {
+    if (!notification.is_read) markRead(notification)
+    if (path) {
       onOpen?.()
-      void navigate(link)
+      void navigate(path)
     }
   }
 
@@ -35,11 +36,11 @@ export const NotificationItem = ({
     <button
       type="button"
       onClick={handleClick}
-      title={link ? 'Відкрити' : undefined}
+      title={path ? 'Відкрити' : undefined}
       className={`relative flex w-full items-start gap-3 text-left transition-colors ${
         compact ? 'px-4 py-3' : 'px-4 py-4 sm:px-5'
       } ${notification.is_read ? 'bg-white' : 'bg-[#F3F8FF]'} ${
-        link ? 'cursor-pointer hover:bg-[#E8F2FF]' : 'cursor-default'
+        path ? 'cursor-pointer hover:bg-[#E8F2FF]' : 'cursor-default'
       }`}
     >
       {/* Смужка непрочитаного, як у макеті */}
@@ -71,7 +72,7 @@ export const NotificationItem = ({
           {notification.message}
         </span>
         {/* Видно одразу, що сповіщення веде на сторінку; решта лише позначаються прочитаними */}
-        {link && (
+        {path && (
           <span className="mt-0.5 text-xs font-semibold text-main">
             Відкрити ›
           </span>

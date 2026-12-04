@@ -23,7 +23,7 @@ from app.models import (
     User,
 )
 from app.models.experience import ExperienceLevelEnum
-from app.notifications import create_notification, create_notifications, project_page_link
+from app.notifications import create_notification, create_notifications
 from app.schemas.projects import (
     ProjectCreate,
     ProjectDraft,
@@ -466,7 +466,7 @@ async def cancel_project(
         "Проєкт скасовано",
         f"Організація «{membership.organization.name}» скасувала проєкт «{project.title}». "
         f"Причина: {reason}",
-        link=project_page_link(project.id),
+        # Волонтерам — особисто: кабінету організації в них немає (audience_organization_id)
         payload={
             "organization_id": project.organization_id,
             "project_id": project.id,
@@ -542,7 +542,6 @@ async def _notify_about_changes(
             "Зміни в проєкті",
             f"Організація «{organization_name}» оновила проєкт «{project.title}». "
             f"Змінено: {', '.join(labels)}. Подробиці — на сторінці проєкту.",
-            link=project_page_link(project.id),
             payload={"organization_id": project.organization_id, "project_id": project.id},
         )
 

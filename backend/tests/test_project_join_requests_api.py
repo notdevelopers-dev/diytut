@@ -244,9 +244,7 @@ def test_apply_creates_request_and_notifies_owner(client, db, setup) -> None:
     assert body["message"] == "Буду"
     [notification] = get_notifications(db, setup["owner"])
     assert notification.type is NotificationTypeEnum.join_request_received
-    assert notification.link == (
-        f"/organization/projects/{setup['project']}/join-requests?organization_id={setup['org']}"
-    )
+    assert notification.audience_organization_id == setup["org"]
 
 
 def test_apply_notifies_admins_but_not_plain_members(client, db, make_user, setup) -> None:
@@ -735,7 +733,7 @@ def test_accept_project_request(client, db, setup) -> None:
     assert response.json()["reviewed_by"] == setup["owner"]
     [notification] = get_notifications(db, setup["volunteer"])
     assert notification.type is NotificationTypeEnum.join_request_accepted
-    assert notification.link == f"/projects/{setup['project']}"
+    assert notification.audience_organization_id is None
     assert "Толока" in notification.message
 
 

@@ -905,7 +905,7 @@ def test_platform_admin_removes_photo_and_notifies_organizers(
         assert notification.title == "Фото проєкту видалено"
         assert "«Прибирання парку»" in notification.message
         assert REASON in notification.message
-        assert notification.link == f"/projects/{project_id}"
+        assert notification.audience_organization_id == org["org"]
         assert notification.payload == {
             "organization_id": org["org"],
             "project_id": project_id,

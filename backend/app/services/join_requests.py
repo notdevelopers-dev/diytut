@@ -20,12 +20,7 @@ from app.models import (
     ProjectStatusEnum,
     User,
 )
-from app.notifications import (
-    create_notification,
-    organization_join_requests_link,
-    organization_page_link,
-    project_page_link,
-)
+from app.notifications import create_notification, delete_organization_notifications
 from app.schemas.join_requests import JoinRequestCreate, JoinRequestReview
 from app.services import project_join_requests
 from app.services.organization_roles import get_assignable_role
@@ -75,8 +70,8 @@ async def _notify_reviewers(
             NotificationTypeEnum.join_request_received,
             "Нова заявка на вступ",
             f"До організації «{organization.name}» надійшла нова заявка на вступ.",
-            link=organization_join_requests_link(organization.id),
             payload={"organization_id": organization.id, "join_request_id": join_request.id},
+            audience_organization_id=organization.id,
         )
 
 
@@ -174,10 +169,8 @@ def _notify_applicant(
     accepted = join_request.status == JoinRequestStatusEnum.accepted
     if project is None:
         subject = "вашу заявку на вступ"
-        link = organization_page_link(join_request.organization_id)
     else:
         subject = f"вашу заявку на проєкт «{project.title}»"
-        link = project_page_link(project.id)
     if accepted:
         type_ = NotificationTypeEnum.join_request_accepted
         title = "Заявку прийнято"
@@ -192,7 +185,6 @@ def _notify_applicant(
         type_,
         title,
         message,
-        link=link,
         payload={
             "organization_id": join_request.organization_id,
             "project_id": join_request.project_id,
@@ -226,6 +218,9 @@ async def _accept_into_organization(
     db_session.add(
         OrganizationMember(organization_id=organization_id, user_id=join_request.user_id, role=role)
     )
+    # Новий учасник починає з порожнього кабінету: сповіщення з попереднього членства (зокрема
+    # залишені міграцією чи створені паралельно з виходом) не повертаються знову непрочитаними
+    await delete_organization_notifications(db_session, join_request.user_id, organization_id)
 
 
 async def _check_project_decision(

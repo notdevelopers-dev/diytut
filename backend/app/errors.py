@@ -95,6 +95,19 @@ def notification_not_found() -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, "Notification not found")
 
 
+def notification_organization_not_allowed() -> HTTPException:
+    return HTTPException(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        [
+            {
+                "type": "extra_forbidden",
+                "loc": ["query", "organization_id"],
+                "msg": "organization_id is allowed only with audience=organization",
+            }
+        ],
+    )
+
+
 def organization_not_found() -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, "Organization not found")
 

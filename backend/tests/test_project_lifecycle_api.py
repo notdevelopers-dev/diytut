@@ -221,7 +221,8 @@ def test_cancel_closes_pending_and_notifies_pending_and_accepted(
     sent = notifications(db, NotificationTypeEnum.project_cancelled)
     assert sorted(n.user_id for n in sent) == sorted([accepted_user, pending_user])
     assert sent[0].message.endswith(f"Причина: {REASON}")
-    assert sent[0].link == f"/projects/{project_id}"
+    # Волонтерам — особисто, не в кабінет організації
+    assert all(n.audience_organization_id is None for n in sent)
     assert sent[0].payload == {
         "organization_id": org["id"],
         "project_id": project_id,

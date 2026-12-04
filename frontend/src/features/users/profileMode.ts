@@ -137,8 +137,9 @@ export const useActiveOrganization = (): {
 }
 
 /**
- * Посилання зі сповіщень бекенду називають організацію (?organization_id=…):
- * якщо користувач у ній, робимо її активною, щоб сторінка показала саме її.
+ * Посилання зі сповіщень (notifications/paths.ts) називають організацію
+ * (?organization_id=…): якщо користувач у ній, робимо її активною, щоб сторінка
+ * показала саме її.
  */
 export const useOrganizationFromUrl = () => {
   const [searchParams] = useSearchParams()

@@ -735,7 +735,7 @@ def test_time_change_notifies_accepted_and_pending(
             "Організація «Благодійний фонд» оновила проєкт «Прибирання парку». "
             "Змінено: дата або час. Подробиці — на сторінці проєкту."
         )
-        assert notification.link == f"/projects/{published['project']}"
+        assert notification.audience_organization_id is None
         assert notification.is_read is False
 
 

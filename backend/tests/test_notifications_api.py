@@ -2,7 +2,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app import auth
 from app.models import (
@@ -10,6 +10,7 @@ from app.models import (
     Notification,
     NotificationTypeEnum,
     Organization,
+    OrganizationMember,
     OrgMemberRoleEnum,
     RoleEnum,
     User,
@@ -65,8 +66,13 @@ def make_user(db, city_id: int):
     return make
 
 
-def add_notifications(db, user_id: int, count: int, *, is_read: bool = False) -> list[int]:
-    """Сповіщення з різним часом створення: i-те на i хвилин новіше за попереднє."""
+def add_notifications(
+    db, user_id: int, count: int, *, is_read: bool = False, organization_id: int | None = None
+) -> list[int]:
+    """Сповіщення з різним часом створення: i-те на i хвилин новіше за попереднє.
+
+    organization_id — для кабінету цієї організації, інакше особисті.
+    """
 
     async def create(session) -> list[int]:
         existing = await session.scalar(
@@ -80,6 +86,7 @@ def add_notifications(db, user_id: int, count: int, *, is_read: bool = False) ->
                 title=f"Сповіщення {i}",
                 message="Текст",
                 is_read=is_read,
+                audience_organization_id=organization_id,
                 created_at=NOW + timedelta(minutes=shift + i),
             )
             for i in range(count)
@@ -105,6 +112,29 @@ def user_id(make_user) -> int:
 
 
 @pytest.fixture
+def make_org(db, city_id: int):
+    """Організація, учасником якої є user_id (як власник)."""
+
+    def make(user_id: int) -> int:
+        async def create(session) -> int:
+            organization = Organization(
+                name="Добрі справи",
+                email="org@example.com",
+                phone="+380671234567",
+                city_id=city_id,
+                created_by=user_id,
+            )
+            organization.members.append(org_member(organization, user_id, OrgMemberRoleEnum.owner))
+            session.add(organization)
+            await session.flush()
+            return organization.id
+
+        return db(create)
+
+    return make
+
+
+@pytest.fixture
 def other_user_id(make_user) -> int:
     return make_user()
 
@@ -120,14 +150,13 @@ def test_create_notification_is_saved_with_callers_commit(db, user_id) -> None:
             NotificationTypeEnum.hours_credited,
             "Години нараховано",
             "Вам нараховано 3 години.",
-            link="/profile",
         )
 
     notification = db(create)
 
     assert notification.id is not None
     assert notification.is_read is False
-    assert notification.link == "/profile"
+    assert notification.audience_organization_id is None
 
 
 def test_create_notification_is_rolled_back_with_caller(db, db_session, user_id) -> None:
@@ -162,8 +191,8 @@ def test_list_returns_own_notifications_newest_first(client, db, user_id, other_
         "title",
         "message",
         "is_read",
+        "audience_organization_id",
         "payload",
-        "link",
         "created_at",
     }
     # Ключі payload є завжди, навіть якщо в БД він порожній
@@ -232,13 +261,37 @@ def test_unread_count(client, db, user_id, other_user_id) -> None:
     response = client.get(f"{URL}/unread-count")
 
     assert response.status_code == 200
-    assert response.json() == {"count": 3}
+    assert response.json() == {"count": 3, "personal": 3, "organizations": []}
 
 
 def test_unread_count_zero(client, user_id) -> None:
     sign_in(client, user_id)
 
-    assert client.get(f"{URL}/unread-count").json() == {"count": 0}
+    assert client.get(f"{URL}/unread-count").json() == {
+        "count": 0,
+        "personal": 0,
+        "organizations": [],
+    }
+
+
+def test_unread_count_by_audience(client, db, user_id, make_org) -> None:
+    first_org, second_org = make_org(user_id), make_org(user_id)
+    add_notifications(db, user_id, 2)
+    add_notifications(db, user_id, 3, organization_id=second_org)
+    add_notifications(db, user_id, 1, organization_id=first_org)
+    # Прочитані не рахуються, і організація без непрочитаних у списку не з'являється
+    add_notifications(db, user_id, 4, organization_id=make_org(user_id), is_read=True)
+    sign_in(client, user_id)
+
+    # Один запит на всі кабінети: лічильник у шапці й підказка про інші кабінети
+    assert client.get(f"{URL}/unread-count").json() == {
+        "count": 6,
+        "personal": 2,
+        "organizations": [
+            {"organization_id": first_org, "count": 1},
+            {"organization_id": second_org, "count": 3},
+        ],
+    }
 
 
 # --- PATCH /notifications/{id}/read ---
@@ -255,7 +308,7 @@ def test_mark_read(client, db, user_id) -> None:
     assert response.json()["is_read"] is True
     assert is_read(db, first) is True
     assert is_read(db, second) is False
-    assert client.get(f"{URL}/unread-count").json() == {"count": 1}
+    assert client.get(f"{URL}/unread-count").json()["count"] == 1
 
 
 def test_mark_read_twice_is_ok(client, db, user_id) -> None:
@@ -318,6 +371,162 @@ def test_read_all_without_unread(client, user_id) -> None:
     assert client.post(f"{URL}/read-all").json() == {"updated": 0}
 
 
+def test_read_all_for_one_organization(client, db, user_id, make_org) -> None:
+    organization_id, other_org = make_org(user_id), make_org(user_id)
+    org_ids = add_notifications(db, user_id, 2, organization_id=organization_id)
+    [other_org_id] = add_notifications(db, user_id, 1, organization_id=other_org)
+    [personal_id] = add_notifications(db, user_id, 1)
+    sign_in(client, user_id)
+
+    response = client.post(
+        f"{URL}/read-all", params={"audience": "organization", "organization_id": organization_id}
+    )
+
+    assert response.json() == {"updated": 2}
+    assert all(is_read(db, n) for n in org_ids)
+    # Інші кабінети не зачеплено
+    assert is_read(db, other_org_id) is False
+    assert is_read(db, personal_id) is False
+
+
+def test_read_all_personal(client, db, user_id, make_org) -> None:
+    [org_notification] = add_notifications(db, user_id, 1, organization_id=make_org(user_id))
+    personal_ids = add_notifications(db, user_id, 2)
+    sign_in(client, user_id)
+
+    response = client.post(f"{URL}/read-all", params={"audience": "personal"})
+
+    assert response.json() == {"updated": 2}
+    assert all(is_read(db, n) for n in personal_ids)
+    assert is_read(db, org_notification) is False
+
+
+# --- Фільтр за кабінетом (audience) ---
+
+
+def test_list_filtered_by_audience(client, db, user_id, make_org) -> None:
+    organization_id, other_org = make_org(user_id), make_org(user_id)
+    personal_ids = add_notifications(db, user_id, 2)
+    org_ids = add_notifications(db, user_id, 2, organization_id=organization_id)
+    other_ids = add_notifications(db, user_id, 1, organization_id=other_org)
+    sign_in(client, user_id)
+
+    def ids(**params) -> list[int]:
+        return [n["id"] for n in client.get(URL, params=params).json()]
+
+    assert ids(audience="personal") == personal_ids[::-1]
+    assert ids(audience="organization", organization_id=organization_id) == org_ids[::-1]
+    # Без фільтра — усі кабінети разом
+    assert set(ids()) == set(personal_ids + org_ids + other_ids)
+    [body] = client.get(
+        URL, params={"audience": "organization", "organization_id": other_org}
+    ).json()
+    assert body["audience_organization_id"] == other_org
+
+
+def test_organization_audience_without_id_means_all_my_organizations(
+    client, db, user_id, make_org
+) -> None:
+    first_org, second_org = make_org(user_id), make_org(user_id)
+    first_ids = add_notifications(db, user_id, 1, organization_id=first_org)
+    second_ids = add_notifications(db, user_id, 1, organization_id=second_org)
+    [personal] = add_notifications(db, user_id, 1)
+    sign_in(client, user_id)
+
+    body = client.get(URL, params={"audience": "organization"}).json()
+    marked = client.post(f"{URL}/read-all", params={"audience": "organization"}).json()
+
+    assert {n["id"] for n in body} == set(first_ids + second_ids)
+    assert marked == {"updated": 2}
+    assert is_read(db, personal) is False
+
+
+def leave(db, user_id: int, organization_id: int) -> None:
+    """Прибирає членство напряму, без сервісу: так сповіщення кабінету лишаються в БД,
+    як буває, коли сповіщення створено паралельно з виходом з організації."""
+
+    async def remove(session) -> None:
+        await session.execute(
+            delete(OrganizationMember).where(
+                OrganizationMember.user_id == user_id,
+                OrganizationMember.organization_id == organization_id,
+            )
+        )
+
+    db(remove)
+
+
+def test_former_organization_notifications_are_hidden(client, db, user_id, make_org) -> None:
+    former, current = make_org(user_id), make_org(user_id)
+    [stale] = add_notifications(db, user_id, 1, organization_id=former)
+    current_ids = add_notifications(db, user_id, 1, organization_id=current)
+    personal_ids = add_notifications(db, user_id, 1)
+    leave(db, user_id, former)
+    sign_in(client, user_id)
+
+    def ids(**params) -> set[int]:
+        return {n["id"] for n in client.get(URL, params=params).json()}
+
+    # Кабінету колишньої організації не відкрити: його сповіщень немає ніде
+    assert ids() == set(current_ids + personal_ids)
+    assert ids(audience="organization") == set(current_ids)
+    assert ids(audience="organization", organization_id=former) == set()
+    assert client.get(f"{URL}/unread-count").json() == {
+        "count": 2,
+        "personal": 1,
+        "organizations": [{"organization_id": current, "count": 1}],
+    }
+    assert client.post(f"{URL}/read-all").json() == {"updated": 2}
+    assert is_read(db, stale) is False
+
+
+def test_audience_filter_combines_with_unread(client, db, user_id, make_org) -> None:
+    organization_id = make_org(user_id)
+    add_notifications(db, user_id, 2, organization_id=organization_id, is_read=True)
+    unread_ids = add_notifications(db, user_id, 1, organization_id=organization_id)
+    add_notifications(db, user_id, 3)
+    sign_in(client, user_id)
+
+    body = client.get(
+        URL,
+        params={"audience": "organization", "organization_id": organization_id, "unread": "true"},
+    ).json()
+
+    assert [n["id"] for n in body] == unread_ids
+
+
+@pytest.mark.parametrize(
+    ("params", "error_type"),
+    [
+        ({"organization_id": 1}, "extra_forbidden"),
+        ({"audience": "personal", "organization_id": 1}, "extra_forbidden"),
+    ],
+)
+@pytest.mark.parametrize(("method", "path"), [("get", URL), ("post", f"{URL}/read-all")])
+def test_audience_validation(client, user_id, method, path, params, error_type) -> None:
+    sign_in(client, user_id)
+
+    response = client.request(method, path, params=params)
+
+    assert response.status_code == 422
+    [error] = response.json()["detail"]
+    assert (error["type"], error["loc"]) == (error_type, ["query", "organization_id"])
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"audience": "volunteer"},
+        {"audience": "organization", "organization_id": 0},
+        {"audience": "organization", "organization_id": 2**63},
+    ],
+)
+def test_audience_invalid_values(client, user_id, params) -> None:
+    sign_in(client, user_id)
+
+    assert client.get(URL, params=params).status_code == 422
+
+
 # --- Доступ ---
 
 
@@ -372,7 +581,8 @@ def test_creator_notified_on_approval(client, make_user, pending_org) -> None:
     assert notification["type"] == "organization_approved"
     assert "Добрі справи" in notification["message"]
     assert notification["is_read"] is False
-    assert notification["link"] == f"/organization?organization_id={organization_id}"
+    # Творець — власник: рішення показується в кабінеті організації
+    assert notification["audience_organization_id"] == organization_id
 
 
 def test_creator_notified_on_rejection_with_reason(client, make_user, pending_org) -> None:
@@ -385,7 +595,8 @@ def test_creator_notified_on_rejection_with_reason(client, make_user, pending_or
 
     assert notification["type"] == "organization_rejected"
     assert "Невірний ЄДРПОУ" in notification["message"]
-    assert notification["link"] == f"/organization/edit?organization_id={organization_id}"
+    assert notification["audience_organization_id"] == organization_id
+    assert notification["payload"]["reason"] == "Невірний ЄДРПОУ"
 
 
 def test_no_notification_when_review_fails(client, db, make_user, pending_org) -> None:
