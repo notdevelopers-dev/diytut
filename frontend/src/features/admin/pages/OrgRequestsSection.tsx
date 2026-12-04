@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import { useDebounce } from '@/hooks/useDebounce'
-import { getApiErrorMessage, getErrorStatus } from '@/lib/errors'
+import { getApiErrorMessage } from '@/lib/errors'
 import type { OrgStatus } from '@/types/common'
 import { useOrganizationRequests, useReviewOrganizationRequest } from '../hooks'
 import type { OrganizationRequest } from '../types'
@@ -20,20 +20,16 @@ const formatDate = (iso: string) => new Date(iso).toLocaleDateString('uk-UA')
 const contactName = (req: OrganizationRequest) =>
   [req.creator.first_name, req.creator.last_name].filter(Boolean).join(' ')
 
-/** Тексти для відповідей бекенду на рішення по заявці */
-const reviewErrorText = (error: unknown) => {
-  switch (getErrorStatus(error)) {
-    case 409:
-      return 'Цю заявку вже розглянув інший адміністратор.'
-    case 404:
-      return 'Заявку не знайдено.'
-    default:
-      return getApiErrorMessage(
-        error,
-        'Не вдалося зберегти рішення. Спробуйте ще раз.',
-      )
-  }
-}
+/** Текст помилки рішення щодо заявки організації */
+const reviewErrorText = (error: unknown) =>
+  getApiErrorMessage(error, 'Не вдалося зберегти рішення. Спробуйте ще раз.', {
+    messages: {
+      organization_already_reviewed:
+        'Цю заявку вже розглянув інший адміністратор.',
+      organization_not_found: 'Заявку не знайдено.',
+      comment_required: 'Вкажіть причину відмови.',
+    },
+  })
 
 export const OrgRequestsSection: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('')

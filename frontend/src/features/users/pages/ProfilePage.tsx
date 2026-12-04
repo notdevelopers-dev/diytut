@@ -16,7 +16,8 @@ import logoutIcon from '@/assets/icons/menu/logout.svg'
 import organizationIcon from '@/assets/icons/menu/organization.svg'
 import profileIcon from '@/assets/icons/menu/profile.svg'
 import settingsIcon from '@/assets/icons/menu/settings.svg'
-import { getApiErrorMessage, getErrorStatus } from '@/lib/errors'
+import { getApiErrorMessage } from '@/lib/errors'
+import { USER_FIELD_LABELS } from '@/features/users/utils'
 import { isValidPhone, normalizePhone } from '@/lib/phone'
 import type { Gender, VolunteerProfile } from '../api'
 import { useMyProfile, useUpdateMyProfile } from '../hooks'
@@ -370,12 +371,13 @@ export const ProfilePage = () => {
       setIsSaved(true)
     } catch (err: unknown) {
       setFormError(
-        getErrorStatus(err) === 409
-          ? 'Цей нікнейм уже зайнято. Оберіть інший.'
-          : getApiErrorMessage(
-              err,
-              'Не вдалося зберегти зміни. Спробуйте ще раз.',
-            ),
+        getApiErrorMessage(
+          err,
+          'Не вдалося зберегти зміни. Спробуйте ще раз.',
+          {
+            fields: USER_FIELD_LABELS,
+          },
+        ),
       )
     }
   }
