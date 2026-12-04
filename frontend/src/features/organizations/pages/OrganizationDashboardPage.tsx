@@ -88,7 +88,7 @@ export const OrganizationDashboardPage = () => {
     <div className="flex flex-col">
       {tab === 'members' && (
         <MembersSection
-          role={membership?.role}
+          organizationId={orgId}
           canReview={canReview}
           requestsCount={requests.length}
         />

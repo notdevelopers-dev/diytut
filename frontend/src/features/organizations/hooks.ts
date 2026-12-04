@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -19,7 +20,9 @@ import {
   fetchMyOrganizations,
   fetchOrganization,
   fetchOrganizationFeedbacks,
+  fetchOrganizationMembers,
   fetchOrganizations,
+  ORGANIZATION_MEMBERS_PAGE_SIZE,
   ORGANIZATION_FEEDBACKS_PAGE_SIZE,
   fetchIgnoredUsers,
   reviewJoinRequest,
@@ -108,6 +111,30 @@ export const useOrganization = (organizationId: number) =>
     retry: false,
     // Учасникам бекенд віддає точні час і адресу проєктів (R-22)
     meta: USER_SCOPED_META,
+  })
+
+/** Учасники організації з пошуком і «Показати ще» (пошук і зсув виконує бекенд) */
+export const useOrganizationMembers = (
+  organizationId: number | undefined,
+  search: string,
+) =>
+  useInfiniteQuery({
+    queryKey: ['organizations', 'members', organizationId, search],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      fetchOrganizationMembers(organizationId!, search, pageParam),
+    getNextPageParam: (lastPage, _pages, lastOffset) =>
+      lastOffset + ORGANIZATION_MEMBERS_PAGE_SIZE < lastPage.total
+        ? lastOffset + ORGANIZATION_MEMBERS_PAGE_SIZE
+        : undefined,
+    enabled: Boolean(organizationId),
+    // Поки йде новий пошук, лишаємо попередній список
+    placeholderData: keepPreviousData,
+    meta: USER_SCOPED_META,
+    select: (data) => ({
+      items: data.pages.flatMap((page) => page.items),
+      total: data.pages.at(-1)?.total ?? 0,
+    }),
   })
 
 /** Відгуки про організацію з «Показати ще»: довантажувати є що, поки показано менше за total */
