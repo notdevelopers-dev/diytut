@@ -15,6 +15,7 @@ from pydantic import (
     field_validator,
 )
 
+from app.errors import ErrorCode, invalid_value
 from app.models import GenderEnum, RoleEnum, User
 from app.models.experience import (
     HOURS_STEP,
@@ -53,7 +54,9 @@ def _normalize_phone(value: object) -> object:
     compact = re.sub(r"[\s()-]", "", value)
     match = PHONE_DIGITS.match(compact)
     if match is None:
-        raise ValueError("Phone must be a Ukrainian number in the +380XXXXXXXXX format")
+        raise invalid_value(
+            ErrorCode.INVALID_PHONE, "Phone must be a Ukrainian number in the +380XXXXXXXXX format"
+        )
     return f"+380{match.group(1)}"
 
 
@@ -64,9 +67,11 @@ def _years_between(born: date, today: date) -> int:
 def _check_age(value: date) -> date:
     age = _years_between(value, today_kyiv())
     if age < MIN_AGE:
-        raise ValueError(f"User must be at least {MIN_AGE} years old")
+        raise invalid_value(
+            ErrorCode.UNDER_MIN_AGE, "User must be at least {min_age} years old", min_age=MIN_AGE
+        )
     if age > MAX_AGE:
-        raise ValueError("Birth date is not realistic")
+        raise invalid_value(ErrorCode.BIRTH_DATE_UNREALISTIC, "Birth date is not realistic")
     return value
 
 
@@ -118,21 +123,28 @@ class RegistrationRequest(BaseModel):
         if birth_date is not None:
             age = _years_between(birth_date, today_kyiv())
             if age < ADULT_AGE and not value:
-                raise ValueError("Parental consent is required for users under 18")
+                raise invalid_value(
+                    ErrorCode.PARENTAL_CONSENT_REQUIRED,
+                    "Parental consent is required for users under {adult_age}",
+                    adult_age=ADULT_AGE,
+                )
         return value
 
     @field_validator("terms_consent", mode="after")
     @classmethod
     def _validate_terms_consent(cls, value: bool) -> bool:
         if not value:
-            raise ValueError("Consent to terms is required")
+            raise invalid_value(ErrorCode.TERMS_CONSENT_REQUIRED, "Consent to terms is required")
         return value
 
     @field_validator("personal_data_consent", mode="after")
     @classmethod
     def _validate_personal_data_consent(cls, value: bool) -> bool:
         if not value:
-            raise ValueError("Consent to personal data processing is required")
+            raise invalid_value(
+                ErrorCode.PERSONAL_DATA_CONSENT_REQUIRED,
+                "Consent to personal data processing is required",
+            )
         return value
 
 
@@ -180,7 +192,7 @@ class UserUpdate(BaseModel):
     def _not_null(cls, value: object) -> object:
         # Не викликається для пропущених полів, лише для явно переданого null
         if value is None:
-            raise ValueError("Field cannot be null")
+            raise invalid_value(ErrorCode.NULL_NOT_ALLOWED, "Field cannot be null")
         return value
 
 

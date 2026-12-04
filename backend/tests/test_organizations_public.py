@@ -13,7 +13,7 @@ from app.models import (
     ProjectStatusEnum,
     User,
 )
-from tests.conftest import org_member
+from tests.conftest import error_type, org_member
 
 # У майбутньому: подію, що вже скінчилася, публічна сторінка організації не показує
 STARTS_AT = datetime.now(UTC).replace(microsecond=0) + timedelta(days=30)
@@ -327,7 +327,7 @@ def test_get_organization_details_invalid_id_422(client: TestClient, organizatio
 def test_get_organization_details_404_for_nonexistent(client: TestClient) -> None:
     response = client.get("/api/organizations/99999999")
     assert response.status_code == 404
-    assert response.json()["detail"] == "Organization not found"
+    assert error_type(response) == "organization_not_found"
 
 
 @pytest.mark.parametrize(
@@ -339,4 +339,4 @@ def test_get_organization_details_404_for_unapproved(
     org_id = make_org(status=status)
     response = client.get(f"/api/organizations/{org_id}")
     assert response.status_code == 404
-    assert response.json()["detail"] == "Organization not found"
+    assert error_type(response) == "organization_not_found"

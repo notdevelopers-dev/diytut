@@ -30,7 +30,7 @@ from app.models import (
 )
 from app.notifications import SUPPORT_EMAIL
 from app.services import project_join_requests
-from tests.conftest import org_member
+from tests.conftest import error_type, org_member
 
 
 @pytest.fixture
@@ -469,7 +469,7 @@ def test_hidden_project_cannot_be_edited(
     response = client.patch(f"/api/projects/{project_id}", json={"title": "Нова назва"})
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "Project is hidden by a platform administrator"
+    assert error_type(response) == "project_hidden"
     assert stored_project(db, project_id).title != "Нова назва"
 
 
@@ -545,7 +545,7 @@ def test_organization_cannot_review_volunteer_of_hidden_project(
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "Project is hidden by a platform administrator"
+    assert error_type(response) == "project_hidden"
     assert count(db, Feedback) == 0
 
 
@@ -707,7 +707,7 @@ def test_apply_to_project_deleted_meanwhile_is_404(
     response = client.post(f"/api/projects/{project_id}/join-requests", json={})
 
     assert response.status_code == 404
-    assert response.json()["detail"] == "Project not found"
+    assert error_type(response) == "project_not_found"
 
 
 def test_duplicate_request_created_meanwhile_is_409(

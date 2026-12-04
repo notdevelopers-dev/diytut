@@ -25,7 +25,7 @@ from app.models import (
 )
 from app.models.experience import ExperienceLevelEnum, level_for_hours
 from app.services.project_join_requests import reapply_delay
-from tests.conftest import add_org_member, org_member
+from tests.conftest import add_org_member, error_type, org_member
 
 
 def sign_in(client: TestClient, user_id: int) -> None:
@@ -278,9 +278,7 @@ def test_apply_twice_conflicts(client, db, setup, status) -> None:
     response = client.post(requests_url(setup["project"]), json={})
 
     assert response.status_code == 409
-    assert response.json() == {
-        "detail": "Join request to this project is already pending or accepted"
-    }
+    assert error_type(response) == "project_join_request_already_active"
 
 
 @pytest.mark.parametrize(
@@ -383,7 +381,7 @@ def test_apply_to_started_project(client, make_project, setup) -> None:
     response = client.post(requests_url(project_id), json={})
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "Project has already started"}
+    assert error_type(response) == "project_already_started"
 
 
 @pytest.mark.parametrize("role", [OrgMemberRoleEnum.owner, OrgMemberRoleEnum.admin])
@@ -431,7 +429,7 @@ def test_adult_only_project(
 
     assert response.status_code == expected
     if expected == 403:
-        assert response.json() == {"detail": "Project is for adults only"}
+        assert error_type(response) == "project_adult_only"
 
 
 def test_minor_applicant_allowed_for_regular_project_rejected_for_adult_only(
@@ -448,7 +446,7 @@ def test_minor_applicant_allowed_for_regular_project_rejected_for_adult_only(
 
     response_adult = client.post(requests_url(adult_project_id), json={})
     assert response_adult.status_code == 403
-    assert response_adult.json() == {"detail": "Project is for adults only"}
+    assert error_type(response_adult) == "project_adult_only"
 
 
 def test_level_requirement(client, db, make_project, setup) -> None:
@@ -457,7 +455,7 @@ def test_level_requirement(client, db, make_project, setup) -> None:
 
     response = client.post(requests_url(project_id), json={})
     assert response.status_code == 403
-    assert response.json() == {"detail": "Experience level is too low for this project"}
+    assert error_type(response) == "experience_level_too_low"
 
     past_project = make_project(setup["org"])
     add_hours(db, setup["volunteer"], past_project, "51")
@@ -472,7 +470,7 @@ def test_apply_to_full_project(client, db, make_user, make_project, setup) -> No
     response = client.post(requests_url(project_id), json={})
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "Project has no free places"}
+    assert error_type(response) == "project_full"
 
 
 # --- власна заявка волонтера ---
@@ -758,7 +756,7 @@ def test_accept_respects_capacity(client, db, make_user, make_project, setup) ->
     response = client.patch(review_url(second), json={"status": "accepted"})
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "Project has no free places"}
+    assert error_type(response) == "project_full"
     assert get_request(db, second).status is JoinRequestStatusEnum.pending
     # Відхилити можна й коли місць немає
     assert client.patch(review_url(second), json={"status": "rejected"}).status_code == 200
@@ -783,7 +781,7 @@ def test_accept_after_start(client, db, make_project, setup) -> None:
     response = client.patch(review_url(request_id), json={"status": "accepted"})
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "Project is not open for applications"}
+    assert error_type(response) == "project_not_open"
 
 
 def test_review_cancelled_request(client, db, setup) -> None:
@@ -796,7 +794,7 @@ def test_review_cancelled_request(client, db, setup) -> None:
     response = client.patch(review_url(request_id), json={"status": "accepted"})
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "Join request was cancelled by the volunteer"}
+    assert error_type(response) == "join_request_cancelled"
 
 
 def test_other_organization_cannot_review(client, db, make_org, setup) -> None:
@@ -838,9 +836,7 @@ def test_reject_with_ignore_blocks_all_projects(client, db, make_project, setup)
     sign_in(client, setup["volunteer"])
     response = client.post(requests_url(other_project), json={})
     assert response.status_code == 403
-    assert response.json() == {
-        "detail": "Organization does not accept join requests from this user"
-    }
+    assert error_type(response) == "applicant_ignored"
 
 
 def test_ignore_does_not_affect_other_organizations(client, db, make_org, make_project, setup):

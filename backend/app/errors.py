@@ -1,52 +1,252 @@
+from enum import StrEnum, unique
 from typing import Any
 
 from fastapi import HTTPException, status
+from fastapi.encoders import jsonable_encoder
+from pydantic_core import PydanticCustomError
 
 
-def field_error(status_code: int, field: str, error_type: str, message: str) -> HTTPException:
-    """Помилка поля в тому ж форматі, що й помилки валідації FastAPI (422)."""
-    return HTTPException(
-        status_code, [{"type": error_type, "loc": ["body", field], "msg": message}]
-    )
+@unique
+class ErrorCode(StrEnum):
+    """Машинні коди помилок API: поле `type` у `detail: [{type, loc, msg, ctx?}]`.
+
+    За кодом фронтенд показує користувачеві текст українською. Англійський `msg` — для
+    розробників, і фронтенд не повинен його розбирати: текст може змінитися, код — ні.
+    Код — частина контракту з фронтендом: наявні коди не перейменовуються, а новий
+    додається сюди. Стандартні коди валідації pydantic (`missing`, `string_too_long`…)
+    тут не перелічено: їх фронтенд перекладає окремо.
+    """
+
+    # Вхід і реєстрація
+    NOT_AUTHENTICATED = "not_authenticated"
+    REGISTRATION_EXPIRED = "registration_expired"
+    EMAIL_REQUIRED = "email_required"
+    USER_NOT_FOUND = "user_not_found"
+    USER_ALREADY_REGISTERED = "user_already_registered"
+    NICKNAME_TAKEN = "nickname_taken"
+    CITY_NOT_FOUND = "city_not_found"
+    INVALID_PHONE = "invalid_phone"
+    UNDER_MIN_AGE = "under_min_age"
+    BIRTH_DATE_UNREALISTIC = "birth_date_unrealistic"
+    PARENTAL_CONSENT_REQUIRED = "parental_consent_required"
+    TERMS_CONSENT_REQUIRED = "terms_consent_required"
+    PERSONAL_DATA_CONSENT_REQUIRED = "personal_data_consent_required"
+    # Поле в PATCH можна пропустити, але не передати як null
+    NULL_NOT_ALLOWED = "null_not_allowed"
+
+    # Організації
+    NO_ORGANIZATION = "no_organization"
+    NOT_ORGANIZATION_MEMBER = "not_organization_member"
+    ORGANIZATION_NOT_FOUND = "organization_not_found"
+    EDRPOU_TAKEN = "edrpou_taken"
+    INVALID_EDRPOU = "invalid_edrpou"
+    INVALID_EDRPOU_CHECKSUM = "invalid_edrpou_checksum"
+    INVALID_URL = "invalid_url"
+    URL_SCHEME_NOT_ALLOWED = "url_scheme_not_allowed"
+    NOT_ORGANIZATION_EDITOR = "not_organization_editor"
+    NOT_ORGANIZATION_OWNER = "not_organization_owner"
+    ORGANIZATION_BLOCKED = "organization_blocked"
+    ORGANIZATION_NOT_APPROVED = "organization_not_approved"
+    ORGANIZATION_NOT_REJECTED = "organization_not_rejected"
+    ORGANIZATION_ALREADY_REVIEWED = "organization_already_reviewed"
+    FIELD_LOCKED = "field_locked"
+
+    # Адміністрування
+    NOT_PLATFORM_ADMIN = "not_platform_admin"
+    COMMENT_REQUIRED = "comment_required"
+    ORGANIZATION_NOT_BLOCKABLE = "organization_not_blockable"
+    ORGANIZATION_NOT_BLOCKED = "organization_not_blocked"
+    PROJECT_HIDDEN = "project_hidden"
+    PROJECT_NOT_HIDEABLE = "project_not_hideable"
+    PROJECT_NOT_HIDDEN = "project_not_hidden"
+
+    # Сповіщення й статистика
+    NOTIFICATION_NOT_FOUND = "notification_not_found"
+    INVALID_PERIOD = "invalid_period"
+    PERIOD_TOO_LONG = "period_too_long"
+
+    # Проєкти
+    PROJECT_NOT_FOUND = "project_not_found"
+    NOT_PROJECT_MANAGER = "not_project_manager"
+    NOT_PROJECT_PUBLISHER = "not_project_publisher"
+    NOT_PROJECT_EDITOR = "not_project_editor"
+    NOT_PROJECT_CANCELLER = "not_project_canceller"
+    NOT_PROJECT_COMPLETER = "not_project_completer"
+    PROJECT_NOT_DRAFT = "project_not_draft"
+    PROJECT_NOT_CANCELLABLE = "project_not_cancellable"
+    PROJECT_NOT_COMPLETABLE = "project_not_completable"
+    PROJECT_NOT_STARTED = "project_not_started"
+    PROJECT_CANCELLED = "project_cancelled"
+    PROJECT_NOT_EDITABLE = "project_not_editable"
+    CAPACITY_BELOW_ACCEPTED = "capacity_below_accepted"
+    PARTICIPANTS_MISS_REQUIREMENTS = "participants_miss_requirements"
+    ENDS_BEFORE_START = "ends_before_start"
+    STARTS_IN_PAST = "starts_in_past"
+    LOCATION_REQUIRED = "location_required"
+    TOO_MANY_CATEGORIES = "too_many_categories"
+    TOO_MANY_TAGS = "too_many_tags"
+    TAG_EMPTY = "tag_empty"
+    TAG_TOO_LONG = "tag_too_long"
+    INVALID_TAG = "invalid_tag"
+
+    # Фото проєкту
+    FILE_TOO_LARGE = "file_too_large"
+    IMAGE_TOO_LARGE = "image_too_large"
+    IMAGE_TOO_SMALL = "image_too_small"
+    UNSUPPORTED_IMAGE = "unsupported_image"
+    PHOTO_REQUIRES_APPROVAL = "photo_requires_approval"
+    STORAGE_FULL = "storage_full"
+
+    # Заявки на вступ до організації
+    ALREADY_ORGANIZATION_MEMBER = "already_organization_member"
+    JOIN_REQUEST_ALREADY_PENDING = "join_request_already_pending"
+    JOIN_REQUEST_NOT_FOUND = "join_request_not_found"
+    NOT_JOIN_REQUEST_REVIEWER = "not_join_request_reviewer"
+    JOIN_REQUEST_ALREADY_REVIEWED = "join_request_already_reviewed"
+    JOIN_REQUEST_CANCELLED = "join_request_cancelled"
+    IGNORE_REQUIRES_REJECTION = "ignore_requires_rejection"
+    ROLE_REQUIRES_ACCEPTANCE = "role_requires_acceptance"
+
+    # Заявки на проєкт
+    PROJECT_ALREADY_STARTED = "project_already_started"
+    CANCEL_WINDOW_CLOSED = "cancel_window_closed"
+    PROJECT_NOT_OPEN = "project_not_open"
+    PROJECT_FULL = "project_full"
+    ORGANIZER_CANNOT_APPLY = "organizer_cannot_apply"
+    PROJECT_JOIN_REQUEST_ALREADY_ACTIVE = "project_join_request_already_active"
+    REAPPLY_TOO_SOON = "reapply_too_soon"
+    APPLICANT_IGNORED = "applicant_ignored"
+    IGNORE_NOT_SUPPORTED = "ignore_not_supported"
+    IGNORED_USER_NOT_FOUND = "ignored_user_not_found"
+    PROJECT_ADULT_ONLY = "project_adult_only"
+    EXPERIENCE_LEVEL_TOO_LOW = "experience_level_too_low"
+    APPLICANT_NOT_ADULT = "applicant_not_adult"
+    APPLICANT_LEVEL_TOO_LOW = "applicant_level_too_low"
+    APPLICANT_ALREADY_MEMBER = "applicant_already_member"
+
+    # Підтвердження участі
+    NOT_ATTENDANCE_MANAGER = "not_attendance_manager"
+    PROJECT_NOT_FINISHED = "project_not_finished"
+    PROJECT_CANCELLED_NO_ATTENDANCE = "project_cancelled_no_attendance"
+    ATTENDANCE_NOT_FOUND = "attendance_not_found"
+    NOT_ACCEPTED_PARTICIPANTS = "not_accepted_participants"
+    ATTENDANCE_ALREADY_CONFIRMED = "attendance_already_confirmed"
+    DUPLICATE_USERS = "duplicate_users"
+
+    # Ролі й склад організації
+    NOT_ROLE_MANAGER = "not_role_manager"
+    PERMISSION_NOT_HELD = "permission_not_held"
+    ROLE_ABOVE_ACTOR = "role_above_actor"
+    OWNER_ROLE_IMMUTABLE = "owner_role_immutable"
+    OWNER_MEMBERSHIP_IMMUTABLE = "owner_membership_immutable"
+    BUILTIN_ROLE_NOT_DELETABLE = "builtin_role_not_deletable"
+    ROLE_NOT_FOUND = "role_not_found"
+    ROLE_NAME_TAKEN = "role_name_taken"
+    TOO_MANY_ROLES = "too_many_roles"
+    MEMBER_NOT_FOUND = "member_not_found"
+    NOT_MEMBER_MANAGER = "not_member_manager"
+    OWNER_CANNOT_BE_REMOVED = "owner_cannot_be_removed"
+    OWNER_CANNOT_LEAVE = "owner_cannot_leave"
+    ROLE_NOT_SUPPORTED = "role_not_supported"
+
+    # Відгуки й картка волонтера
+    NOT_PROJECT_FEEDBACK_AUTHOR = "not_project_feedback_author"
+    NOT_VOLUNTEER_FEEDBACK_AUTHOR = "not_volunteer_feedback_author"
+    FEEDBACK_ABOUT_SELF = "feedback_about_self"
+    FEEDBACK_REQUIRES_HOURS = "feedback_requires_hours"
+    FEEDBACK_ALREADY_EXISTS = "feedback_already_exists"
+    ATTENDANCE_VOLUNTEER_DELETED = "attendance_volunteer_deleted"
+    NOT_VOLUNTEER_FEEDBACK_VIEWER = "not_volunteer_feedback_viewer"
+    NOT_VOLUNTEER_CARD_VIEWER = "not_volunteer_card_viewer"
+
+
+def api_error(
+    status_code: int,
+    code: ErrorCode,
+    message: str,
+    *,
+    loc: list[str | int] | None = None,
+    ctx: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
+) -> HTTPException:
+    """Помилка з кодом у тому ж форматі, що й помилки валідації FastAPI (422).
+
+    `detail: [{type, loc, msg, ctx?}]`: loc порожній, якщо помилка не стосується окремого
+    поля. ctx — значення для тексту помилки (ліміти, кількості), щоб фронтенд підставив їх
+    у свій текст, а не розбирав msg.
+    """
+    error: dict[str, Any] = {"type": code.value, "loc": loc or [], "msg": message}
+    if ctx:
+        error["ctx"] = ctx
+    return HTTPException(status_code, [error], headers=headers)
+
+
+def field_error(
+    status_code: int,
+    field: str,
+    code: ErrorCode,
+    message: str,
+    *,
+    ctx: dict[str, Any] | None = None,
+) -> HTTPException:
+    """Помилка поля тіла запиту: `loc: ["body", field]`, як у помилок валідації FastAPI."""
+    return api_error(status_code, code, message, loc=["body", field], ctx=ctx)
+
+
+def invalid_value(code: ErrorCode, message: str, **ctx: Any) -> PydanticCustomError:
+    """Помилка власного валідатора pydantic з кодом замість загального `value_error`.
+
+    Піднімається через raise у валідаторах схем. У message {назва} підставляється з ctx,
+    а сам ctx потрапляє у відповідь, як і в стандартних помилок pydantic.
+    """
+    return PydanticCustomError(code.value, message, ctx or None)
 
 
 def not_authenticated() -> HTTPException:
-    return HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
+    return api_error(status.HTTP_401_UNAUTHORIZED, ErrorCode.NOT_AUTHENTICATED, "Not authenticated")
 
 
 def registration_expired() -> HTTPException:
-    return HTTPException(
-        status.HTTP_401_UNAUTHORIZED, "Registration expired, sign in with Google again"
+    return api_error(
+        status.HTTP_401_UNAUTHORIZED,
+        ErrorCode.REGISTRATION_EXPIRED,
+        "Registration expired, sign in with Google again",
     )
 
 
 def dev_login_disabled() -> HTTPException:
+    # Без коду, рядком: відповідь має не відрізнятися від 404 для неіснуючого шляху
     return HTTPException(status.HTTP_404_NOT_FOUND, "Not Found")
 
 
 def email_required() -> HTTPException:
     return field_error(
-        status.HTTP_422_UNPROCESSABLE_CONTENT, "email", "email_required", "Email is required"
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "email",
+        ErrorCode.EMAIL_REQUIRED,
+        "Email is required",
     )
 
 
 def user_not_found() -> HTTPException:
-    return HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
+    return api_error(status.HTTP_404_NOT_FOUND, ErrorCode.USER_NOT_FOUND, "User not found")
 
 
 def user_already_registered() -> HTTPException:
-    return HTTPException(status.HTTP_409_CONFLICT, "User is already registered")
+    return api_error(
+        status.HTTP_409_CONFLICT, ErrorCode.USER_ALREADY_REGISTERED, "User is already registered"
+    )
 
 
 def nickname_taken() -> HTTPException:
     return field_error(
-        status.HTTP_409_CONFLICT, "nickname", "nickname_taken", "Nickname is already taken"
+        status.HTTP_409_CONFLICT, "nickname", ErrorCode.NICKNAME_TAKEN, "Nickname is already taken"
     )
 
 
 def city_not_found() -> HTTPException:
     return field_error(
-        status.HTTP_422_UNPROCESSABLE_CONTENT, "city_id", "city_not_found", "City not found"
+        status.HTTP_422_UNPROCESSABLE_CONTENT, "city_id", ErrorCode.CITY_NOT_FOUND, "City not found"
     )
 
 
@@ -54,48 +254,65 @@ def parental_consent_required() -> HTTPException:
     return field_error(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
         "birth_date",
-        "parental_consent_required",
+        ErrorCode.PARENTAL_CONSENT_REQUIRED,
         "Parental consent is required for users under 18",
     )
 
 
 def no_organization() -> HTTPException:
-    return HTTPException(status.HTTP_404_NOT_FOUND, "User does not belong to an organization")
+    return api_error(
+        status.HTTP_404_NOT_FOUND,
+        ErrorCode.NO_ORGANIZATION,
+        "User does not belong to an organization",
+    )
 
 
 def not_organization_member() -> HTTPException:
     # 404, а не 403: чужа організація для запиту не відрізняється від неіснуючої
-    return HTTPException(status.HTTP_404_NOT_FOUND, "User does not belong to this organization")
+    return api_error(
+        status.HTTP_404_NOT_FOUND,
+        ErrorCode.NOT_ORGANIZATION_MEMBER,
+        "User does not belong to this organization",
+    )
 
 
 def edrpou_taken() -> HTTPException:
     return field_error(
         status.HTTP_409_CONFLICT,
         "edrpou",
-        "edrpou_taken",
+        ErrorCode.EDRPOU_TAKEN,
         "Organization with this EDRPOU code is already registered",
     )
 
 
 def not_organization_editor() -> HTTPException:
-    return HTTPException(
-        status.HTTP_403_FORBIDDEN, "Only the owner or an admin can edit the organization"
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.NOT_ORGANIZATION_EDITOR,
+        "Only the owner or an admin can edit the organization",
     )
 
 
 def organization_blocked() -> HTTPException:
-    return HTTPException(status.HTTP_403_FORBIDDEN, "Organization is blocked")
+    return api_error(
+        status.HTTP_403_FORBIDDEN, ErrorCode.ORGANIZATION_BLOCKED, "Organization is blocked"
+    )
 
 
 def not_platform_admin() -> HTTPException:
-    return HTTPException(status.HTTP_403_FORBIDDEN, "Administrator access required")
+    return api_error(
+        status.HTTP_403_FORBIDDEN, ErrorCode.NOT_PLATFORM_ADMIN, "Administrator access required"
+    )
 
 
 def notification_not_found() -> HTTPException:
-    return HTTPException(status.HTTP_404_NOT_FOUND, "Notification not found")
+    return api_error(
+        status.HTTP_404_NOT_FOUND, ErrorCode.NOTIFICATION_NOT_FOUND, "Notification not found"
+    )
 
 
 def notification_organization_not_allowed() -> HTTPException:
+    # Стандартний код pydantic, як для зайвого параметра: фронтенд такого запиту не надсилає
     return HTTPException(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
         [
@@ -109,11 +326,17 @@ def notification_organization_not_allowed() -> HTTPException:
 
 
 def organization_not_found() -> HTTPException:
-    return HTTPException(status.HTTP_404_NOT_FOUND, "Organization not found")
+    return api_error(
+        status.HTTP_404_NOT_FOUND, ErrorCode.ORGANIZATION_NOT_FOUND, "Organization not found"
+    )
 
 
 def organization_already_reviewed() -> HTTPException:
-    return HTTPException(status.HTTP_409_CONFLICT, "Organization request has already been reviewed")
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.ORGANIZATION_ALREADY_REVIEWED,
+        "Organization request has already been reviewed",
+    )
 
 
 def organization_field_locked(field: str) -> HTTPException:
@@ -121,32 +344,48 @@ def organization_field_locked(field: str) -> HTTPException:
     return field_error(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
         field,
-        "field_locked",
+        ErrorCode.FIELD_LOCKED,
         "This field can be changed only after the organization was rejected",
     )
 
 
 def not_organization_owner() -> HTTPException:
-    return HTTPException(
-        status.HTTP_403_FORBIDDEN, "Only the organization owner can resubmit it for review"
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.NOT_ORGANIZATION_OWNER,
+        "Only the organization owner can resubmit it for review",
     )
 
 
 def organization_not_rejected() -> HTTPException:
-    return HTTPException(
-        status.HTTP_409_CONFLICT, "Only a rejected organization can be resubmitted for review"
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.ORGANIZATION_NOT_REJECTED,
+        "Only a rejected organization can be resubmitted for review",
     )
 
 
-def invalid_period(message: str) -> HTTPException:
-    return HTTPException(
+def invalid_period() -> HTTPException:
+    return api_error(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
-        [{"type": "invalid_period", "loc": ["query", "date_from"], "msg": message}],
+        ErrorCode.INVALID_PERIOD,
+        "date_from must not be later than date_to",
+        loc=["query", "date_from"],
+    )
+
+
+def period_too_long(max_days: int) -> HTTPException:
+    return api_error(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        ErrorCode.PERIOD_TOO_LONG,
+        f"Period must not exceed {max_days} days",
+        loc=["query", "date_from"],
+        ctx={"max_days": max_days},
     )
 
 
 def project_not_found() -> HTTPException:
-    return HTTPException(status.HTTP_404_NOT_FOUND, "Project not found")
+    return api_error(status.HTTP_404_NOT_FOUND, ErrorCode.PROJECT_NOT_FOUND, "Project not found")
 
 
 def membership_not_found(organization_id: int | None) -> HTTPException:
@@ -156,98 +395,136 @@ def membership_not_found(organization_id: int | None) -> HTTPException:
 
 def project_requires_organization() -> HTTPException:
     # 403, а не 404 як у no_organization(): дія заборонена, а не ресурс відсутній
-    return HTTPException(status.HTTP_403_FORBIDDEN, "User does not belong to an organization")
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.NO_ORGANIZATION,
+        "User does not belong to an organization",
+    )
 
 
 def project_requires_membership() -> HTTPException:
-    return HTTPException(status.HTTP_403_FORBIDDEN, "User does not belong to this organization")
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.NOT_ORGANIZATION_MEMBER,
+        "User does not belong to this organization",
+    )
 
 
 def not_project_manager() -> HTTPException:
-    return HTTPException(
-        status.HTTP_403_FORBIDDEN, "Only organization owner or admin can create projects"
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.NOT_PROJECT_MANAGER,
+        "Only organization owner or admin can create projects",
     )
 
 
 def organization_not_approved() -> HTTPException:
     # Чернетку може зберегти й організація, що чекає на схвалення, а публікувати — лише схвалена
-    return HTTPException(
-        status.HTTP_403_FORBIDDEN, "Only approved organizations can publish projects"
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.ORGANIZATION_NOT_APPROVED,
+        "Only approved organizations can publish projects",
     )
 
 
 def not_project_publisher() -> HTTPException:
-    return HTTPException(
-        status.HTTP_403_FORBIDDEN, "Only organization owner or admin can publish projects"
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.NOT_PROJECT_PUBLISHER,
+        "Only organization owner or admin can publish projects",
     )
 
 
 def project_not_draft() -> HTTPException:
-    return HTTPException(status.HTTP_409_CONFLICT, "Only a draft project can be published")
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.PROJECT_NOT_DRAFT,
+        "Only a draft project can be published",
+    )
 
 
 def not_project_editor() -> HTTPException:
-    return HTTPException(
-        status.HTTP_403_FORBIDDEN, "Only organization owner or admin can edit projects"
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.NOT_PROJECT_EDITOR,
+        "Only organization owner or admin can edit projects",
     )
 
 
 def not_project_canceller() -> HTTPException:
-    return HTTPException(
-        status.HTTP_403_FORBIDDEN, "Only organization owner or admin can cancel projects"
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.NOT_PROJECT_CANCELLER,
+        "Only organization owner or admin can cancel projects",
     )
 
 
 def not_project_completer() -> HTTPException:
-    return HTTPException(
-        status.HTTP_403_FORBIDDEN, "Only organization owner or admin can complete projects"
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.NOT_PROJECT_COMPLETER,
+        "Only organization owner or admin can complete projects",
     )
 
 
 def project_not_cancellable() -> HTTPException:
-    return HTTPException(
-        status.HTTP_409_CONFLICT, "Only a published project that has not finished can be cancelled"
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.PROJECT_NOT_CANCELLABLE,
+        "Only a published project that has not finished can be cancelled",
     )
 
 
 def project_not_completable() -> HTTPException:
-    return HTTPException(
-        status.HTTP_409_CONFLICT, "Only a published project that has not finished can be completed"
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.PROJECT_NOT_COMPLETABLE,
+        "Only a published project that has not finished can be completed",
     )
 
 
 def project_not_started() -> HTTPException:
-    return HTTPException(
-        status.HTTP_409_CONFLICT, "Project can be completed only after it has started"
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.PROJECT_NOT_STARTED,
+        "Project can be completed only after it has started",
     )
 
 
 def project_cancelled() -> HTTPException:
-    return HTTPException(status.HTTP_409_CONFLICT, "Project has been cancelled")
+    return api_error(
+        status.HTTP_409_CONFLICT, ErrorCode.PROJECT_CANCELLED, "Project has been cancelled"
+    )
 
 
 def project_not_editable() -> HTTPException:
-    return HTTPException(
-        status.HTTP_409_CONFLICT, "Completed or cancelled project cannot be edited"
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.PROJECT_NOT_EDITABLE,
+        "Completed or cancelled project cannot be edited",
     )
 
 
 # Помилки завантажених файлів — у форматі помилки поля file, як і решта помилок форм
 def file_too_large(max_bytes: int) -> HTTPException:
+    max_mb = max_bytes // (1024 * 1024)
     return field_error(
         status.HTTP_413_CONTENT_TOO_LARGE,
         "file",
-        "file_too_large",
-        f"File must be at most {max_bytes // (1024 * 1024)} MB",
+        ErrorCode.FILE_TOO_LARGE,
+        f"File must be at most {max_mb} MB",
+        ctx={"max_mb": max_mb},
     )
 
 
 def image_too_large(max_pixels: int) -> HTTPException:
+    max_megapixels = max_pixels // 1_000_000
     return field_error(
         status.HTTP_413_CONTENT_TOO_LARGE,
         "file",
-        "image_too_large",
-        f"Image must be at most {max_pixels // 1_000_000} megapixels",
+        ErrorCode.IMAGE_TOO_LARGE,
+        f"Image must be at most {max_megapixels} megapixels",
+        ctx={"max_megapixels": max_megapixels},
     )
 
 
@@ -255,20 +532,25 @@ def image_too_small(min_width: int, min_height: int) -> HTTPException:
     return field_error(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
         "file",
-        "image_too_small",
+        ErrorCode.IMAGE_TOO_SMALL,
         f"Image must be at least {min_width}×{min_height} px",
+        ctx={"min_width": min_width, "min_height": min_height},
     )
 
 
 def photo_requires_approval() -> HTTPException:
-    return HTTPException(
-        status.HTTP_403_FORBIDDEN, "Only approved organizations can upload project photos"
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.PHOTO_REQUIRES_APPROVAL,
+        "Only approved organizations can upload project photos",
     )
 
 
 def storage_full() -> HTTPException:
-    return HTTPException(
-        status.HTTP_507_INSUFFICIENT_STORAGE, "Not enough storage space for new photos"
+    return api_error(
+        status.HTTP_507_INSUFFICIENT_STORAGE,
+        ErrorCode.STORAGE_FULL,
+        "Not enough storage space for new photos",
     )
 
 
@@ -276,7 +558,7 @@ def unsupported_image() -> HTTPException:
     return field_error(
         status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
         "file",
-        "unsupported_image",
+        ErrorCode.UNSUPPORTED_IMAGE,
         "File must be a JPEG, PNG or WebP image",
     )
 
@@ -284,132 +566,175 @@ def unsupported_image() -> HTTPException:
 def project_hidden() -> HTTPException:
     # Прихований адміністратором проєкт заморожено: організація не змінює його, не розглядає
     # заявок і не нараховує годин, доки його не повернуть (задача 510)
-    return HTTPException(status.HTTP_409_CONFLICT, "Project is hidden by a platform administrator")
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.PROJECT_HIDDEN,
+        "Project is hidden by a platform administrator",
+    )
 
 
 def project_not_hideable() -> HTTPException:
-    return HTTPException(status.HTTP_409_CONFLICT, "Only a published project can be hidden")
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.PROJECT_NOT_HIDEABLE,
+        "Only a published project can be hidden",
+    )
 
 
 def project_not_hidden() -> HTTPException:
-    return HTTPException(status.HTTP_409_CONFLICT, "Project is not hidden")
+    return api_error(
+        status.HTTP_409_CONFLICT, ErrorCode.PROJECT_NOT_HIDDEN, "Project is not hidden"
+    )
 
 
 def organization_not_blockable() -> HTTPException:
-    return HTTPException(status.HTTP_409_CONFLICT, "Only an approved organization can be blocked")
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.ORGANIZATION_NOT_BLOCKABLE,
+        "Only an approved organization can be blocked",
+    )
 
 
 def organization_not_blocked() -> HTTPException:
-    return HTTPException(status.HTTP_409_CONFLICT, "Organization is not blocked")
+    return api_error(
+        status.HTTP_409_CONFLICT, ErrorCode.ORGANIZATION_NOT_BLOCKED, "Organization is not blocked"
+    )
 
 
 def capacity_below_accepted(accepted: int) -> HTTPException:
     return field_error(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
         "capacity",
-        "capacity_below_accepted",
+        ErrorCode.CAPACITY_BELOW_ACCEPTED,
         f"Capacity cannot be lower than the number of accepted participants ({accepted})",
+        ctx={"accepted": accepted},
     )
 
 
 def project_incomplete(validation_errors: list[dict[str, Any]]) -> HTTPException:
     """422 з помилками полів проєкту, яких бракує для публікації або які суперечать одне одному.
 
-    Формат — як у помилок валідації тіла запиту FastAPI (loc починається з "body"), і для
+    validation_errors — `ValidationError.errors()` з include_context і без input. Формат —
+    як у помилок валідації тіла запиту FastAPI (loc починається з "body"), і для
     створення опублікованого проєкту, і для публікації збереженої чернетки, і для
     редагування: форма проєкту на фронтенді розбирає їх однаково.
     """
-    return HTTPException(
-        status.HTTP_422_UNPROCESSABLE_CONTENT,
-        [
-            {"type": error["type"], "loc": ["body", *error["loc"]], "msg": error["msg"]}
-            for error in validation_errors
-        ],
-    )
+    detail = []
+    for error in validation_errors:
+        item: dict[str, Any] = {
+            "type": error["type"],
+            "loc": ["body", *error["loc"]],
+            "msg": error["msg"],
+        }
+        if error.get("ctx"):
+            # Ліміти стандартних перевірок pydantic бувають датами чи Decimal
+            item["ctx"] = jsonable_encoder(error["ctx"])
+        detail.append(item)
+    return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
 
 def already_organization_member() -> HTTPException:
-    return HTTPException(status.HTTP_409_CONFLICT, "User is already a member of this organization")
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.ALREADY_ORGANIZATION_MEMBER,
+        "User is already a member of this organization",
+    )
 
 
 def join_request_already_pending() -> HTTPException:
-    return HTTPException(
-        status.HTTP_409_CONFLICT, "Join request to this organization is already pending"
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.JOIN_REQUEST_ALREADY_PENDING,
+        "Join request to this organization is already pending",
     )
 
 
 def join_request_not_found() -> HTTPException:
-    return HTTPException(status.HTTP_404_NOT_FOUND, "Join request not found")
+    return api_error(
+        status.HTTP_404_NOT_FOUND, ErrorCode.JOIN_REQUEST_NOT_FOUND, "Join request not found"
+    )
 
 
 def not_join_request_reviewer() -> HTTPException:
-    return HTTPException(
-        status.HTTP_403_FORBIDDEN, "Only the owner or an admin can manage join requests"
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.NOT_JOIN_REQUEST_REVIEWER,
+        "Only the owner or an admin can manage join requests",
     )
 
 
 def join_request_already_reviewed() -> HTTPException:
-    return HTTPException(status.HTTP_409_CONFLICT, "Join request has already been reviewed")
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.JOIN_REQUEST_ALREADY_REVIEWED,
+        "Join request has already been reviewed",
+    )
 
 
 def join_request_cancelled() -> HTTPException:
-    return HTTPException(status.HTTP_409_CONFLICT, "Join request was cancelled by the volunteer")
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.JOIN_REQUEST_CANCELLED,
+        "Join request was cancelled by the volunteer",
+    )
 
 
 def project_already_started() -> HTTPException:
-    return HTTPException(status.HTTP_409_CONFLICT, "Project has already started")
-
-
-# Машинний код: за ним фронтенд відрізняє цей 409 від project_already_started
-CANCEL_WINDOW_CLOSED = "cancel_window_closed"
+    return api_error(
+        status.HTTP_409_CONFLICT, ErrorCode.PROJECT_ALREADY_STARTED, "Project has already started"
+    )
 
 
 def participation_cancel_closed() -> HTTPException:
     """Схвалену заявку вже не скасувати: до початку події менше години (issue #58)."""
-    return HTTPException(
+    return api_error(
         status.HTTP_409_CONFLICT,
-        [
-            {
-                "type": CANCEL_WINDOW_CLOSED,
-                "loc": [],
-                "msg": "Accepted participation can no longer be cancelled "
-                "less than 1 hour before the start",
-            }
-        ],
+        ErrorCode.CANCEL_WINDOW_CLOSED,
+        "Accepted participation can no longer be cancelled less than 1 hour before the start",
     )
 
 
 def project_not_open() -> HTTPException:
-    return HTTPException(status.HTTP_409_CONFLICT, "Project is not open for applications")
+    return api_error(
+        status.HTTP_409_CONFLICT, ErrorCode.PROJECT_NOT_OPEN, "Project is not open for applications"
+    )
 
 
 def project_full() -> HTTPException:
-    return HTTPException(status.HTTP_409_CONFLICT, "Project has no free places")
+    return api_error(status.HTTP_409_CONFLICT, ErrorCode.PROJECT_FULL, "Project has no free places")
 
 
 def organizer_cannot_apply() -> HTTPException:
-    return HTTPException(
-        status.HTTP_409_CONFLICT, "Organization owner or admin cannot apply to its own project"
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.ORGANIZER_CANNOT_APPLY,
+        "Organization owner or admin cannot apply to its own project",
     )
 
 
 def project_join_request_already_active() -> HTTPException:
-    return HTTPException(
-        status.HTTP_409_CONFLICT, "Join request to this project is already pending or accepted"
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.PROJECT_JOIN_REQUEST_ALREADY_ACTIVE,
+        "Join request to this project is already pending or accepted",
     )
 
 
 def reapply_too_soon(retry_after: int) -> HTTPException:
-    return HTTPException(
+    return api_error(
         status.HTTP_429_TOO_MANY_REQUESTS,
+        ErrorCode.REAPPLY_TOO_SOON,
         "Join request to this project was rejected recently, try again later",
+        ctx={"retry_after": retry_after},
         headers={"Retry-After": str(retry_after)},
     )
 
 
 def applicant_ignored() -> HTTPException:
-    return HTTPException(
-        status.HTTP_403_FORBIDDEN, "Organization does not accept join requests from this user"
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.APPLICANT_IGNORED,
+        "Organization does not accept join requests from this user",
     )
 
 
@@ -417,76 +742,101 @@ def ignore_requires_project_request() -> HTTPException:
     return field_error(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
         "ignore",
-        "ignore_not_supported",
+        ErrorCode.IGNORE_NOT_SUPPORTED,
         "Only volunteers who applied to a project can be ignored",
     )
 
 
 def ignored_user_not_found() -> HTTPException:
-    return HTTPException(status.HTTP_404_NOT_FOUND, "Ignored user not found")
+    return api_error(
+        status.HTTP_404_NOT_FOUND, ErrorCode.IGNORED_USER_NOT_FOUND, "Ignored user not found"
+    )
 
 
 def project_adult_only() -> HTTPException:
-    return HTTPException(status.HTTP_403_FORBIDDEN, "Project is for adults only")
+    return api_error(
+        status.HTTP_403_FORBIDDEN, ErrorCode.PROJECT_ADULT_ONLY, "Project is for adults only"
+    )
 
 
 def experience_level_too_low() -> HTTPException:
-    return HTTPException(status.HTTP_403_FORBIDDEN, "Experience level is too low for this project")
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.EXPERIENCE_LEVEL_TOO_LOW,
+        "Experience level is too low for this project",
+    )
 
 
 def applicant_not_adult() -> HTTPException:
-    return HTTPException(
-        status.HTTP_403_FORBIDDEN, "Volunteer will be under 18 on the day the project starts"
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.APPLICANT_NOT_ADULT,
+        "Volunteer will be under 18 on the day the project starts",
     )
 
 
 def applicant_level_too_low() -> HTTPException:
-    return HTTPException(
-        status.HTTP_403_FORBIDDEN, "Volunteer's experience level is too low for this project"
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.APPLICANT_LEVEL_TOO_LOW,
+        "Volunteer's experience level is too low for this project",
     )
 
 
 def participants_miss_requirements(count: int) -> HTTPException:
-    return HTTPException(
+    return api_error(
         status.HTTP_409_CONFLICT,
+        ErrorCode.PARTICIPANTS_MISS_REQUIREMENTS,
         f"Accepted participants would not meet the new requirements ({count})",
+        ctx={"count": count},
     )
 
 
 def applicant_already_member() -> HTTPException:
-    return HTTPException(
-        status.HTTP_409_CONFLICT, "Volunteer is already a member of this organization"
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.APPLICANT_ALREADY_MEMBER,
+        "Volunteer is already a member of this organization",
     )
 
 
 def not_attendance_manager() -> HTTPException:
-    return HTTPException(
-        status.HTTP_403_FORBIDDEN, "Only organization owner or admin can confirm attendance"
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.NOT_ATTENDANCE_MANAGER,
+        "Only organization owner or admin can confirm attendance",
     )
 
 
 def project_not_finished() -> HTTPException:
-    return HTTPException(
-        status.HTTP_409_CONFLICT, "Attendance can be confirmed only after the project has finished"
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.PROJECT_NOT_FINISHED,
+        "Attendance can be confirmed only after the project has finished",
     )
 
 
 def project_cancelled_no_attendance() -> HTTPException:
-    return HTTPException(
-        status.HTTP_409_CONFLICT, "Attendance cannot be confirmed for a cancelled project"
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.PROJECT_CANCELLED_NO_ATTENDANCE,
+        "Attendance cannot be confirmed for a cancelled project",
     )
 
 
 def attendance_not_found() -> HTTPException:
-    return HTTPException(status.HTTP_404_NOT_FOUND, "Attendance not found")
+    return api_error(
+        status.HTTP_404_NOT_FOUND, ErrorCode.ATTENDANCE_NOT_FOUND, "Attendance not found"
+    )
 
 
 def not_accepted_participants(user_ids: list[int]) -> HTTPException:
     return field_error(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
         "entries",
-        "not_accepted_participants",
+        ErrorCode.NOT_ACCEPTED_PARTICIPANTS,
         f"Users without an accepted application to this project: {user_ids}",
+        ctx={"user_ids": user_ids},
     )
 
 
@@ -494,8 +844,9 @@ def attendance_already_confirmed(user_ids: list[int]) -> HTTPException:
     return field_error(
         status.HTTP_409_CONFLICT,
         "entries",
-        "attendance_already_confirmed",
+        ErrorCode.ATTENDANCE_ALREADY_CONFIRMED,
         f"Attendance is already confirmed for users: {user_ids}",
+        ctx={"user_ids": user_ids},
     )
 
 
@@ -503,8 +854,10 @@ def attendance_already_confirmed(user_ids: list[int]) -> HTTPException:
 
 
 def not_role_manager() -> HTTPException:
-    return HTTPException(
-        status.HTTP_403_FORBIDDEN, "You do not have permission to manage roles in this organization"
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.NOT_ROLE_MANAGER,
+        "You do not have permission to manage roles in this organization",
     )
 
 
@@ -513,40 +866,52 @@ def permission_not_held() -> HTTPException:
     return field_error(
         status.HTTP_403_FORBIDDEN,
         "permissions",
-        "permission_not_held",
+        ErrorCode.PERMISSION_NOT_HELD,
         "You cannot grant permissions you do not have",
     )
 
 
 def role_above_actor() -> HTTPException:
-    return HTTPException(
-        status.HTTP_403_FORBIDDEN, "You cannot manage a role with permissions you do not have"
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.ROLE_ABOVE_ACTOR,
+        "You cannot manage a role with permissions you do not have",
     )
 
 
 def owner_role_immutable() -> HTTPException:
-    return HTTPException(
-        status.HTTP_403_FORBIDDEN, "The owner role cannot be changed, assigned or deleted"
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.OWNER_ROLE_IMMUTABLE,
+        "The owner role cannot be changed, assigned or deleted",
     )
 
 
 def owner_membership_immutable() -> HTTPException:
-    return HTTPException(status.HTTP_403_FORBIDDEN, "The owner's role cannot be changed")
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.OWNER_MEMBERSHIP_IMMUTABLE,
+        "The owner's role cannot be changed",
+    )
 
 
 def builtin_role_not_deletable() -> HTTPException:
-    return HTTPException(status.HTTP_403_FORBIDDEN, "Built-in roles cannot be deleted")
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.BUILTIN_ROLE_NOT_DELETABLE,
+        "Built-in roles cannot be deleted",
+    )
 
 
 def role_not_found() -> HTTPException:
-    return HTTPException(status.HTTP_404_NOT_FOUND, "Role not found")
+    return api_error(status.HTTP_404_NOT_FOUND, ErrorCode.ROLE_NOT_FOUND, "Role not found")
 
 
 def unknown_role() -> HTTPException:
     return field_error(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
         "role_id",
-        "role_not_found",
+        ErrorCode.ROLE_NOT_FOUND,
         "Role not found in this organization",
     )
 
@@ -555,97 +920,119 @@ def role_name_taken() -> HTTPException:
     return field_error(
         status.HTTP_409_CONFLICT,
         "name",
-        "role_name_taken",
+        ErrorCode.ROLE_NAME_TAKEN,
         "Organization already has a role with this name",
     )
 
 
 def too_many_roles(limit: int) -> HTTPException:
-    return HTTPException(
-        status.HTTP_409_CONFLICT, f"Organization cannot have more than {limit} custom roles"
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.TOO_MANY_ROLES,
+        f"Organization cannot have more than {limit} custom roles",
+        ctx={"limit": limit},
     )
 
 
 def member_not_found() -> HTTPException:
-    return HTTPException(status.HTTP_404_NOT_FOUND, "Member not found")
+    return api_error(status.HTTP_404_NOT_FOUND, ErrorCode.MEMBER_NOT_FOUND, "Member not found")
 
 
 # Склад організації (задача 505)
 
 
 def not_member_manager() -> HTTPException:
-    return HTTPException(
+    return api_error(
         status.HTTP_403_FORBIDDEN,
+        ErrorCode.NOT_MEMBER_MANAGER,
         "You do not have permission to manage members of this organization",
     )
 
 
 def owner_cannot_be_removed() -> HTTPException:
-    return HTTPException(
-        status.HTTP_403_FORBIDDEN, "The owner cannot be removed from the organization"
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.OWNER_CANNOT_BE_REMOVED,
+        "The owner cannot be removed from the organization",
     )
 
 
 def owner_cannot_leave() -> HTTPException:
-    return HTTPException(status.HTTP_403_FORBIDDEN, "The owner cannot leave the organization")
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.OWNER_CANNOT_LEAVE,
+        "The owner cannot leave the organization",
+    )
 
 
 def role_requires_organization_request() -> HTTPException:
     return field_error(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
         "role_id",
-        "role_not_supported",
+        ErrorCode.ROLE_NOT_SUPPORTED,
         "A role can be chosen only when accepting a request to join the organization",
     )
 
 
 def not_project_feedback_author() -> HTTPException:
-    return HTTPException(
+    return api_error(
         status.HTTP_403_FORBIDDEN,
+        ErrorCode.NOT_PROJECT_FEEDBACK_AUTHOR,
         "Only the participating volunteer can leave feedback about the project",
     )
 
 
 def not_volunteer_feedback_author() -> HTTPException:
-    return HTTPException(
+    return api_error(
         status.HTTP_403_FORBIDDEN,
+        ErrorCode.NOT_VOLUNTEER_FEEDBACK_AUTHOR,
         "You do not have permission to leave feedback about volunteers of this organization",
     )
 
 
 def feedback_about_self() -> HTTPException:
-    return HTTPException(status.HTTP_403_FORBIDDEN, "You cannot leave feedback about yourself")
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.FEEDBACK_ABOUT_SELF,
+        "You cannot leave feedback about yourself",
+    )
 
 
 def feedback_requires_hours() -> HTTPException:
-    return HTTPException(
+    return api_error(
         status.HTTP_409_CONFLICT,
+        ErrorCode.FEEDBACK_REQUIRES_HOURS,
         "Feedback can only be left when credited hours are greater than 0",
     )
 
 
 def feedback_already_exists() -> HTTPException:
-    return HTTPException(
+    return api_error(
         status.HTTP_409_CONFLICT,
+        ErrorCode.FEEDBACK_ALREADY_EXISTS,
         "Feedback for this side has already been submitted",
     )
 
 
 def attendance_volunteer_deleted() -> HTTPException:
-    return HTTPException(
+    return api_error(
         status.HTTP_409_CONFLICT,
+        ErrorCode.ATTENDANCE_VOLUNTEER_DELETED,
         "Cannot leave feedback for a deleted user",
     )
 
 
 def not_volunteer_feedback_viewer() -> HTTPException:
-    return HTTPException(
+    return api_error(
         status.HTTP_403_FORBIDDEN,
+        ErrorCode.NOT_VOLUNTEER_FEEDBACK_VIEWER,
         "You do not have permission to view feedback about this volunteer",
     )
 
 
 def not_volunteer_card_viewer() -> HTTPException:
-    return HTTPException(
-        status.HTTP_403_FORBIDDEN, "You do not have permission to view this volunteer"
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.NOT_VOLUNTEER_CARD_VIEWER,
+        "You do not have permission to view this volunteer",
     )
