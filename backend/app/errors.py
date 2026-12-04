@@ -179,6 +179,40 @@ def not_project_editor() -> HTTPException:
     )
 
 
+def not_project_canceller() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN, "Only organization owner or admin can cancel projects"
+    )
+
+
+def not_project_completer() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN, "Only organization owner or admin can complete projects"
+    )
+
+
+def project_not_cancellable() -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT, "Only a published project that has not finished can be cancelled"
+    )
+
+
+def project_not_completable() -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT, "Only a published project that has not finished can be completed"
+    )
+
+
+def project_not_started() -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT, "Project can be completed only after it has started"
+    )
+
+
+def project_cancelled() -> HTTPException:
+    return HTTPException(status.HTTP_409_CONFLICT, "Project has been cancelled")
+
+
 def project_not_editable() -> HTTPException:
     return HTTPException(
         status.HTTP_409_CONFLICT, "Completed or cancelled project cannot be edited"
@@ -595,4 +629,10 @@ def not_volunteer_feedback_viewer() -> HTTPException:
     return HTTPException(
         status.HTTP_403_FORBIDDEN,
         "You do not have permission to view feedback about this volunteer",
+    )
+
+
+def not_volunteer_card_viewer() -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN, "You do not have permission to view this volunteer"
     )

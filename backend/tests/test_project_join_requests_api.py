@@ -605,6 +605,20 @@ def test_grace_period_ends_at_start(client, db, make_project, setup) -> None:
     assert datetime.fromisoformat(body["cancel_deadline"]) == starts_at
 
 
+def test_cancelled_project_request_cannot_be_cancelled(client, db, make_project, setup) -> None:
+    # Скасований організацією проєкт: заявка лишається записом про те, хто збирався прийти
+    project_id = make_project(setup["org"], status=ProjectStatusEnum.cancelled)
+    add_request(
+        db, setup["org"], project_id, setup["volunteer"], status=JoinRequestStatusEnum.accepted
+    )
+    sign_in(client, setup["volunteer"])
+
+    body = client.get(status_url(project_id)).json()
+
+    assert (body["can_cancel"], body["cancel_deadline"]) == (False, None)
+    assert client.delete(my_request_url(project_id)).status_code == 409
+
+
 def test_status_reports_cancel_deadline(client, db, make_project, setup) -> None:
     starts_at = datetime.now(UTC) + timedelta(days=2)
     accepted_project = make_project(setup["org"], starts_at=starts_at)
