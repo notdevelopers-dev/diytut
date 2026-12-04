@@ -17,6 +17,7 @@ from app.models import (
     OrgMemberRoleEnum,
     OrgPermissionEnum,
     Project,
+    ProjectStatusEnum,
     User,
 )
 from app.notifications import (
@@ -228,10 +229,14 @@ async def _accept_into_organization(
 
 
 async def _check_project_decision(
-    db_session: AsyncSession, user_id: int, join_request: JoinRequest, data: JoinRequestReview
-) -> Project:
-    """Перевірки рішення щодо заявки на проєкт (R-24): схвалених не більше, ніж місць."""
-    project = await project_join_requests.lock_project(db_session, join_request.project_id)
+    db_session: AsyncSession,
+    user_id: int,
+    join_request: JoinRequest,
+    project: Project,
+    data: JoinRequestReview,
+) -> None:
+    """Перевірки рішення щодо заявки на проєкт (R-24): схвалених не більше, ніж місць.
+    Проєкт уже заблоковано."""
     # Прихований проєкт заморожено: заявку ні прийняти, ні відхилити
     project_join_requests.ensure_not_hidden(project)
     # Відхилити можна й заявку на проєкт, що вже почався, а прийняти — лише поки він відкритий
@@ -255,14 +260,14 @@ async def _check_project_decision(
             raise errors.project_full()
     if data.ignore:
         await project_join_requests.ignore_applicant(db_session, join_request, user_id)
-    return project
 
 
 async def review_join_request(
     db_session: AsyncSession, user_id: int, join_request_id: int, data: JoinRequestReview
 ) -> JoinRequest:
-    join_request = await _lock_join_request(db_session, join_request_id)
-    if join_request is None:
+    # Без блокування: лише щоб дізнатися організацію заявки, а вона не змінюється
+    found = await db_session.get(JoinRequest, join_request_id)
+    if found is None:
         raise errors.join_request_not_found()
     # Членство саме в організації заявки, а не в організації за замовчуванням: у
     # користувача їх може бути кілька. Блокування: роль і статус організації не
@@ -271,22 +276,33 @@ async def review_join_request(
     membership = await require_permission(
         db_session,
         user_id,
-        join_request.organization_id,
+        found.organization_id,
         OrgPermissionEnum.review_requests,
         errors.not_join_request_reviewer,
         lock=True,
         not_member=errors.join_request_not_found,
     )
+    # Заявку блокуємо лише після організації: скасування проєкту бере їх у тому ж порядку,
+    # тож розгляд і скасування не чекатимуть одне одного по колу
+    join_request = await _lock_join_request(db_session, join_request_id)
+    if join_request is None:
+        raise errors.join_request_not_found()
+    project = None
+    if join_request.target == JoinRequestTargetEnum.project:
+        project = await project_join_requests.lock_project(db_session, join_request.project_id)
+        # Раніше за статус заявки: скасування проєкту саме закриває заявки на розгляді, і
+        # «волонтер скасував заявку» було б неправдою
+        if project.status == ProjectStatusEnum.cancelled:
+            raise errors.project_cancelled()
     if join_request.status == JoinRequestStatusEnum.cancelled:
         raise errors.join_request_cancelled()
     if join_request.status != JoinRequestStatusEnum.pending:
         raise errors.join_request_already_reviewed()
 
-    project = None
-    if join_request.target == JoinRequestTargetEnum.project:
+    if project is not None:
         if data.role_id is not None:
             raise errors.role_requires_organization_request()
-        project = await _check_project_decision(db_session, user_id, join_request, data)
+        await _check_project_decision(db_session, user_id, join_request, project, data)
     elif data.ignore:
         raise errors.ignore_requires_project_request()
     elif data.status == JoinRequestStatusEnum.accepted:

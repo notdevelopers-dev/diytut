@@ -209,12 +209,12 @@ def test_stats_zero_approved_organizations_with_other_statuses(
     assert data["organizations_count"] == 0
 
 
-def test_stats_counts_only_published_projects(
+def test_stats_counts_published_and_completed_projects(
     client: TestClient, make_user, make_org, make_project
 ) -> None:
-    """Only projects with status == published are included in projects_count.
+    """projects_count — усі колись опубліковані проєкти: published і completed.
 
-    Draft, completed, and cancelled projects must be excluded.
+    Завершення кнопкою (completed) лічильник не зменшує; чернетки й скасовані не рахуються.
     """
     creator_id = make_user()
     org_id = make_org(created_by=creator_id, status=OrgStatusEnum.approved)
@@ -232,19 +232,19 @@ def test_stats_counts_only_published_projects(
 
     assert response.status_code == 200
     data = response.json()
-    assert data["projects_count"] == 2
+    assert data["projects_count"] == 3
 
 
 def test_stats_zero_published_projects_with_other_statuses(
     client: TestClient, make_user, make_org, make_project
 ) -> None:
-    """When only draft, completed, or cancelled projects exist, count is 0."""
+    """Лише чернетки, скасовані й приховані проєкти — лічильник 0."""
     creator_id = make_user()
     org_id = make_org(created_by=creator_id, status=OrgStatusEnum.approved)
 
     make_project(organization_id=org_id, status=ProjectStatusEnum.draft)
-    make_project(organization_id=org_id, status=ProjectStatusEnum.completed)
     make_project(organization_id=org_id, status=ProjectStatusEnum.cancelled)
+    make_project(organization_id=org_id, status=ProjectStatusEnum.hidden)
 
     response = client.get("/api/stats")
 
@@ -287,7 +287,7 @@ def test_stats_accurate_counts_full_scenario(
     assert data == {
         "volunteers_count": 4,
         "organizations_count": 2,
-        "projects_count": 3,
+        "projects_count": 4,
         "active_projects_count": 3,
         "total_hours": "0.00",
     }
@@ -380,7 +380,7 @@ def test_stats_active_projects_are_published_and_not_finished(
 
     data = client.get("/api/stats").json()
 
-    assert data["projects_count"] == 3
+    assert data["projects_count"] == 4
     assert data["active_projects_count"] == 2
 
 
@@ -484,8 +484,9 @@ def test_admin_stats_count_everything_by_status(
             "active": 1,
             "by_status": {
                 "draft": 1,
-                "published": 2,
-                "completed": 1,
+                # Опублікований із минулою подією рахується завершеним
+                "published": 1,
+                "completed": 2,
                 "cancelled": 1,
                 "hidden": 0,
             },

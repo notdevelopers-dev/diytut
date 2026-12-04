@@ -21,7 +21,7 @@ from app.models import (
 )
 from app.models.experience import ExperienceLevelEnum, level_for_hours
 from app.schemas.feedbacks import FeedbackOrganizationBrief
-from app.schemas.projects import EventDetails
+from app.schemas.projects import CURRENT_STATUS, EventDetails
 from app.schemas.users import MAX_BIGINT, _empty_to_none
 
 JoinRequestMessage = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
@@ -150,9 +150,29 @@ class JoinRequestProject(EventDetails):
     id: int
     organization_id: int
     title: str
-    status: ProjectStatusEnum
+    status: ProjectStatusEnum = Field(validation_alias=CURRENT_STATUS)
     is_online: bool
     city_id: int | None
+
+
+class ProjectParticipantRead(BaseModel):
+    """Учасник проєкту: волонтер зі схваленою заявкою, без контактів."""
+
+    user: ProjectJoinRequestApplicant
+    accepted_at: datetime | None
+
+    @classmethod
+    def from_request(
+        cls, join_request: JoinRequest, confirmed_hours: Decimal
+    ) -> ProjectParticipantRead:
+        request = ProjectJoinRequestRead.from_request(join_request, confirmed_hours)
+        return cls(user=request.user, accepted_at=request.reviewed_at)
+
+
+class ProjectParticipantPage(BaseModel):
+    items: list[ProjectParticipantRead]
+    # Скільки всього учасників, для пагінації
+    total: int
 
 
 class MyProjectJoinRequestRead(JoinRequestRead):

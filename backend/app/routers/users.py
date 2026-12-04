@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import CurrentUserId
 from app.db import DbSessionDep
 from app.models import User
-from app.schemas.attendances import MyAttendanceRead
+from app.schemas.attendances import MyHoursRead
 from app.schemas.feedbacks import VolunteerFeedbackItem, VolunteerFeedbackPage
 from app.schemas.join_requests import (
     MyProjectJoinRequestRead,
@@ -18,11 +18,12 @@ from app.schemas.projects import SHOW_DETAILS
 from app.schemas.users import (
     MAX_BIGINT,
     MAX_INT32,
+    HoursBalance,
     UserProfileRead,
     UserUpdate,
     VolunteerCardRead,
 )
-from app.services.attendances import list_my_attendances
+from app.services.attendances import get_my_hours
 from app.services.feedbacks import list_volunteer_feedbacks
 from app.services.organizations import get_user_memberships
 from app.services.project_join_requests import (
@@ -65,15 +66,18 @@ async def read_my_organizations(
     return [OrganizationMembership.from_membership(m) for m in memberships]
 
 
-@router.get("/me/attendances")
-async def read_my_attendances(
+@router.get("/me/hours")
+async def read_my_hours(
     db_session: DbSessionDep,
     user_id: CurrentUserId,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
-) -> list[MyAttendanceRead]:
-    attendances = await list_my_attendances(db_session, user_id, limit=limit, offset=offset)
-    return [MyAttendanceRead.model_validate(a) for a in attendances]
+) -> MyHoursRead:
+    hours, total, attendances = await get_my_hours(db_session, user_id, limit=limit, offset=offset)
+    return MyHoursRead.model_validate(
+        {**HoursBalance.from_hours(hours).model_dump(), "total": total, "items": attendances},
+        from_attributes=True,
+    )
 
 
 @router.get("/me/projects")

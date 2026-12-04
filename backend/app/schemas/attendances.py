@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.models import Attendance, JoinRequest
 from app.schemas.join_requests import JoinRequestApplicant
 from app.schemas.projects import MAX_VOLUNTEER_HOURS, VOLUNTEER_HOURS_DECIMAL_PLACES
-from app.schemas.users import MAX_BIGINT
+from app.schemas.users import MAX_BIGINT, HoursBalance
 
 # Більше не потрібно: список учасників теж віддається сторінками до 100, а довгий пакет
 # лише тримав би блокування проєкту
@@ -77,7 +77,7 @@ class MyAttendanceProject(BaseModel):
 
 
 class MyAttendanceRead(BaseModel):
-    """Рядок історії участі волонтера: скільки годин і за який проєкт йому нараховано (R-26)."""
+    """Рядок історії участі волонтера: скільки годин і за який проєкт йому нараховано."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -86,6 +86,14 @@ class MyAttendanceRead(BaseModel):
     confirmed_at: datetime
     updated_at: datetime
     project: MyAttendanceProject
+
+
+class MyHoursRead(HoursBalance):
+    """Баланс годин волонтера й сторінка історії участі, найновіші записи першими (R-26)."""
+
+    # Усього записів в історії: для пагінації
+    total: int
+    items: list[MyAttendanceRead]
 
 
 class ProjectParticipantAttendanceRead(BaseModel):

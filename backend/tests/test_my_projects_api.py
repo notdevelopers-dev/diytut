@@ -207,6 +207,9 @@ def test_completed_projects_with_hours_latest_first(
 
     assert ids(items) == [closed_early, unconfirmed, confirmed, hidden]
     assert [item["hours"] for item in items] == [None, None, "2.50", None]
+    # Статус з урахуванням часу: опублікований проєкт, подія якого минула, уже завершений
+    statuses = [item["project"]["status"] for item in items]
+    assert statuses == ["completed", "completed", "completed", "hidden"]
     project = items[2]["project"]
     assert project["title"] == "Прибирання парку"
     assert project["organization"] == {"id": org_id, "name": "Благодійний фонд"}
@@ -214,7 +217,9 @@ def test_completed_projects_with_hours_latest_first(
     assert project["details_hidden"] is False
     assert project["starts_at"] is not None and project["ends_at"] is not None
     # Подія, що ще триває, пройденою не стала
-    assert ids(my_projects(client, "upcoming")) == [running]
+    upcoming = my_projects(client, "upcoming")
+    assert ids(upcoming) == [running]
+    assert upcoming[0]["project"]["status"] == "published"
 
 
 def test_other_volunteers_records_are_not_shown(

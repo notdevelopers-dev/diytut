@@ -75,3 +75,43 @@ export interface ProjectJoinRequestStatus extends JoinRequest {
    */
   can_reapply_at: string | null
 }
+
+/**
+ * Власна заявка волонтера з GET /api/users/me/project-requests (MyProjectJoinRequestRead)
+ * разом із коротким описом проєкту. Точний час — лише після схвалення (R-22)
+ */
+export interface MyProjectJoinRequest extends JoinRequest {
+  project: {
+    id: number
+    organization_id: number
+    title: string
+    status: ProjectStatus
+    is_online: boolean
+    city_id: number | null
+    starts_at: string | null
+    ends_at: string | null
+    starts_on: string | null
+    ends_on: string | null
+    details_hidden: boolean
+  }
+}
+
+/** GET /api/projects/{id} (app.schemas.projects.ProjectRead): ще й зайняті місця */
+export interface ProjectDetail extends Project {
+  /** Скільки місць зайнято схваленими заявками; вільних — capacity - accepted_count */
+  accepted_count: number
+}
+
+/** Заявка на проєкт у кабінеті організації (ProjectJoinRequestRead) */
+export interface ProjectJoinRequest extends JoinRequest {
+  user: {
+    id: number
+    first_name: string | null
+    last_name: string
+    nickname: string | null
+    city_id: number | null
+    /** Decimal на бекенді приходить у JSON рядком, напр. "12.5" */
+    confirmed_hours: string
+    experience_level: ExperienceLevel
+  }
+}

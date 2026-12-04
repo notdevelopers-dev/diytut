@@ -6,6 +6,7 @@ from typing import Annotated, Any, ClassVar, Literal, Self
 
 from pydantic import (
     AfterValidator,
+    AliasChoices,
     BaseModel,
     ConfigDict,
     Field,
@@ -34,6 +35,11 @@ ProjectTitle = Annotated[
 ]
 ProjectDescription = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=10000)
+]
+
+
+CancelReason = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
 ]
 
 
@@ -412,6 +418,19 @@ def event_day(moment: datetime | None) -> date | None:
     return moment.astimezone(EVENT_TIMEZONE).date() if moment is not None else None
 
 
+# Звідки схема бере статус проєкту: з рядка БД — Project.current_status, а зі словника чи вже
+# зібраної схеми — звичайне поле status
+CURRENT_STATUS = AliasChoices("current_status", "status")
+
+
+class CancelProject(BaseModel):
+    """Скасування проєкту: причину бачать волонтери у сповіщенні й на сторінці проєкту."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: CancelReason
+
+
 class EventDetails(BaseModel):
     """Точні час і місце події (R-22) бачать лише учасники організації проєкту й волонтери
     зі схваленою заявкою на нього. Решта бачить тільки дні події й місто.
@@ -467,7 +486,8 @@ class ProjectListItem(EventDetails):
     # У чернетці може бути порожнім, як і поля нижче зі значенням None
     description: str | None = None
     city_id: int | None = None
-    status: ProjectStatusEnum
+    # З рядка БД береться current_status: опублікований проєкт після кінця події — completed
+    status: ProjectStatusEnum = Field(validation_alias=CURRENT_STATUS)
     created_at: datetime
     published_at: datetime | None = None
     is_online: bool = False
@@ -498,6 +518,9 @@ class ProjectRead(ProjectListItem):
     # Скільки місць уже зайнято схваленими заявками: вільних — capacity - accepted_count.
     # Форма редагування не дає зменшити capacity нижче цього числа (R-24)
     accepted_count: int
+    # Чому й коли організація скасувала проєкт; null, якщо його не скасовано
+    cancel_reason: str | None = None
+    cancelled_at: datetime | None = None
 
     @classmethod
     def from_project(
@@ -507,6 +530,7 @@ class ProjectRead(ProjectListItem):
         # exclude=True, з яких можуть обчислюватися інші, і нове поле мовчки загубилося б
         skipped = cls.DERIVED_FIELDS | {"accepted_count"}
         fields = {name: getattr(project, name) for name in cls.model_fields if name not in skipped}
+        fields["status"] = project.current_status
         return cls.model_validate(
             fields | {"accepted_count": accepted_count}, context={SHOW_DETAILS: show_details}
         )
