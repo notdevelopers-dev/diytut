@@ -8,7 +8,7 @@ import math
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from sqlalchemy import ColumnElement, and_, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on, insert
@@ -131,6 +131,49 @@ async def count_accepted(db_session: AsyncSession, project_id: int) -> int:
             JoinRequest.status == JoinRequestStatusEnum.accepted,
         )
     )
+
+
+# Схвалену заявку на проєкт можна скасувати не пізніше, ніж за стільки до початку події
+# (issue #58): організатор має час знайти заміну. Заявку на розгляді — до самого початку
+ACCEPTED_CANCEL_LEAD = timedelta(hours=1)
+# Пізно схвалену заявку (менш ніж за годину до початку) волонтер ще може скасувати
+# протягом стількох хвилин після схвалення, але не після початку: про схвалення він
+# дізнався лише щойно
+ACCEPTED_CANCEL_GRACE = timedelta(minutes=15)
+
+
+class CancelWindow(NamedTuple):
+    """Чи може волонтер скасувати заявку зараз і, для схваленої, до якого часу.
+
+    Для заявки на розгляді deadline — None: це був би час початку, а його точно бачать лише
+    підтверджені учасники (R-22).
+    """
+
+    can_cancel: bool
+    deadline: datetime | None
+
+
+def cancel_window(join_request: JoinRequest) -> CancelWindow:
+    """Вікно скасування заявки на проєкт (R-23, issue #58); проєкт має бути завантажений."""
+    project = join_request.project
+    # starts_at немає лише в чернетки, а заявок на чернетки не буває. Зі скасованого проєкту
+    # заявку не скасувати (409): вона лишається записом про те, хто збирався прийти
+    if (
+        join_request.project_id is None
+        or project.starts_at is None
+        or project.status == ProjectStatusEnum.cancelled
+    ):
+        return CancelWindow(can_cancel=False, deadline=None)
+    now = datetime.now(UTC)
+    if join_request.status == JoinRequestStatusEnum.pending:
+        return CancelWindow(can_cancel=now < project.starts_at, deadline=None)
+    if join_request.status == JoinRequestStatusEnum.accepted:
+        deadline = project.starts_at - ACCEPTED_CANCEL_LEAD
+        if join_request.reviewed_at is not None:
+            grace_until = min(join_request.reviewed_at + ACCEPTED_CANCEL_GRACE, project.starts_at)
+            deadline = max(deadline, grace_until)
+        return CancelWindow(can_cancel=now < deadline, deadline=deadline)
+    return CancelWindow(can_cancel=False, deadline=None)
 
 
 def is_open(project: Project) -> bool:
@@ -404,9 +447,10 @@ async def create_project_join_request(
 
 async def get_my_request_statuses(
     db_session: AsyncSession, user_id: int, project_ids: Iterable[int]
-) -> list[tuple[JoinRequest, datetime | None]]:
-    """Остання заявка користувача на кожен із проєктів, де вона є, і коли після відмови
-    можна подати нову (None — повторна заявка неможлива або не потрібна).
+) -> list[tuple[JoinRequest, datetime | None, CancelWindow]]:
+    """Остання заявка користувача на кожен із проєктів, де вона є, коли після відмови
+    можна подати нову (None — повторна заявка неможлива або не потрібна) і чи можна її
+    скасувати.
 
     Одним запитом для всіх карток сторінки, а не запитом на кожну.
     """
@@ -445,12 +489,14 @@ async def get_my_request_statuses(
             for request in rejected
             if request.organization_id not in ignored_organizations and request.project_id in times
         }
-    return [(request, reapply_at.get(request.project_id)) for request in latest]
+    return [
+        (request, reapply_at.get(request.project_id), cancel_window(request)) for request in latest
+    ]
 
 
 async def get_my_request_status(
     db_session: AsyncSession, user_id: int, project_id: int
-) -> tuple[JoinRequest, datetime | None]:
+) -> tuple[JoinRequest, datetime | None, CancelWindow]:
     """Остання заявка користувача на проєкт, хоч би яким був її статус."""
     statuses = await get_my_request_statuses(db_session, user_id, [project_id])
     if not statuses:
@@ -461,7 +507,11 @@ async def get_my_request_status(
 async def cancel_my_project_request(
     db_session: AsyncSession, user_id: int, project_id: int
 ) -> JoinRequest:
-    """Скасування заявки волонтером до початку події; схвалена заявка звільняє місце (R-23)."""
+    """Скасування заявки волонтером; схвалена заявка звільняє місце (R-23).
+
+    Заявку на розгляді — до початку події, схвалену — не пізніше ніж за годину до нього
+    (issue #58).
+    """
     # Блокування: скасування не перетнеться з рішенням організації щодо цієї ж заявки
     join_request = await db_session.scalar(
         project_requests()
@@ -484,6 +534,8 @@ async def cancel_my_project_request(
         raise errors.project_cancelled()
     if project.starts_at <= datetime.now(UTC):
         raise errors.project_already_started()
+    if not cancel_window(join_request).can_cancel:
+        raise errors.participation_cancel_closed()
 
     join_request.status = JoinRequestStatusEnum.cancelled
     await _notify_organizers(
@@ -503,9 +555,9 @@ async def cancel_my_project_request(
 
 async def list_my_project_requests(
     db_session: AsyncSession, user_id: int, *, limit: int, offset: int
-) -> tuple[list[JoinRequest], set[int]]:
-    """Заявки волонтера на проєкти, свіжіші спершу, та id проєктів, точний час яких він
-    бачить (R-22): зі схваленою заявкою чи як учасник організації."""
+) -> list[tuple[JoinRequest, bool, CancelWindow]]:
+    """Заявки волонтера на проєкти, свіжіші спершу: кожна з тим, чи бачить він точний час
+    проєкту (R-22: зі схваленою заявкою чи як учасник організації), і вікном скасування."""
     query = (
         project_requests()
         .options(joinedload(JoinRequest.project, innerjoin=True))
@@ -518,7 +570,10 @@ async def list_my_project_requests(
     visible = await projects_with_details(
         db_session, user_id, [request.project for request in join_requests]
     )
-    return join_requests, visible
+    return [
+        (request, request.project_id in visible, cancel_window(request))
+        for request in join_requests
+    ]
 
 
 async def list_participants(

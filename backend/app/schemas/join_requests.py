@@ -101,14 +101,23 @@ class ProjectJoinRequestStatusRead(JoinRequestRead):
     # Лише для відхиленої заявки: коли закінчиться пауза й можна подати нову. None —
     # повторна заявка неможлива (проєкт уже почався чи закритий) або не потрібна
     can_reapply_at: datetime | None
+    # Чи можна скасувати заявку зараз і, для схваленої, до якого часу (за годину до початку)
+    can_cancel: bool
+    cancel_deadline: datetime | None
 
     @classmethod
     def from_status(
-        cls, join_request: JoinRequest, can_reapply_at: datetime | None
+        cls,
+        join_request: JoinRequest,
+        can_reapply_at: datetime | None,
+        cancel: tuple[bool, datetime | None],
     ) -> ProjectJoinRequestStatusRead:
+        can_cancel, cancel_deadline = cancel
         return cls(
             **JoinRequestRead.model_validate(join_request).model_dump(),
             can_reapply_at=can_reapply_at,
+            can_cancel=can_cancel,
+            cancel_deadline=cancel_deadline,
         )
 
 
@@ -177,6 +186,26 @@ class ProjectParticipantPage(BaseModel):
 
 class MyProjectJoinRequestRead(JoinRequestRead):
     project: JoinRequestProject
+    # Як у ProjectJoinRequestStatusRead: для кнопки «Скасувати» на сторінці «Мої заявки»
+    can_cancel: bool
+    cancel_deadline: datetime | None
+
+    @classmethod
+    def from_request(
+        cls,
+        join_request: JoinRequest,
+        cancel: tuple[bool, datetime | None],
+        *,
+        show_details: bool,
+    ) -> MyProjectJoinRequestRead:
+        can_cancel, cancel_deadline = cancel
+        return cls(
+            **JoinRequestRead.model_validate(join_request).model_dump(),
+            # Точний час і місце — лише для доступних проєктів (R-22)
+            project=JoinRequestProject.for_viewer(join_request.project, show_details=show_details),
+            can_cancel=can_cancel,
+            cancel_deadline=cancel_deadline,
+        )
 
 
 class MyProjectsFilter(enum.StrEnum):

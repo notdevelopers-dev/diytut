@@ -6,6 +6,7 @@ import {
   useMyProjectRequests,
   useMyProjectRequestStatuses,
 } from '@/features/projects/hooks'
+import { KYIV_TIME_ZONE } from '@/lib/kyiv-time'
 import type { JoinRequestStatus } from '@/types/organization'
 
 const STATUS_BADGES: Record<
@@ -25,13 +26,13 @@ const formatDay = (day: string | null) => {
 }
 
 const kyivDate = new Intl.DateTimeFormat('uk-UA', {
-  timeZone: 'Europe/Kyiv',
+  timeZone: KYIV_TIME_ZONE,
   day: '2-digit',
   month: '2-digit',
   year: 'numeric',
 })
 const kyivTime = new Intl.DateTimeFormat('uk-UA', {
-  timeZone: 'Europe/Kyiv',
+  timeZone: KYIV_TIME_ZONE,
   hour: '2-digit',
   minute: '2-digit',
 })

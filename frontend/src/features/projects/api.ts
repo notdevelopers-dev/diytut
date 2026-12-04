@@ -20,6 +20,12 @@ export interface FetchProjectsParams {
   categories?: ProjectCategory[]
   /** Проєкти з будь-яким із цих хештегів (без «#») */
   tags?: string[]
+  /**
+   * Проміжок часу (ISO 8601 з поясом): події, що відбуваються в ньому хоча б частково
+   * (ends_at > date_from, starts_at <= date_to)
+   */
+  date_from?: string | null
+  date_to?: string | null
   limit?: number
   offset?: number
 }
@@ -36,6 +42,8 @@ export const fetchProjects = async (
       // Масиви йдуть як ?tags=a&tags=b (paramsSerializer у lib/api-client)
       ...(params?.categories?.length ? { categories: params.categories } : {}),
       ...(params?.tags?.length ? { tags: params.tags } : {}),
+      ...(params?.date_from ? { date_from: params.date_from } : {}),
+      ...(params?.date_to ? { date_to: params.date_to } : {}),
       ...(params?.limit ? { limit: params.limit } : {}),
       ...(params?.offset ? { offset: params.offset } : {}),
     },

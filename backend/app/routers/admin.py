@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, Path, Query, status
@@ -11,7 +11,6 @@ from app.schemas.admin import (
     AdminActionRead,
     AdminProjectListItem,
     AdminProjectPage,
-    DailyLogins,
     LoginEventPage,
     LoginEventRead,
     LoginStats,
@@ -195,23 +194,7 @@ async def platform_stats(db_session: DbSessionDep) -> AdminStatsRead:
 async def login_stats(
     db_session: DbSessionDep, date_from: date | None = None, date_to: date | None = None
 ) -> LoginStats:
-    date_from, date_to = await logins_service.resolve_period(db_session, date_from, date_to)
-    total, unique_users, by_day = await logins_service.get_login_stats(
-        db_session, date_from, date_to
-    )
-    days = []
-    for shift in range((date_to - date_from).days + 1):
-        day = date_from + timedelta(days=shift)
-        logins, users = by_day.get(day, (0, 0))
-        days.append(DailyLogins(date=day, logins=logins, unique_users=users))
-    return LoginStats(
-        date_from=date_from,
-        date_to=date_to,
-        timezone=logins_service.STATS_TIMEZONE,
-        total_logins=total,
-        unique_users=unique_users,
-        days=days,
-    )
+    return await logins_service.get_login_stats(db_session, date_from, date_to)
 
 
 @router.get("/stats/logins/recent")

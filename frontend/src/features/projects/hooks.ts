@@ -60,6 +60,9 @@ export interface ProjectFilters {
   query: string
   cityId: number | null
   categories: ProjectCategory[]
+  /** Проміжок часу події (ISO 8601); null — без межі */
+  dateFrom?: string | null
+  dateTo?: string | null
 }
 
 /**
@@ -67,7 +70,7 @@ export interface ProjectFilters {
  * бекенд. Довантажувати є що, поки показано менше, ніж total.
  */
 export const useProjects = (
-  { query, cityId, categories }: ProjectFilters,
+  { query, cityId, categories, dateFrom = null, dateTo = null }: ProjectFilters,
   pageSize = PROJECTS_PAGE_SIZE,
 ) => {
   const { search, tags } = parseSearchQuery(query)
@@ -77,7 +80,15 @@ export const useProjects = (
     queryKey: [
       'projects',
       'list',
-      { search, tags, cityId, categories: sortedCategories, pageSize },
+      {
+        search,
+        tags,
+        cityId,
+        categories: sortedCategories,
+        dateFrom,
+        dateTo,
+        pageSize,
+      },
     ],
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
@@ -86,6 +97,8 @@ export const useProjects = (
         tags,
         city_id: cityId,
         categories: sortedCategories,
+        date_from: dateFrom,
+        date_to: dateTo,
         limit: pageSize,
         offset: pageParam,
       }),
@@ -175,6 +188,9 @@ const putStatus = (queryClient: QueryClient, joinRequest: JoinRequest) => {
   const status: ProjectJoinRequestStatus = {
     ...joinRequest,
     can_reapply_at: null,
+    // Щойно подану ще можна скасувати; точний дедлайн прийде з наступним запитом статусу
+    can_cancel: joinRequest.status === 'pending',
+    cancel_deadline: null,
   }
   for (const [key, data] of queryClient.getQueriesData<
     ProjectJoinRequestStatus[]

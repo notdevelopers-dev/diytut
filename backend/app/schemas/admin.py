@@ -155,6 +155,13 @@ class DailyLogins(BaseModel):
     unique_users: int
 
 
+class HourlyLogins(BaseModel):
+    # Година доби за STATS_TIMEZONE: 0 — з 00:00 до 01:00
+    hour: int
+    logins: int
+    unique_users: int
+
+
 class LoginStats(BaseModel):
     date_from: date
     date_to: date
@@ -163,6 +170,8 @@ class LoginStats(BaseModel):
     unique_users: int
     # Кожен день періоду, зокрема дні без входів
     days: list[DailyLogins]
+    # Лише для періоду з одного дня: усі 24 години, зокрема без входів; інакше null
+    hours: list[HourlyLogins] | None
 
 
 class LoginUser(BaseModel):

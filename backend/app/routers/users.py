@@ -105,15 +105,10 @@ async def read_my_project_requests(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> list[MyProjectJoinRequestRead]:
-    join_requests, visible = await list_my_project_requests(
-        db_session, user_id, limit=limit, offset=offset
-    )
-    # Контекст доходить до вкладеного project: точний час — лише для доступних проєктів
+    requests = await list_my_project_requests(db_session, user_id, limit=limit, offset=offset)
     return [
-        MyProjectJoinRequestRead.model_validate(
-            request, context={SHOW_DETAILS: request.project_id in visible}
-        )
-        for request in join_requests
+        MyProjectJoinRequestRead.from_request(request, cancel, show_details=show_details)
+        for request, show_details, cancel in requests
     ]
 
 

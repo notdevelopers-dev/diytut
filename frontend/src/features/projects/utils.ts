@@ -1,5 +1,11 @@
 import { isAxiosError } from 'axios'
-import { getApiErrorMessage, getErrorStatus } from '@/lib/errors'
+import {
+  getApiErrorMessage,
+  getApiErrorTypes,
+  getErrorStatus,
+} from '@/lib/errors'
+import { CANCEL_CLOSED_TEXT } from '@/features/projects/cancelWindow'
+import { KYIV_TIME_ZONE } from '@/lib/kyiv-time'
 import type { ExperienceLevel, ProjectCategory } from '@/types/project'
 
 /** Назви рівнів досвіду з документа скоупу (R-27) */
@@ -98,7 +104,11 @@ export const projectJoinErrorText = (error: unknown) => {
 export const projectCancelErrorText = (error: unknown) => {
   switch (getErrorStatus(error)) {
     case 409:
-      return 'Проєкт уже розпочався: скасувати запит не можна.'
+      // Два різні 409: вікно скасування минуло (cancel_window_closed) чи подія почалася
+      // (README бекенду, DELETE /projects/{id}/my-request)
+      return getApiErrorTypes(error).includes('cancel_window_closed')
+        ? `${CANCEL_CLOSED_TEXT}.`
+        : 'Проєкт уже розпочався: скасувати запит не можна.'
     case 404:
       return 'Активного запиту вже немає.'
     default:
@@ -106,9 +116,7 @@ export const projectCancelErrorText = (error: unknown) => {
   }
 }
 
-/** Події відбуваються в Україні: дні й час показуємо за київським часом, як бекенд */
-const EVENT_TIME_ZONE = 'Europe/Kyiv'
-
+// Події відбуваються в Україні: дні й час показуємо за київським часом, як бекенд
 /** День події: «2026-11-30» (starts_on) чи ISO-момент (starts_at) → Date для формату */
 const toEventDate = (value: string) =>
   // Дата без часу — це вже київський день: беремо полудень UTC, щоб пояс не зсунув
@@ -119,13 +127,13 @@ const toEventDate = (value: string) =>
 const dayFormat = new Intl.DateTimeFormat('uk-UA', {
   day: 'numeric',
   month: 'long',
-  timeZone: EVENT_TIME_ZONE,
+  timeZone: KYIV_TIME_ZONE,
 })
 
 const timeFormat = new Intl.DateTimeFormat('uk-UA', {
   hour: '2-digit',
   minute: '2-digit',
-  timeZone: EVENT_TIME_ZONE,
+  timeZone: KYIV_TIME_ZONE,
 })
 
 /** «30 листопада» або «30 листопада – 2 грудня» для багатоденної події */

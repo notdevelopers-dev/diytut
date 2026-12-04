@@ -68,7 +68,8 @@ export interface Project {
 }
 
 /** Стан кнопки на картці (app.schemas.join_requests.ProjectJoinRequestStatusRead) */
-export interface ProjectJoinRequestStatus extends JoinRequest {
+export interface ProjectJoinRequestStatus
+  extends JoinRequest, ProjectCancelWindow {
   /**
    * Лише для відхиленої заявки: коли закінчиться пауза й можна подати нову (ISO).
    * `null` — повторна заявка неможлива
@@ -80,7 +81,7 @@ export interface ProjectJoinRequestStatus extends JoinRequest {
  * Власна заявка волонтера з GET /api/users/me/project-requests (MyProjectJoinRequestRead)
  * разом із коротким описом проєкту. Точний час — лише після схвалення (R-22)
  */
-export interface MyProjectJoinRequest extends JoinRequest {
+export interface MyProjectJoinRequest extends JoinRequest, ProjectCancelWindow {
   project: {
     id: number
     organization_id: number
@@ -114,4 +115,16 @@ export interface ProjectJoinRequest extends JoinRequest {
     confirmed_hours: string
     experience_level: ExperienceLevel
   }
+}
+
+/**
+ * Чи можна скасувати заявку на проєкт (issue #58): на розгляді — до початку події,
+ * схвалену — не пізніше ніж за годину до нього. Є в GET /projects/{id}/my-request-status,
+ * /projects/my-request-statuses і /users/me/project-requests.
+ */
+export interface ProjectCancelWindow {
+  /** Чи можна скасувати зараз (на момент відповіді) */
+  can_cancel: boolean
+  /** Лише для схваленої: до якого часу (ISO); для заявки на розгляді — null (R-22) */
+  cancel_deadline: string | null
 }
