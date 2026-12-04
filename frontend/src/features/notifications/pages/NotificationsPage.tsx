@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { pluralUk } from '@/lib/plural'
 import { useMarkAllRead, useNotifications, useUnreadCount } from '../hooks'
 import { NotificationItem } from '../components/NotificationItem'
+import { UnreadElsewhereLinks } from '../components/UnreadElsewhereLinks'
 
 type Tab = 'all' | 'unread'
 type Sort = 'newest' | 'oldest'
@@ -17,7 +18,9 @@ const pluralNew = (n: number) =>
  */
 export const NotificationsPage = () => {
   const [tab, setTab] = useState<Tab>('all')
-  const all = useNotifications()
+  // Кожен список вантажиться й опитується, лише поки відкрита його вкладка; дані іншої
+  // лишаються в кеші (для лічильника «Усі»)
+  const all = useNotifications({ enabled: tab === 'all' })
   // «Непрочитані» фільтрує бекенд: серед перших 50 завантажених їх може й не бути
   const unread = useNotifications({ unread: true, enabled: tab === 'unread' })
   const {
@@ -76,7 +79,10 @@ export const NotificationsPage = () => {
               ? `${pluralNew(unreadCount)} чекають на вас`
               : 'Нових сповіщень немає'}
           </p>
-          {elsewhere && <p className="text-xs text-[#8B99AA]">{elsewhere}</p>}
+          <UnreadElsewhereLinks
+            items={elsewhere}
+            className="text-xs text-[#5F6F82]"
+          />
         </div>
         <button
           type="button"

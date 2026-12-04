@@ -90,35 +90,46 @@ export const unreadFor = (
 const pluralUnread = (n: number) =>
   `${n} ${pluralUk(n, 'непрочитане', 'непрочитані', 'непрочитаних')}`
 
+/** Інший кабінет із непрочитаними: куди перемкнутися й що написати на кнопці */
+export interface UnreadElsewhere {
+  /** null — профіль волонтера, id — кабінет цієї організації */
+  organizationId: number | null
+  /** «2 непрочитані у профілі волонтера», «1 непрочитане в «Фонд Добро»» */
+  label: string
+}
+
 /**
- * Підказка про нове в інших кабінетах: сповіщення ділимо за кабінетами, тож без неї
- * волонтер не дізнався б про нову заявку до організації, поки не перемкнув режим.
+ * Нове в інших кабінетах: сповіщення ділимо за кабінетами, тож без цього волонтер не
+ * дізнався б про нову заявку до організації (а адміністратор платформи в режимі
+ * організації — про нову організацію), поки не перемкнув режим. Профіль волонтера
+ * першим, далі організації; назви — з членств користувача.
  */
-export const describeUnreadElsewhere = (
+export const getUnreadElsewhere = (
   counts: UnreadCount,
   audience: NotificationAudience,
-): string | null => {
-  const personal = inAudience(audience, null) ? 0 : counts.personal
-  const organizations = counts.organizations.filter(
-    (item) => !inAudience(audience, item.organization_id),
-  )
-  const inOrganizations = organizations.reduce(
-    (sum, item) => sum + item.count,
-    0,
-  )
-  const parts: string[] = []
-  if (personal > 0) parts.push(`${pluralUnread(personal)} у профілі волонтера`)
-  if (inOrganizations > 0) {
-    const where =
-      audience.kind === 'organization'
-        ? 'в інших організаціях'
-        : organizations.length === 1
-          ? 'у кабінеті організації'
-          : 'у кабінетах організацій'
-    parts.push(`${pluralUnread(inOrganizations)} ${where}`)
+  organizationNames: ReadonlyMap<number, string>,
+): UnreadElsewhere[] => {
+  const items: UnreadElsewhere[] = []
+  if (!inAudience(audience, null) && counts.personal > 0) {
+    items.push({
+      organizationId: null,
+      label: `${pluralUnread(counts.personal)} у профілі волонтера`,
+    })
   }
-  return parts.length > 0 ? `Ще ${parts.join(' і ')}` : null
+  for (const item of counts.organizations) {
+    if (inAudience(audience, item.organization_id)) continue
+    const name = organizationNames.get(item.organization_id)
+    items.push({
+      organizationId: item.organization_id,
+      label: `${pluralUnread(item.count)} ${name ? `в «${name}»` : 'у кабінеті організації'}`,
+    })
+  }
+  return items
 }
+
+/** Те саме одним реченням, для aria-label дзвіночка */
+export const describeUnreadElsewhere = (items: UnreadElsewhere[]) =>
+  items.length > 0 ? `Ще ${items.map((item) => item.label).join(' і ')}` : null
 
 /** 2026-11-18T10:42:00Z → «18.11.2026» і «12:42» (час користувача) */
 export const formatNotificationDate = (iso: string) => {

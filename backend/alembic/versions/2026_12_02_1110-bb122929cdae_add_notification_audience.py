@@ -65,16 +65,17 @@ def upgrade() -> None:
         ["user_id", "is_read", "audience_organization_id"],
     )
 
-    # Сповіщення для організації — лише тим, хто досі її учасник: колишньому учаснику кабінету
-    # не відкрити, тож його сповіщення лишаються особистими, де він їх і бачив досі
+    # Кабінет — усім сповіщенням організації, навіть якщо адресат уже не її учасник: такі API
+    # не віддає (лише організацій, де користувач учасник зараз), як і сповіщення кабінету,
+    # що лишились би після виходу. Особистими вони вели б у кабінет, якого не відкрити.
+    # Не видаляємо: відкат повертає все як було. Організація має існувати (зовнішній ключ)
     op.execute(
         sa.text(
             """
             UPDATE notifications AS n
-            SET audience_organization_id = m.organization_id
-            FROM organization_members AS m
-            WHERE m.organization_id = (n.payload ->> 'organization_id')::bigint
-              AND m.user_id = n.user_id
+            SET audience_organization_id = o.id
+            FROM organizations AS o
+            WHERE o.id = (n.payload ->> 'organization_id')::bigint
               AND (
                 n.type::text IN :organization_types
                 OR (n.type::text = 'project_deleted' AND n.message LIKE :project_deleted)

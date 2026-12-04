@@ -8,6 +8,8 @@ import {
 import type { InfiniteData, QueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth/hooks'
 import {
+  setProfileMode,
+  switchToOrganization,
   useActiveOrganization,
   useProfileMode,
 } from '@/features/users/profileMode'
@@ -24,12 +26,7 @@ import type {
   NotificationAudience,
   UnreadCount,
 } from './types'
-import {
-  describeUnreadElsewhere,
-  inAudience,
-  mapUnread,
-  unreadFor,
-} from './utils'
+import { getUnreadElsewhere, inAudience, mapUnread, unreadFor } from './utils'
 
 export const NOTIFICATIONS_QUERY_KEY = ['notifications'] as const
 const UNREAD_COUNT_QUERY_KEY = [
@@ -86,11 +83,30 @@ export const useUnreadCount = () => {
     enabled: useNotificationsEnabled(),
     refetchInterval: REFRESH_MS,
   })
+  const { organizations } = useActiveOrganization()
+  const elsewhere = useMemo(
+    () =>
+      data
+        ? getUnreadElsewhere(
+            data,
+            audience,
+            new Map(organizations.map((org) => [org.id, org.name])),
+          )
+        : [],
+    [data, audience, organizations],
+  )
   return {
     // undefined — ще не відомо (вантажиться чи запит не вдався), а не «нуль»
     current: data ? unreadFor(data, audience) : undefined,
-    elsewhere: data ? describeUnreadElsewhere(data, audience) : null,
+    /** Інші кабінети з непрочитаними (для кнопок перемикання) */
+    elsewhere,
   }
+}
+
+/** Перемкнути режим на кабінет: null — профіль волонтера, id — ця організація */
+export const openNotificationCabinet = (organizationId: number | null) => {
+  if (organizationId === null) setProfileMode('volunteer')
+  else switchToOrganization(organizationId)
 }
 
 /**
@@ -116,8 +132,12 @@ export const useNotifications = ({ unread = false, enabled = true } = {}) => {
         ? pages.length * NOTIFICATIONS_PAGE_SIZE
         : undefined,
     enabled: isAllowed && enabled,
-    // Опитується лише поки список на екрані (випадний список чи сторінка)
-    refetchInterval: REFRESH_MS,
+    // Опитується лише поки список на екрані (випадний список чи сторінка) і лише перша
+    // сторінка: оновлення перезавантажує всі довантажені сторінки, і після «Показати ще»
+    // кожне опитування коштувало б дедалі більше запитів зі спільного ліміту nginx. Про нове
+    // тоді однаково скаже лічильник у шапці
+    refetchInterval: (query) =>
+      (query.state.data?.pages.length ?? 0) > 1 ? false : REFRESH_MS,
   })
   const items = useMemo(() => query.data?.pages.flat() ?? [], [query.data])
   return { ...query, items, audience }

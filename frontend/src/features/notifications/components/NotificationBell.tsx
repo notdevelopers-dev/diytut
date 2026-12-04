@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react'
 import bellIcon from '@/assets/icons/notifications/bell.svg'
 import { useAuth } from '@/features/auth/hooks'
 import { useUnreadCount } from '../hooks'
+import { describeUnreadElsewhere } from '../utils'
 import { NotificationsDropdown } from './NotificationsDropdown'
 
 /** Ширина списку й відступ від країв екрана */
@@ -80,7 +81,7 @@ export const NotificationBell = () => {
           unreadCount > 0
             ? `Сповіщення: ${unreadCount} непрочитаних`
             : 'Сповіщення',
-          elsewhere,
+          describeUnreadElsewhere(elsewhere),
         ]
           .filter(Boolean)
           .join('. ')}
@@ -95,7 +96,7 @@ export const NotificationBell = () => {
           </span>
         ) : (
           // Нове лише в іншому кабінеті: крапка без числа, подробиці — у списку
-          elsewhere && (
+          elsewhere.length > 0 && (
             <span
               aria-hidden="true"
               className="absolute -top-1 -right-1 size-2.5 rounded-full border border-white bg-main"

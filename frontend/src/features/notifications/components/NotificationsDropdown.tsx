@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { useMarkAllRead, useNotifications, useUnreadCount } from '../hooks'
 import { NotificationItem } from './NotificationItem'
+import { UnreadElsewhereLinks } from './UnreadElsewhereLinks'
 
 /** Скільки останніх сповіщень показувати у випадному списку */
 const DROPDOWN_LIMIT = 6
@@ -46,11 +47,10 @@ export const NotificationsDropdown = ({
         </button>
       </div>
 
-      {elsewhere && (
-        <p className="border-b-2 border-[#DCECFF] bg-[#F3F8FF] px-4 py-2 text-xs text-[#5F6F82]">
-          {elsewhere}
-        </p>
-      )}
+      <UnreadElsewhereLinks
+        items={elsewhere}
+        className="border-b-2 border-[#DCECFF] bg-[#F3F8FF] px-4 py-2 text-xs text-[#5F6F82]"
+      />
 
       <div className="flex-1 divide-y divide-[#EEF4FB] overflow-y-auto">
         {isLoading ? (
