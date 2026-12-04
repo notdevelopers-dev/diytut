@@ -26,6 +26,10 @@ export interface FetchProjectsParams {
    */
   date_from?: string | null
   date_to?: string | null
+  /** true — лише 18+, false — лише відкриті для неповнолітніх; null — усі */
+  is_adult_only?: boolean | null
+  /** Проєкти, на які може подати заявку волонтер цього рівня (вимога не вища) */
+  experience_level?: ExperienceLevel | null
   limit?: number
   offset?: number
 }
@@ -44,6 +48,13 @@ export const fetchProjects = async (
       ...(params?.tags?.length ? { tags: params.tags } : {}),
       ...(params?.date_from ? { date_from: params.date_from } : {}),
       ...(params?.date_to ? { date_to: params.date_to } : {}),
+      // false — теж фільтр («лише відкриті для неповнолітніх»), тож перевіряємо тип
+      ...(typeof params?.is_adult_only === 'boolean'
+        ? { is_adult_only: params.is_adult_only }
+        : {}),
+      ...(params?.experience_level
+        ? { experience_level: params.experience_level }
+        : {}),
       ...(params?.limit ? { limit: params.limit } : {}),
       ...(params?.offset ? { offset: params.offset } : {}),
     },

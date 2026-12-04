@@ -1,8 +1,16 @@
-import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { inputClass } from '@/components/ui/formStyles'
+import { useEffect, useMemo, useState } from 'react'
+import { useLocation, useSearchParams } from 'react-router-dom'
+import { inputClass, selectClass } from '@/components/ui/formStyles'
 import { CityCombobox } from '@/features/cities/components/CityCombobox'
 import { useCities } from '@/features/cities/hooks'
+import {
+  catalogSearchParams,
+  EMPTY_EDGE,
+  isCompleteDate,
+  isExperienceLevel,
+  parseCatalogFilters,
+  type PeriodEdge,
+} from '@/features/projects/catalogFilters'
 import {
   ProjectCard,
   ProjectCardSkeleton,
@@ -14,13 +22,10 @@ import {
   useOrganizationNames,
   useProjects,
 } from '@/features/projects/hooks'
-import { isProjectCategory } from '@/features/projects/utils'
+import { EXPERIENCE_LABELS } from '@/features/projects/utils'
 import { useDebounce } from '@/hooks/useDebounce'
 import { kyivToIso } from '@/lib/kyiv-time'
-import type { ProjectCategory } from '@/types/project'
-
-/** Раніші роки в фільтрі — це недонабраний рік, а не справжня межа */
-const MIN_FILTER_YEAR = 2000
+import type { ExperienceLevel, ProjectCategory } from '@/types/project'
 
 /**
  * Дата й час із полів форми → ISO 8601 в UTC для бекенду. Час — київський, як і час
@@ -28,19 +33,25 @@ const MIN_FILTER_YEAR = 2000
  * «до» — кінець дня.
  */
 const toIso = ({ date, time }: PeriodEdge, edge: 'start' | 'end') => {
-  // Поки рік набирають, поле дати віддає проміжні «0002-…», «0020-…»: їх не надсилаємо
-  if (!date || Number(date.slice(0, 4)) < MIN_FILTER_YEAR) return null
+  if (!isCompleteDate(date)) return null
   const fallback = edge === 'start' ? '00:00' : '23:59:59.999'
   return kyivToIso(date, time || fallback)
 }
 
-/** Межа проміжку з полів форми: «2026-12-05» і «10:00» (час необов'язковий) */
-interface PeriodEdge {
-  date: string
-  time: string
-}
+/** Вік: значення <select> → is_adult_only бекенду (порожнє — без фільтра) */
+const AGE_OPTIONS = [
+  { value: '', label: 'Усі проєкти' },
+  { value: 'false', label: 'Відкриті для неповнолітніх' },
+  { value: 'true', label: 'Лише 18+' },
+] as const
 
-const EMPTY_EDGE: PeriodEdge = { date: '', time: '' }
+const EXPERIENCE_LEVELS = Object.keys(EXPERIENCE_LABELS) as ExperienceLevel[]
+
+/** Позначка переходів, якими каталог сам переписує фільтри в адресі сторінки */
+const OWN_FILTERS_UPDATE = { catalogFilters: true } as const
+
+const isOwnFiltersUpdate = (state: unknown) =>
+  (state as { catalogFilters?: boolean } | null)?.catalogFilters === true
 
 /** Одна межа проміжку: дата й час; час можна обрати лише разом із датою */
 const PeriodEdgeInput = ({
@@ -79,29 +90,43 @@ const PeriodEdgeInput = ({
   </div>
 )
 
+/**
+ * Каталог тримає фільтри у своєму стані й сам дописує їх в адресу сторінки. Перехід
+ * ззовні (пошук у шапці, посилання «Проєкти», хештег з іншої сторінки) заново читає
+ * фільтри з адреси: каталог із новим key починає з них.
+ */
 export const ProjectsCatalogPage = () => {
-  // Початкові фільтри з посилання (клік по хештегу чи сфері на іншій сторінці):
-  // /projects?q=%23толока або /projects?categories=ecology
-  const [searchParams] = useSearchParams()
-  const [searchInput, setSearchInput] = useState(
-    () => searchParams.get('q') ?? '',
+  const location = useLocation()
+  const [seenKey, setSeenKey] = useState(location.key)
+  const [catalogKey, setCatalogKey] = useState(location.key)
+  // Оновлення стану під час рендеру, без ефекту
+  if (location.key !== seenKey) {
+    setSeenKey(location.key)
+    if (!isOwnFiltersUpdate(location.state)) setCatalogKey(location.key)
+  }
+  return <ProjectsCatalog key={catalogKey} />
+}
+
+const ProjectsCatalog = () => {
+  // Фільтри з адреси: /projects?q=%23толока&categories=ecology&is_adult_only=false…
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [initial] = useState(() => parseCatalogFilters(searchParams))
+  const [searchInput, setSearchInput] = useState(initial.query)
+  const [cityId, setCityId] = useState(initial.cityId)
+  const [categories, setCategories] = useState(initial.categories)
+  const [isAdultOnly, setIsAdultOnly] = useState(initial.isAdultOnly)
+  const [experienceLevel, setExperienceLevel] = useState(
+    initial.experienceLevel,
   )
-  const [cityId, setCityId] = useState<number | null>(null)
-  const [categories, setCategories] = useState<ProjectCategory[]>(() => [
-    ...new Set(
-      searchParams
-        .getAll('categories')
-        .flatMap((value) => value.split(','))
-        .filter(isProjectCategory),
-    ),
-  ])
 
   // Коли: подія, що відбувається в цьому проміжку хоча б частково (issue #58)
-  const [periodStart, setPeriodStart] = useState(EMPTY_EDGE)
-  const [periodEnd, setPeriodEnd] = useState(EMPTY_EDGE)
+  const [periodStart, setPeriodStart] = useState(initial.periodStart)
+  const [periodEnd, setPeriodEnd] = useState(initial.periodEnd)
   // Як і пошук: запит — після паузи, а не на кожну цифру року чи хвилини
-  const periodFrom = useDebounce(toIso(periodStart, 'start'), 400)
-  const periodTo = useDebounce(toIso(periodEnd, 'end'), 400)
+  const appliedStart = useDebounce(periodStart, 400)
+  const appliedEnd = useDebounce(periodEnd, 400)
+  const periodFrom = toIso(appliedStart, 'start')
+  const periodTo = toIso(appliedEnd, 'end')
   // Бекенд відповів би 422: такий проміжок не надсилаємо, а пояснюємо біля полів
   const isPeriodInvalid =
     periodFrom !== null && periodTo !== null && periodFrom > periodTo
@@ -109,6 +134,27 @@ export const ProjectsCatalogPage = () => {
   // Запит до бекенду — лише після паузи в наборі, а не на кожну літеру.
   // Слова з «#» на початку йдуть у фільтр хештегів, решта — у текстовий пошук
   const query = useDebounce(searchInput.trim(), 400)
+
+  // Адреса повторює застосовані фільтри: посиланням можна поділитися, а «Назад» зі
+  // сторінки проєкту повертає ті самі фільтри. replace — щоб кожна зміна фільтра не
+  // додавала крок в історію
+  const filtersSearch = catalogSearchParams({
+    query,
+    cityId,
+    categories,
+    periodStart: appliedStart,
+    periodEnd: appliedEnd,
+    isAdultOnly,
+    experienceLevel,
+  }).toString()
+  useEffect(() => {
+    if (filtersSearch !== searchParams.toString()) {
+      setSearchParams(filtersSearch, {
+        replace: true,
+        state: OWN_FILTERS_UPDATE,
+      })
+    }
+  }, [filtersSearch, searchParams, setSearchParams])
 
   const { cities, isLoading: isCitiesLoading, error: citiesError } = useCities()
   const { data: organizationNames } = useOrganizationNames()
@@ -129,6 +175,8 @@ export const ProjectsCatalogPage = () => {
     categories,
     dateFrom: isPeriodInvalid ? null : periodFrom,
     dateTo: isPeriodInvalid ? null : periodTo,
+    isAdultOnly,
+    experienceLevel,
   })
 
   const projects = data?.items ?? []
@@ -151,7 +199,9 @@ export const ProjectsCatalogPage = () => {
     cityId !== null ||
     categories.length > 0 ||
     periodStart.date !== '' ||
-    periodEnd.date !== ''
+    periodEnd.date !== '' ||
+    isAdultOnly !== null ||
+    experienceLevel !== null
 
   const toggleCategory = (key: ProjectCategory) =>
     setCategories((current) =>
@@ -180,6 +230,8 @@ export const ProjectsCatalogPage = () => {
     setCategories([])
     setPeriodStart(EMPTY_EDGE)
     setPeriodEnd(EMPTY_EDGE)
+    setIsAdultOnly(null)
+    setExperienceLevel(null)
   }
 
   return (
@@ -267,6 +319,60 @@ export const ProjectsCatalogPage = () => {
         )}
       </fieldset>
 
+      {/* Вимоги до учасників: вік і рівень досвіду (R-14) */}
+      <div className="mb-5 grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+        <label className="block min-w-0">
+          <span className="mb-1 block text-xs text-[#8B99AA]">
+            Вік учасників
+          </span>
+          <select
+            data-testid="project-age"
+            value={isAdultOnly === null ? '' : String(isAdultOnly)}
+            onChange={(e) =>
+              setIsAdultOnly(
+                e.target.value === '' ? null : e.target.value === 'true',
+              )
+            }
+            className={selectClass('md')}
+          >
+            {AGE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block min-w-0">
+          <span className="mb-1 block text-xs text-[#8B99AA]">
+            Мій рівень досвіду
+          </span>
+          <select
+            data-testid="project-level"
+            value={experienceLevel ?? ''}
+            onChange={(e) =>
+              setExperienceLevel(
+                isExperienceLevel(e.target.value) ? e.target.value : null,
+              )
+            }
+            aria-describedby="project-level-hint"
+            className={selectClass('md')}
+          >
+            <option value="">Будь-який</option>
+            {EXPERIENCE_LEVELS.map((level) => (
+              <option key={level} value={level}>
+                {EXPERIENCE_LABELS[level]}
+              </option>
+            ))}
+          </select>
+          <span
+            id="project-level-hint"
+            className="mt-1 block text-[10px] text-[#8B99AA]"
+          >
+            Проєкти, на які можна подати запит із цим рівнем
+          </span>
+        </label>
+      </div>
+
       {/* Сфери: можна обрати кілька — покажемо проєкти з будь-якою з них */}
       {categoryItems.length > 0 && (
         <fieldset className="mb-5 min-w-0">
@@ -335,7 +441,7 @@ export const ProjectsCatalogPage = () => {
           </p>
           <p className="mb-4 text-sm text-black/70">
             {hasFilters
-              ? 'Спробуйте змінити пошук, сфери, місто або дати.'
+              ? 'Спробуйте змінити пошук або фільтри.'
               : 'Зараз немає актуальних проєктів.'}
           </p>
           {hasFilters && (
@@ -384,8 +490,20 @@ export const ProjectsCatalogPage = () => {
                 ))}
           </ul>
 
+          {!isLoading && data && (
+            <p
+              data-testid="projects-count"
+              aria-live="polite"
+              className={`mt-6 text-center text-xs text-[#8B99AA] transition-opacity ${
+                isPlaceholderData ? 'opacity-50' : ''
+              }`}
+            >
+              Показано {projects.length} з {data.total}
+            </p>
+          )}
+
           {hasNextPage && (
-            <div className="mt-6 flex justify-center">
+            <div className="mt-3 flex justify-center">
               <button
                 type="button"
                 data-testid="load-more"
