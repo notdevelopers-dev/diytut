@@ -1,8 +1,13 @@
 import { useState } from 'react'
 import type { FormEvent, ChangeEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import type { RegistrationPayload } from '@/features/auth/api'
 import { useAuth, useRegister } from '@/features/auth/hooks'
-import { getApiErrorMessage } from '@/lib/errors'
+import {
+  getApiErrorMessage,
+  getApiFieldErrors,
+  type ApiFieldError,
+} from '@/lib/errors'
 import { CityCombobox } from '@/features/cities/components/CityCombobox'
 import {
   FieldError,
@@ -22,6 +27,39 @@ import { PHONE_PREFIX, isValidPhone, normalizePhone } from '@/lib/phone'
 /** Вікові межі бекенду (app.schemas.users): з 14 років, до 18 — зі згодою батьків */
 const MIN_AGE = 14
 const ADULT_AGE = 18
+
+type RegistrationField = keyof RegistrationPayload
+type FieldErrors = Partial<Record<RegistrationField, string>>
+
+const CONSENT_REQUIRED = 'Без цієї згоди зареєструватися не можна'
+const PERSON_NAME_RULES =
+  'Лише літери, до 100 символів; апостроф, дефіс чи пробіл — тільки між літерами'
+
+/**
+ * Помилки полів від бекенду українською: англійський `msg` бекенду користувачеві не
+ * показуємо, а правила поля ті самі, що в app.schemas.users.RegistrationRequest
+ */
+const FIELD_ERROR_MESSAGES: Record<RegistrationField, string> = {
+  first_name: PERSON_NAME_RULES,
+  last_name: PERSON_NAME_RULES,
+  nickname: '3–30 символів: латиниця, цифри, «_» і «.»',
+  phone: 'Введіть коректний номер телефону (+380XXXXXXXXX)',
+  birth_date: `Перевірте дату народження: платформою можуть користуватися особи від ${MIN_AGE} років`,
+  gender: 'Оберіть стать зі списку',
+  city_id: 'Оберіть місто зі списку',
+  bio: 'Не більше 2000 символів',
+  parental_consent: `До ${ADULT_AGE} років без згоди батьків або опікунів зареєструватися не можна`,
+  terms_consent: CONSENT_REQUIRED,
+  personal_data_consent: CONSENT_REQUIRED,
+}
+
+const isRegistrationField = (field: string): field is RegistrationField =>
+  Object.hasOwn(FIELD_ERROR_MESSAGES, field)
+
+const fieldErrorMessage = (field: RegistrationField, error: ApiFieldError) =>
+  error.type === 'nickname_taken'
+    ? 'Цей нікнейм уже зайнято. Оберіть інший.'
+    : FIELD_ERROR_MESSAGES[field]
 
 export const RegistrationCompletePage = () => {
   const { user } = useAuth()
@@ -56,12 +94,26 @@ export const RegistrationCompletePage = () => {
   // Стан помилок
   const [phoneError, setPhoneError] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  // Помилки під полями: від бекенду або з перевірки під час відправки. Помилка поля
+  // зникає, щойно його змінили
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  const clearFieldError = (field: RegistrationField) =>
+    setFieldErrors((prev) =>
+      prev[field] ? { ...prev, [field]: undefined } : prev,
+    )
+
+  const birthDateError = isTooYoung
+    ? `Платформою можуть користуватися особи від ${MIN_AGE} років`
+    : fieldErrors.birth_date
+  const phoneMessage = phoneError ?? fieldErrors.phone
 
   // 3. Форматування та валідація номера телефону (+380...)
   const handlePhoneChange = (e: ChangeEvent<HTMLInputElement>) => {
     const cleaned = normalizePhone(e.target.value)
     setPhone(cleaned)
+    clearFieldError('phone')
     setPhoneError(
       isValidPhone(cleaned)
         ? null
@@ -73,6 +125,7 @@ export const RegistrationCompletePage = () => {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setErrorMessage(null)
+    setFieldErrors({})
 
     if (!isValidPhone(phone)) {
       setPhoneError('Введіть коректний номер телефону (+380XXXXXXXXX)')
@@ -80,7 +133,7 @@ export const RegistrationCompletePage = () => {
     }
 
     if (!cityId) {
-      setErrorMessage('Оберіть місто зі списку')
+      setFieldErrors({ city_id: FIELD_ERROR_MESSAGES.city_id })
       return
     }
 
@@ -120,13 +173,27 @@ export const RegistrationCompletePage = () => {
       // useRegister вже оновив /auth/me (бекенд замінив cookie registration на session)
       void navigate('/profile', { replace: true })
     } catch (err: unknown) {
-      // Показуємо помилку бекенду (рядок або список помилок полів FastAPI)
-      setErrorMessage(
-        getApiErrorMessage(
-          err,
-          'Не вдалося завершити реєстрацію. Спробуйте ще раз.',
-        ),
+      // Помилки полів (422, 409 nickname_taken) показуємо під полями. Якщо бекенд
+      // забракував згоду батьків, бо за київським часом уже настав інший день, чекбокс
+      // з'явиться сам: вік перераховується під час рендеру
+      const apiFieldErrors = Object.entries(getApiFieldErrors(err)).flatMap(
+        ([field, error]) =>
+          error && isRegistrationField(field)
+            ? [[field, fieldErrorMessage(field, error)] as const]
+            : [],
       )
+      if (apiFieldErrors.length > 0) {
+        setFieldErrors(Object.fromEntries(apiFieldErrors))
+        setErrorMessage('Перевірте поля, позначені червоним')
+      } else {
+        // Решта: рядок detail (напр. 409, акаунт уже є) або мережева помилка
+        setErrorMessage(
+          getApiErrorMessage(
+            err,
+            'Не вдалося завершити реєстрацію. Спробуйте ще раз.',
+          ),
+        )
+      }
     } finally {
       setIsSubmitting(false)
     }
@@ -171,10 +238,17 @@ export const RegistrationCompletePage = () => {
                   type="text"
                   required
                   value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
+                  onChange={(e) => {
+                    setFirstName(e.target.value)
+                    clearFieldError('first_name')
+                  }}
+                  aria-invalid={Boolean(fieldErrors.first_name)}
                   placeholder="Петро"
-                  className={inputClass('sm')}
+                  className={inputClass('sm', Boolean(fieldErrors.first_name))}
                 />
+                {fieldErrors.first_name && (
+                  <FieldError>{fieldErrors.first_name}</FieldError>
+                )}
               </div>
 
               {/* Прізвище * */}
@@ -186,10 +260,17 @@ export const RegistrationCompletePage = () => {
                   type="text"
                   required
                   value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
+                  onChange={(e) => {
+                    setLastName(e.target.value)
+                    clearFieldError('last_name')
+                  }}
+                  aria-invalid={Boolean(fieldErrors.last_name)}
                   placeholder="Петренко"
-                  className={inputClass('sm')}
+                  className={inputClass('sm', Boolean(fieldErrors.last_name))}
                 />
+                {fieldErrors.last_name && (
+                  <FieldError>{fieldErrors.last_name}</FieldError>
+                )}
               </div>
 
               {/* Телефон * */}
@@ -203,9 +284,10 @@ export const RegistrationCompletePage = () => {
                   value={phone}
                   onChange={handlePhoneChange}
                   placeholder="+380"
-                  className={inputClass('sm', Boolean(phoneError))}
+                  aria-invalid={Boolean(phoneMessage)}
+                  className={inputClass('sm', Boolean(phoneMessage))}
                 />
-                {phoneError && <FieldError>{phoneError}</FieldError>}
+                {phoneMessage && <FieldError>{phoneMessage}</FieldError>}
               </div>
 
               {/* Місто * (Select із довідника міст бекенду) */}
@@ -216,10 +298,19 @@ export const RegistrationCompletePage = () => {
                 <CityCombobox
                   cities={cities}
                   value={cityId}
-                  onChange={setCityId}
+                  onChange={(id) => {
+                    setCityId(id)
+                    clearFieldError('city_id')
+                  }}
                   disabled={cities.length === 0}
-                  inputClassName={inputClass('sm')}
+                  inputClassName={inputClass(
+                    'sm',
+                    Boolean(fieldErrors.city_id),
+                  )}
                 />
+                {fieldErrors.city_id && (
+                  <FieldError>{fieldErrors.city_id}</FieldError>
+                )}
               </div>
             </div>
 
@@ -231,10 +322,17 @@ export const RegistrationCompletePage = () => {
                 <input
                   type="text"
                   value={nickname}
-                  onChange={(e) => setNickname(e.target.value)}
+                  onChange={(e) => {
+                    setNickname(e.target.value)
+                    clearFieldError('nickname')
+                  }}
+                  aria-invalid={Boolean(fieldErrors.nickname)}
                   placeholder="petrenkopetro111"
-                  className={inputClass('sm')}
+                  className={inputClass('sm', Boolean(fieldErrors.nickname))}
                 />
+                {fieldErrors.nickname && (
+                  <FieldError>{fieldErrors.nickname}</FieldError>
+                )}
               </div>
 
               {/* Дата народження * */}
@@ -246,15 +344,14 @@ export const RegistrationCompletePage = () => {
                   type="date"
                   required
                   value={dateOfBirth}
-                  onChange={(e) => setDateOfBirth(e.target.value)}
-                  aria-invalid={isTooYoung}
-                  className={inputClass('sm', isTooYoung)}
+                  onChange={(e) => {
+                    setDateOfBirth(e.target.value)
+                    clearFieldError('birth_date')
+                  }}
+                  aria-invalid={Boolean(birthDateError)}
+                  className={inputClass('sm', Boolean(birthDateError))}
                 />
-                {isTooYoung && (
-                  <FieldError>
-                    Платформою можуть користуватися особи від {MIN_AGE} років
-                  </FieldError>
-                )}
+                {birthDateError && <FieldError>{birthDateError}</FieldError>}
               </div>
 
               {/* Стать * (значення відповідають GenderEnum бекенду) */}
@@ -264,17 +361,22 @@ export const RegistrationCompletePage = () => {
                 </FieldLabel>
                 <select
                   value={gender}
-                  onChange={(e) =>
+                  onChange={(e) => {
                     setGender(
                       e.target.value as 'prefer_not_to_say' | 'female' | 'male',
                     )
-                  }
+                    clearFieldError('gender')
+                  }}
+                  aria-invalid={Boolean(fieldErrors.gender)}
                   className={selectClass('sm')}
                 >
                   <option value="prefer_not_to_say">Волію не вказувати</option>
                   <option value="female">Жіноча</option>
                   <option value="male">Чоловіча</option>
                 </select>
+                {fieldErrors.gender && (
+                  <FieldError>{fieldErrors.gender}</FieldError>
+                )}
               </div>
 
               {/* Про себе (без зірочки в макеті; бекенд приймає до 2000 символів) */}
@@ -284,10 +386,15 @@ export const RegistrationCompletePage = () => {
                   rows={5}
                   maxLength={2000}
                   value={bio}
-                  onChange={(e) => setBio(e.target.value)}
+                  onChange={(e) => {
+                    setBio(e.target.value)
+                    clearFieldError('bio')
+                  }}
+                  aria-invalid={Boolean(fieldErrors.bio)}
                   placeholder="Розкажіть про себе: досвід, інтереси, чим хочете допомагати"
                   className={`min-h-28 resize-y ${textareaClass}`}
                 />
+                {fieldErrors.bio && <FieldError>{fieldErrors.bio}</FieldError>}
               </div>
             </div>
           </div>
@@ -300,7 +407,11 @@ export const RegistrationCompletePage = () => {
                 type="checkbox"
                 required
                 checked={termsConsent}
-                onChange={(e) => setTermsConsent(e.target.checked)}
+                onChange={(e) => {
+                  setTermsConsent(e.target.checked)
+                  clearFieldError('terms_consent')
+                }}
+                aria-invalid={Boolean(fieldErrors.terms_consent)}
                 className="mt-0.5"
               />
               <span>
@@ -315,6 +426,11 @@ export const RegistrationCompletePage = () => {
                   умовами користування
                 </Link>
                 <RequiredMark />
+                {fieldErrors.terms_consent && (
+                  <FieldError className="block">
+                    {fieldErrors.terms_consent}
+                  </FieldError>
+                )}
               </span>
             </label>
             <label className="flex items-start gap-2 text-xs text-black">
@@ -322,12 +438,21 @@ export const RegistrationCompletePage = () => {
                 type="checkbox"
                 required
                 checked={personalDataConsent}
-                onChange={(e) => setPersonalDataConsent(e.target.checked)}
+                onChange={(e) => {
+                  setPersonalDataConsent(e.target.checked)
+                  clearFieldError('personal_data_consent')
+                }}
+                aria-invalid={Boolean(fieldErrors.personal_data_consent)}
                 className="mt-0.5"
               />
               <span>
                 Я даю згоду на обробку моїх персональних даних
                 <RequiredMark />
+                {fieldErrors.personal_data_consent && (
+                  <FieldError className="block">
+                    {fieldErrors.personal_data_consent}
+                  </FieldError>
+                )}
               </span>
             </label>
             {/* Лише для 14–17 років; документи не потрібні, достатньо відмітки */}
@@ -337,13 +462,22 @@ export const RegistrationCompletePage = () => {
                   type="checkbox"
                   required
                   checked={parentalConsent}
-                  onChange={(e) => setParentalConsent(e.target.checked)}
+                  onChange={(e) => {
+                    setParentalConsent(e.target.checked)
+                    clearFieldError('parental_consent')
+                  }}
+                  aria-invalid={Boolean(fieldErrors.parental_consent)}
                   className="mt-0.5"
                 />
                 <span>
                   Я розумію, що мені ще немає {ADULT_AGE} років, і мої батьки
                   або опікуни згодні з моєю участю у волонтерських проєктах
                   <RequiredMark />
+                  {fieldErrors.parental_consent && (
+                    <FieldError className="block">
+                      {fieldErrors.parental_consent}
+                    </FieldError>
+                  )}
                 </span>
               </label>
             )}
