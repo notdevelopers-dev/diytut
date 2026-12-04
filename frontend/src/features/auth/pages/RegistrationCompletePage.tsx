@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent, ChangeEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth, useRegister } from '@/features/auth/hooks'
 import { getApiErrorMessage } from '@/lib/errors'
 import { CityCombobox } from '@/features/cities/components/CityCombobox'
@@ -16,7 +16,12 @@ import {
 } from '@/components/ui/formStyles'
 import { Logo } from '@/components/ui/Logo'
 import { useCities } from '@/features/cities/hooks'
+import { kyivAge } from '@/lib/kyiv-time'
 import { PHONE_PREFIX, isValidPhone, normalizePhone } from '@/lib/phone'
+
+/** Вікові межі бекенду (app.schemas.users): з 14 років, до 18 — зі згодою батьків */
+const MIN_AGE = 14
+const ADULT_AGE = 18
 
 export const RegistrationCompletePage = () => {
   const { user } = useAuth()
@@ -36,6 +41,17 @@ export const RegistrationCompletePage = () => {
   )
   const [cityId, setCityId] = useState<number | ''>('')
   const [bio, setBio] = useState('')
+
+  // 2. Згоди (R-05, R-06): без них бекенд акаунт не створить
+  const [termsConsent, setTermsConsent] = useState(false)
+  const [personalDataConsent, setPersonalDataConsent] = useState(false)
+  const [parentalConsent, setParentalConsent] = useState(false)
+
+  // Вік за датою народження, як його рахує бекенд. Поки рік не дописано («0002-…»),
+  // вік виходить нереальним, і жодної підказки не показуємо
+  const age = dateOfBirth ? kyivAge(dateOfBirth) : null
+  const isTooYoung = age !== null && age < MIN_AGE
+  const isMinor = age !== null && age >= MIN_AGE && age < ADULT_AGE
 
   // Стан помилок
   const [phoneError, setPhoneError] = useState<string | null>(null)
@@ -68,6 +84,18 @@ export const RegistrationCompletePage = () => {
       return
     }
 
+    // Чекбокси згод мають required, тож браузер не відправить форму без них; це —
+    // запасна перевірка з українським текстом замість англійської помилки бекенду
+    if (isTooYoung) return
+    if (
+      !termsConsent ||
+      !personalDataConsent ||
+      (isMinor && !parentalConsent)
+    ) {
+      setErrorMessage('Щоб зареєструватися, позначте всі обов’язкові згоди')
+      return
+    }
+
     setIsSubmitting(true)
 
     try {
@@ -81,6 +109,10 @@ export const RegistrationCompletePage = () => {
         gender,
         city_id: Number(cityId),
         bio: bio.trim() || null,
+        // Згода батьків має сенс лише для 14–17: дорослому чекбокс не показуємо
+        parental_consent: isMinor && parentalConsent,
+        terms_consent: termsConsent,
+        personal_data_consent: personalDataConsent,
       }
 
       await registerMutation.mutateAsync(payload)
@@ -215,8 +247,14 @@ export const RegistrationCompletePage = () => {
                   required
                   value={dateOfBirth}
                   onChange={(e) => setDateOfBirth(e.target.value)}
-                  className={inputClass('sm')}
+                  aria-invalid={isTooYoung}
+                  className={inputClass('sm', isTooYoung)}
                 />
+                {isTooYoung && (
+                  <FieldError>
+                    Платформою можуть користуватися особи від {MIN_AGE} років
+                  </FieldError>
+                )}
               </div>
 
               {/* Стать * (значення відповідають GenderEnum бекенду) */}
@@ -254,11 +292,71 @@ export const RegistrationCompletePage = () => {
             </div>
           </div>
 
+          {/* Згоди (R-05, R-06). Макета для них поки немає: зроблено в стилі форми */}
+          <fieldset className="mt-6 flex w-full flex-col gap-2">
+            <legend className="sr-only">Згоди</legend>
+            <label className="flex items-start gap-2 text-xs text-black">
+              <input
+                type="checkbox"
+                required
+                checked={termsConsent}
+                onChange={(e) => setTermsConsent(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>
+                Я погоджуюся з{' '}
+                {/* У новій вкладці, щоб не загубити заповнену форму */}
+                <Link
+                  to="/terms"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline hover:text-main"
+                >
+                  умовами користування
+                </Link>
+                <RequiredMark />
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-xs text-black">
+              <input
+                type="checkbox"
+                required
+                checked={personalDataConsent}
+                onChange={(e) => setPersonalDataConsent(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>
+                Я даю згоду на обробку моїх персональних даних
+                <RequiredMark />
+              </span>
+            </label>
+            {/* Лише для 14–17 років; документи не потрібні, достатньо відмітки */}
+            {isMinor && (
+              <label className="flex items-start gap-2 text-xs text-black">
+                <input
+                  type="checkbox"
+                  required
+                  checked={parentalConsent}
+                  onChange={(e) => setParentalConsent(e.target.checked)}
+                  className="mt-0.5"
+                />
+                <span>
+                  Я розумію, що мені ще немає {ADULT_AGE} років, і мої батьки
+                  або опікуни згодні з моєю участю у волонтерських проєктах
+                  <RequiredMark />
+                </span>
+              </label>
+            )}
+          </fieldset>
+
           {/* Синя кнопка "Зареєструватись" за макетом Figma */}
           <button
             type="submit"
             disabled={
-              isSubmitting || Boolean(phoneError) || cities.length === 0
+              isSubmitting ||
+              Boolean(phoneError) ||
+              isTooYoung ||
+              cities.length === 0
             }
             className="mt-8 flex h-11 w-56 cursor-pointer items-center justify-center rounded-xl bg-main text-sm font-medium text-black shadow-[0px_3px_4px_0px_rgba(26,44,74,0.25)] transition-all hover:bg-main-hover active:scale-95 disabled:bg-gray-300 disabled:cursor-not-allowed"
           >
