@@ -15,7 +15,8 @@ from app.models import (
 )
 from tests.conftest import org_member
 
-STARTS_AT = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+# У майбутньому: подію, що вже скінчилася, публічна сторінка організації не показує
+STARTS_AT = datetime.now(UTC).replace(microsecond=0) + timedelta(days=30)
 
 
 @pytest.fixture

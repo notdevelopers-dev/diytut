@@ -13,18 +13,16 @@ from app.models import (
     Attendance,
     Feedback,
     FeedbackTargetEnum,
-    Organization,
-    OrganizationMember,
-    OrganizationRole,
     OrgPermissionEnum,
     OrgStatusEnum,
     Project,
     User,
 )
 from app.schemas.feedbacks import FeedbackCreate
-from app.services.organizations import get_user_membership, role_grants_any
+from app.services.organizations import get_user_membership
 from app.services.project_join_requests import ensure_not_hidden, lock_project
 from app.services.projects import get_visible_project
+from app.services.volunteer_visibility import can_view_volunteer
 
 # Ім'я задане явно в моделі: конвенція дала б оманливе uq_feedbacks_attendance_id
 UNIQUE_FEEDBACK_CONSTRAINT = "uq_feedbacks_attendance_id_target"
@@ -128,14 +126,10 @@ def rounded_average(average: Any) -> float | None:
     return round(float(average), 2) if average is not None else None
 
 
-async def feedback_summary_and_items(
-    db_session: AsyncSession,
-    *filters: ColumnElement[bool],
-    load_options: tuple[Any, ...],
-    limit: int,
-    offset: int,
-) -> tuple[float | None, int, list[Feedback]]:
-    """Спільний підрахунок середньої оцінки, загальної кількості й сторінки відгуків."""
+async def feedback_summary(
+    db_session: AsyncSession, *filters: ColumnElement[bool]
+) -> tuple[float | None, int]:
+    """Середня оцінка й кількість відгуків, що відповідають фільтрам."""
     total, avg_rating = (
         await db_session.execute(
             select(func.count(Feedback.id), func.avg(Feedback.rating))
@@ -144,7 +138,18 @@ async def feedback_summary_and_items(
             .where(*filters)
         )
     ).one()
-    average = rounded_average(avg_rating)
+    return rounded_average(avg_rating), total
+
+
+async def feedback_summary_and_items(
+    db_session: AsyncSession,
+    *filters: ColumnElement[bool],
+    load_options: tuple[Any, ...],
+    limit: int,
+    offset: int,
+) -> tuple[float | None, int, list[Feedback]]:
+    """Спільний підрахунок середньої оцінки, загальної кількості й сторінки відгуків."""
+    average, total = await feedback_summary(db_session, *filters)
     if total == 0 or offset >= total:
         return average, total, []
 
@@ -190,22 +195,10 @@ async def list_volunteer_feedbacks(
     limit: int,
     offset: int,
 ) -> tuple[float | None, int, list[Feedback]]:
-    """Відгуки організацій про волонтера (для самого волонтера та схвалених організаторів)."""
+    """Відгуки організацій про волонтера: бачать ті самі, що й його картку."""
     # Перевірка прав до пошуку користувача в БД, щоб не перебирати зайняті user_id (NF-03)
-    if caller_id != target_user_id:
-        can_view = await db_session.scalar(
-            select(OrganizationMember.organization_id)
-            .join(OrganizationMember.organization)
-            .join(OrganizationRole, OrganizationRole.id == OrganizationMember.role_id)
-            .where(
-                OrganizationMember.user_id == caller_id,
-                Organization.status == OrgStatusEnum.approved,
-                role_grants_any(OrgPermissionEnum.review_requests, OrgPermissionEnum.leave_reviews),
-            )
-            .limit(1)
-        )
-        if can_view is None:
-            raise errors.not_volunteer_feedback_viewer()
+    if not await can_view_volunteer(db_session, caller_id, target_user_id):
+        raise errors.not_volunteer_feedback_viewer()
 
     if await db_session.scalar(select(User.id).where(User.id == target_user_id)) is None:
         raise errors.user_not_found()

@@ -410,13 +410,13 @@ async def list_published_projects(
     limit: int = 20,
     offset: int = 0,
 ) -> tuple[list[Project], set[int]]:
-    """Опубліковані проєкти організації та id тих, чиї точні час і місце бачить
-    користувач (R-22)."""
+    """Опубліковані проєкти організації, подія яких ще не скінчилася, та id тих, чиї точні
+    час і місце бачить користувач (R-22)."""
     query = (
         select(Project)
         .where(
             Project.organization_id == organization_id,
-            Project.status == ProjectStatusEnum.published,
+            Project.has_current_status(ProjectStatusEnum.published),
         )
         .order_by(Project.published_at.desc(), Project.id.desc())
         .limit(limit)

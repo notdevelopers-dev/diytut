@@ -8,7 +8,7 @@
 (задача 507). Відкат відновлює link з type і payload.
 
 Revision ID: bb122929cdae
-Revises: 33e80de69611
+Revises: 30b04cfb6e51
 Create Date: 2026-12-02 11:10:35.389400
 
 """
@@ -20,7 +20,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "bb122929cdae"
-down_revision: str | Sequence[str] | None = "33e80de69611"
+down_revision: str | Sequence[str] | None = "30b04cfb6e51"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -110,7 +110,7 @@ def downgrade() -> None:
             WHEN type::text IN ('join_request_accepted', 'join_request_rejected', 'member_removed')
                 THEN '/organizations/' || (payload ->> 'organization_id')
             WHEN type::text IN (
-                'project_updated', 'hours_credited', 'review_available',
+                'project_updated', 'project_cancelled', 'hours_credited', 'review_available',
                 'project_hidden', 'project_unhidden', 'project_photo_removed'
             )
                 THEN '/projects/' || (payload ->> 'project_id')

@@ -18,7 +18,8 @@ class NotificationPayload(TypedDict, total=False):
     organization_id: int | None
     project_id: int | None
     join_request_id: int | None
-    # Причина чи коментар адміністратора платформи; у message вона теж є, останнім реченням
+    # Причина чи коментар адміністратора платформи або причина скасування проєкту організацією;
+    # у message вона теж є, останнім реченням
     reason: str | None
 
 
