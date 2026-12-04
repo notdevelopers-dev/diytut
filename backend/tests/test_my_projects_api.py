@@ -93,7 +93,10 @@ def org_id(db, city_id: int, make_user) -> int:
 @pytest.fixture
 def make_project(db, org_id: int):
     def make(
-        starts_in: timedelta, *, status: ProjectStatusEnum = ProjectStatusEnum.published
+        starts_in: timedelta,
+        *,
+        status: ProjectStatusEnum = ProjectStatusEnum.published,
+        duration: timedelta = timedelta(hours=3),
     ) -> int:
         async def create(session) -> int:
             project = Project(
@@ -101,7 +104,7 @@ def make_project(db, org_id: int):
                 title="Прибирання парку",
                 description="Опис",
                 starts_at=NOW + starts_in,
-                ends_at=NOW + starts_in + timedelta(hours=3),
+                ends_at=NOW + starts_in + duration,
                 is_online=True,
                 capacity=10,
                 volunteer_hours=Decimal("2"),
@@ -190,8 +193,8 @@ def test_completed_projects_with_hours_latest_first(
     user_id = make_user()
     confirmed = make_project(-10 * DAY)
     unconfirmed = make_project(-3 * DAY)
-    # Організатор завершив проєкт раніше за ends_at
-    closed_early = make_project(DAY, status=ProjectStatusEnum.completed)
+    # Організатор завершив проєкт, що вже почався, раніше за ends_at
+    closed_early = make_project(-timedelta(hours=1), status=ProjectStatusEnum.completed)
     hidden = make_project(-20 * DAY, status=ProjectStatusEnum.hidden)
     no_show = make_project(-4 * DAY)
     cancelled = make_project(-5 * DAY, status=ProjectStatusEnum.cancelled)
@@ -220,6 +223,21 @@ def test_completed_projects_with_hours_latest_first(
     upcoming = my_projects(client, "upcoming")
     assert ids(upcoming) == [running]
     assert upcoming[0]["project"]["status"] == "published"
+
+
+def test_completed_ordered_by_start_not_planned_end(
+    client: TestClient, make_user, make_project, add_request
+) -> None:
+    """Дострокове завершення не піднімає проєкт вище за ті, що почалися пізніше."""
+    user_id = make_user()
+    # Чотириденна подія, яку організатор завершив на другий день: ends_at ще через 2 дні
+    long_closed_early = make_project(-2 * DAY, status=ProjectStatusEnum.completed, duration=4 * DAY)
+    short = make_project(-DAY)
+    for project_id in (long_closed_early, short):
+        add_request(project_id, user_id)
+    sign_in(client, user_id)
+
+    assert ids(my_projects(client, "completed")) == [short, long_closed_early]
 
 
 def test_other_volunteers_records_are_not_shown(

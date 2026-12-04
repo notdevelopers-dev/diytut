@@ -606,7 +606,10 @@ def _participation(
     )
     # 0 годин — підтверджена неявка: такий проєкт волонтер не пройшов
     condition = or_(Attendance.hours > 0, and_(Attendance.id.is_(None), accepted, finished))
-    return condition, (Project.ends_at.desc(), Project.id.desc())
+    # За початком, а не за ends_at: завершений кнопкою проєкт має ends_at у майбутньому й стояв
+    # би вище за ті, що насправді скінчилися пізніше. Завершити можна лише після початку, тож
+    # starts_at тут завжди в минулому, і це та сама дата, яку показує список
+    return condition, (Project.starts_at.desc(), Project.id.desc())
 
 
 async def list_my_projects(
@@ -615,7 +618,7 @@ async def list_my_projects(
     """Проєкти волонтера, майбутні чи пройдені, з нарахованими годинами (R-26); None —
     участь ще не підтверджена.
 
-    upcoming — найближчі першими, completed — найсвіжіші першими.
+    upcoming — найближчі першими, completed — ті, що почалися найпізніше, першими.
     """
     condition, order = _participation(user_id, which)
     # Лише проєкти, з якими волонтер пов'язаний: так запит не перебирає всі проєкти платформи
