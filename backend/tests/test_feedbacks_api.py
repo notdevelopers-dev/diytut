@@ -28,7 +28,7 @@ from app.models import (
     ProjectStatusEnum,
     User,
 )
-from tests.conftest import add_org_member, org_member
+from tests.conftest import add_org_member, error_type, org_member
 
 STARTED_AT = datetime.now(UTC).replace(microsecond=0) - timedelta(days=2)
 ENDED_AT = STARTED_AT + timedelta(days=1)
@@ -382,7 +382,7 @@ def test_member_with_leave_reviews_cannot_review_own_attendance(
 
     response = post_feedback(client, att_id, target="volunteer", rating=5)
     assert response.status_code == 403
-    assert response.json()["detail"] == "You cannot leave feedback about yourself"
+    assert error_type(response) == "feedback_about_self"
     # Про проєкт як волонтер — можна
     assert post_feedback(client, att_id, target="project", rating=5).status_code == 201
 

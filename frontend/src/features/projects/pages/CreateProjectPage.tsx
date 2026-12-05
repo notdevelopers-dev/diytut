@@ -2,7 +2,6 @@ import { useState } from 'react'
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { isAxiosError } from 'axios'
 import { Camera, X } from 'lucide-react'
 import { useToast } from '@/components/feedback/useToast'
 import { useAuth } from '@/features/auth/hooks'
@@ -10,7 +9,14 @@ import { CityCombobox } from '@/features/cities/components/CityCombobox'
 import { useCities } from '@/features/cities/hooks'
 import { canEditOrganization } from '@/features/organizations/utils'
 import { useActiveOrganization } from '@/features/users/profileMode'
-import { getApiErrorMessage, getErrorStatus } from '@/lib/errors'
+import {
+  apiErrorField,
+  apiErrorText,
+  formatApiErrors,
+  getApiErrorMessage,
+  getApiErrors,
+} from '@/lib/errors'
+import type { ApiErrorItem, ApiErrorMessages } from '@/lib/errors'
 import type { ExperienceLevel, ProjectCategory } from '@/types/project'
 import { createProject } from '../api'
 import type { ProjectPayload } from '../api'
@@ -199,69 +205,46 @@ const API_FIELD_TO_KEY: Partial<Record<string, ErrorKey>> = {
   tags: 'tags',
 }
 
-interface ValidationItem {
-  loc?: unknown
-  msg?: unknown
-  type?: unknown
+/** Тексти над формою, точніші за загальні тексти кодів */
+const SUBMIT_MESSAGES: ApiErrorMessages = {
+  not_authenticated: 'Увійдіть, щоб створити проєкт',
+  organization_not_approved:
+    'Організацію ще не підтверджено. Ви можете зберегти чернетку, а опублікувати проєкт — після підтвердження',
+  organization_blocked: 'Організацію заблоковано: створювати проєкти не можна',
 }
 
-const describeFieldError = (message: string, type: unknown): string => {
-  if (type === 'missing') return 'Обов’язкове поле'
-  return message.replace(/^Value error, /, '')
-}
-
-/** Розкладає помилки 422 (`detail: [{ loc, msg, type }]`) по полях форми. */
-const parseValidationErrors = (error: unknown) => {
-  const fields: FormErrors = {}
-  const general: string[] = []
-  const detail: unknown = isAxiosError<{ detail?: unknown }>(error)
-    ? error.response?.data?.detail
+/** Ключ поля форми для помилки або undefined, якщо помилка стосується запиту загалом */
+const errorKey = (item: ApiErrorItem): ErrorKey | undefined => {
+  // Помилка двох полів (loc ["body"]): показуємо під тим, яке зазвичай виправляють
+  if (item.type === 'ends_before_start') return 'endsAt'
+  const field = apiErrorField(item)
+  return field !== undefined && Object.hasOwn(API_FIELD_TO_KEY, field)
+    ? API_FIELD_TO_KEY[field]
     : undefined
-  if (!Array.isArray(detail)) return { fields, general }
-
-  for (const raw of detail as unknown[]) {
-    const item = (raw ?? {}) as ValidationItem
-    const message = typeof item.msg === 'string' ? item.msg : ''
-    const loc = Array.isArray(item.loc) ? (item.loc as unknown[]) : []
-    const apiField = loc
-      .slice(1)
-      .find((part): part is string => typeof part === 'string')
-    const key = apiField ? API_FIELD_TO_KEY[apiField] : undefined
-
-    if (message.includes('city_id and address')) {
-      fields.cityId = 'Для офлайн-проєкту вкажіть місто'
-      fields.address = 'Для офлайн-проєкту вкажіть адресу'
-    } else if (message.includes('ends_at must be after')) {
-      fields.endsAt = 'Завершення має бути пізніше за початок'
-    } else if (key) {
-      fields[key] = describeFieldError(message, item.type)
-    } else if (message) {
-      general.push(message)
-    }
-  }
-  return { fields, general }
 }
 
-/** Повідомлення для помилок, які не прив'язані до поля (401, 403, мережа). */
-const getSubmitError = (error: unknown): string => {
-  const status = getErrorStatus(error)
-  if (status === 401) return 'Увійдіть, щоб створити проєкт'
-  if (status === 403 || status === 404) {
-    const detail = getApiErrorMessage(error, '').toLowerCase()
-    if (detail.includes('owner or admin')) {
-      return 'Створювати проєкти можуть лише власник або адміністратор організації'
+/**
+ * Розкладає помилки відповіді по полях форми за кодами; решта (403, 409, поля, яких на формі
+ * немає) — загальне повідомлення над кнопками, або undefined, якщо такої немає.
+ */
+const parseApiErrors = (error: unknown) => {
+  const fields: FormErrors = {}
+  const unplaced: ApiErrorItem[] = []
+  for (const item of getApiErrors(error)) {
+    if (item.type === 'location_required') {
+      fields.cityId ??= 'Для офлайн-проєкту вкажіть місто'
+      fields.address ??= 'Для офлайн-проєкту вкажіть адресу'
+      continue
     }
-    if (detail.includes('approved')) {
-      return 'Організацію ще не підтверджено. Ви можете зберегти чернетку, а опублікувати проєкт — після підтвердження'
-    }
-    if (detail.includes('blocked')) {
-      return 'Організацію заблоковано: створювати проєкти не можна'
-    }
-    if (detail.includes('belong')) {
-      return 'Ви не належите до жодної організації'
-    }
+    const key = errorKey(item)
+    const text = key === undefined ? undefined : apiErrorText(item)
+    if (key !== undefined && text !== undefined) fields[key] ??= text
+    else unplaced.push(item)
   }
-  return 'Не вдалося зберегти проєкт. Спробуйте ще раз'
+  return {
+    fields,
+    general: formatApiErrors(unplaced, { messages: SUBMIT_MESSAGES }),
+  }
 }
 
 const inputClass = (hasError: boolean) =>
@@ -348,19 +331,18 @@ export const CreateProjectPage = () => {
       void navigate(`/organizations/${project.organization_id}`)
     },
     onError: (error: unknown) => {
-      if (getErrorStatus(error) === 422) {
-        const { fields, general } = parseValidationErrors(error)
-        setErrors(fields)
-        if (general.length > 0) {
-          setSubmitError(general.join('. '))
-        } else if (Object.keys(fields).length > 0) {
-          setSubmitError('Виправте виділені поля')
-        } else {
-          setSubmitError('Сервер відхилив дані. Перевірте заповнені поля')
-        }
-        return
-      }
-      setSubmitError(getSubmitError(error))
+      const { fields, general } = parseApiErrors(error)
+      setErrors(fields)
+      setSubmitError(
+        general ??
+          (Object.keys(fields).length > 0
+            ? 'Виправте виділені поля'
+            : getApiErrorMessage(
+                error,
+                'Не вдалося зберегти проєкт. Спробуйте ще раз',
+                { messages: SUBMIT_MESSAGES },
+              )),
+      )
     },
   })
 

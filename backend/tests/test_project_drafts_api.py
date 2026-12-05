@@ -16,7 +16,7 @@ from app.models import (
     ProjectStatusEnum,
     User,
 )
-from tests.conftest import org_member
+from tests.conftest import error_type, org_member
 
 STARTS_AT = datetime.now(UTC).replace(microsecond=0) + timedelta(days=30)
 
@@ -272,16 +272,16 @@ def test_create_published_without_status_still_requires_all_fields(client: TestC
 
 
 def model_errors(errors: list[dict]) -> list[str]:
-    """Помилки рівня моделі (loc лише "body"): зв'язки між полями."""
-    return [error["msg"] for error in errors if error["loc"] == ["body"]]
+    """Коди помилок рівня моделі (loc лише "body"): зв'язки між полями."""
+    return [error["type"] for error in errors if error["loc"] == ["body"]]
 
 
 def field_errors(errors: list[dict]) -> dict[str, str]:
     return {error["loc"][1]: error["type"] for error in errors if len(error["loc"]) > 1}
 
 
-OFFLINE_ERROR = "Value error, Offline project requires city_id and address"
-TIMES_ERROR = "Value error, ends_at must be after starts_at"
+OFFLINE_ERROR = "location_required"
+TIMES_ERROR = "ends_before_start"
 
 
 def test_create_published_reports_value_and_missing_errors_together(
@@ -430,7 +430,7 @@ def test_unapproved_organization_can_save_draft_but_not_publish(
 
     assert draft.status_code == 201
     assert published.status_code == 403
-    assert published.json()["detail"] == "Only approved organizations can publish projects"
+    assert error_type(published) == "organization_not_approved"
 
 
 @pytest.mark.parametrize(
@@ -461,7 +461,7 @@ def test_blocked_organization_cannot_save_draft_403(client: TestClient, db, org)
     response = client.post("/api/projects", json={"title": "Толока", "status": "draft"})
 
     assert response.status_code == 403
-    assert response.json()["detail"] == "Organization is blocked"
+    assert error_type(response) == "organization_blocked"
 
 
 # =====================================================================
@@ -487,7 +487,7 @@ def test_guest_and_outsider_do_not_see_draft(client: TestClient, org, make_proje
     sign_in(client, org["outsider"])
     response = client.get(f"/api/projects/{project_id}")
     assert response.status_code == 404
-    assert response.json()["detail"] == "Project not found"
+    assert error_type(response) == "project_not_found"
 
 
 def test_member_of_other_organization_does_not_see_draft(
@@ -661,7 +661,7 @@ def test_create_published_with_past_start_422(client: TestClient, org) -> None:
     # Минулий початок — в одному списку з рештою помилок, а не з наступної спроби
     assert response.status_code == 422
     assert field_errors(response.json()["detail"]) == {
-        "starts_at": "value_error",
+        "starts_at": "starts_in_past",
         "description": "missing",
     }
 
@@ -684,9 +684,9 @@ def test_publish_draft_with_past_start_422(client: TestClient, db, org, make_pro
     assert response.status_code == 422
     assert response.json()["detail"] == [
         {
-            "type": "value_error",
+            "type": "starts_in_past",
             "loc": ["body", "starts_at"],
-            "msg": "Value error, starts_at must be in the future",
+            "msg": "starts_at must be in the future",
         }
     ]
     assert load_project(db, project_id).status == ProjectStatusEnum.draft
@@ -750,7 +750,7 @@ def test_plain_member_cannot_publish_403(client: TestClient, db, org, make_proje
     response = client.post(f"/api/projects/{project_id}/publish")
 
     assert response.status_code == 403
-    assert response.json()["detail"] == "Only organization owner or admin can publish projects"
+    assert error_type(response) == "not_project_publisher"
     assert load_project(db, project_id).status == ProjectStatusEnum.draft
 
 
@@ -761,7 +761,7 @@ def test_outsider_cannot_publish_404(client: TestClient, org, make_project) -> N
     response = client.post(f"/api/projects/{project_id}/publish")
 
     assert response.status_code == 404
-    assert response.json()["detail"] == "Project not found"
+    assert error_type(response) == "project_not_found"
 
 
 def test_publish_nonexistent_project_404(client: TestClient, org) -> None:
@@ -790,19 +790,19 @@ def test_publish_not_draft_409(
     response = client.post(f"/api/projects/{project_id}/publish")
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "Only a draft project can be published"
+    assert error_type(response) == "project_not_draft"
 
 
 @pytest.mark.parametrize(
-    ("status", "detail"),
+    ("status", "code"),
     [
-        (OrgStatusEnum.pending, "Only approved organizations can publish projects"),
-        (OrgStatusEnum.rejected, "Only approved organizations can publish projects"),
-        (OrgStatusEnum.blocked, "Organization is blocked"),
+        (OrgStatusEnum.pending, "organization_not_approved"),
+        (OrgStatusEnum.rejected, "organization_not_approved"),
+        (OrgStatusEnum.blocked, "organization_blocked"),
     ],
 )
 def test_publish_requires_approved_organization_403(
-    client: TestClient, db, org, make_project, status: OrgStatusEnum, detail: str
+    client: TestClient, db, org, make_project, status: OrgStatusEnum, code: str
 ) -> None:
     project_id = make_project(org["org"], **_complete_draft_fields())
     set_org_status(db, org["org"], status)
@@ -811,7 +811,7 @@ def test_publish_requires_approved_organization_403(
     response = client.post(f"/api/projects/{project_id}/publish")
 
     assert response.status_code == 403
-    assert response.json()["detail"] == detail
+    assert error_type(response) == code
 
 
 def test_publish_checks_role_in_project_organization(

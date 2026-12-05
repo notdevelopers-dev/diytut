@@ -15,7 +15,10 @@ import {
   useMyOrganization,
   useUpdateOrganization,
 } from '@/features/organizations/hooks'
-import { canEditOrganization } from '@/features/organizations/utils'
+import {
+  canEditOrganization,
+  ORGANIZATION_FIELD_LABELS,
+} from '@/features/organizations/utils'
 import {
   useActiveOrganization,
   useOrganizationFromUrl,
@@ -141,12 +144,17 @@ export const EditOrganizationPage = () => {
     } catch (err: unknown) {
       setIsSubmitting(false)
       setErrorMessage(
-        getErrorStatus(err) === 403
-          ? 'Редагувати організацію може лише власник або адміністратор, а заблоковану організацію змінювати не можна.'
-          : getApiErrorMessage(
-              err,
-              'Не вдалося зберегти зміни. Спробуйте ще раз.',
-            ),
+        getApiErrorMessage(
+          err,
+          'Не вдалося зберегти зміни. Спробуйте ще раз.',
+          {
+            fields: ORGANIZATION_FIELD_LABELS,
+            messages: {
+              organization_blocked:
+                'Організацію заблоковано: змінювати її не можна',
+            },
+          },
+        ),
       )
     }
   }

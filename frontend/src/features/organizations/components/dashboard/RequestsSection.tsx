@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useCities } from '@/features/cities/hooks'
 import { useReviewJoinRequest } from '@/features/organizations/hooks'
-import { getApiErrorMessage, getErrorStatus } from '@/lib/errors'
+import { getApiErrorMessage } from '@/lib/errors'
 import { pluralUk } from '@/lib/plural'
 import type {
   JoinRequestDecision,
@@ -23,21 +23,23 @@ const pluralRequests = (n: number) =>
 
 type Feedback = { tone: 'success' | 'error'; text: string }
 
-/** Зрозумілі пояснення відмов бекенду (PATCH /api/join-requests/{id}) */
-const reviewErrorText = (err: unknown): string => {
-  const detail = getApiErrorMessage(err, '')
-  if (detail.includes('already been reviewed'))
-    return 'Цю заявку вже розглянув інший адміністратор. Список оновлено.'
-  if (detail.includes('already a member'))
-    return 'Волонтер уже є учасником організації. Список оновлено.'
-  if (detail.includes('blocked'))
-    return 'Організацію заблоковано, розглядати заявки не можна.'
-  const status = getErrorStatus(err)
-  if (status === 403)
-    return 'Розглядати заявки можуть лише власник і адміністратори.'
-  if (status === 404) return 'Заявку не знайдено. Список оновлено.'
-  return 'Не вдалося зберегти рішення. Спробуйте ще раз.'
-}
+/** Пояснення відмов бекенду на рішення щодо запиту на вступ (PATCH /api/join-requests/{id}) */
+const reviewErrorText = (err: unknown): string =>
+  getApiErrorMessage(err, 'Не вдалося зберегти рішення. Спробуйте ще раз.', {
+    messages: {
+      join_request_already_reviewed:
+        'Цю заявку вже розглянув інший адміністратор. Список оновлено.',
+      join_request_cancelled:
+        'Волонтер уже скасував цю заявку. Список оновлено.',
+      applicant_already_member:
+        'Волонтер уже є учасником організації. Список оновлено.',
+      organization_blocked:
+        'Організацію заблоковано, розглядати заявки не можна.',
+      not_join_request_reviewer:
+        'Розглядати заявки можуть лише учасники організації з таким правом.',
+      join_request_not_found: 'Заявку не знайдено. Список оновлено.',
+    },
+  })
 
 /**
  * Вхідні запити за макетом Figma «Сповіщення організації»: вкладки, пошук,

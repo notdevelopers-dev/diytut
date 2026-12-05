@@ -4,10 +4,13 @@ import { Link, useNavigate } from 'react-router-dom'
 import type { RegistrationPayload } from '@/features/auth/api'
 import { useAuth, useRegister } from '@/features/auth/hooks'
 import {
+  apiErrorField,
+  formatApiErrors,
   getApiErrorMessage,
+  getApiErrors,
   getApiFieldErrors,
-  type ApiFieldError,
 } from '@/lib/errors'
+import { USER_FIELD_LABELS } from '@/features/users/utils'
 import { CityCombobox } from '@/features/cities/components/CityCombobox'
 import {
   FieldError,
@@ -31,35 +34,28 @@ const ADULT_AGE = 18
 type RegistrationField = keyof RegistrationPayload
 type FieldErrors = Partial<Record<RegistrationField, string>>
 
-const CONSENT_REQUIRED = 'Без цієї згоди зареєструватися не можна'
-const PERSON_NAME_RULES =
-  'Лише літери, до 100 символів; апостроф, дефіс чи пробіл — тільки між літерами'
-
-/**
- * Помилки полів від бекенду українською: англійський `msg` бекенду користувачеві не
- * показуємо, а правила поля ті самі, що в app.schemas.users.RegistrationRequest
- */
-const FIELD_ERROR_MESSAGES: Record<RegistrationField, string> = {
-  first_name: PERSON_NAME_RULES,
-  last_name: PERSON_NAME_RULES,
-  nickname: '3–30 символів: латиниця, цифри, «_» і «.»',
-  phone: 'Введіть коректний номер телефону (+380XXXXXXXXX)',
-  birth_date: `Перевірте дату народження: платформою можуть користуватися особи від ${MIN_AGE} років`,
-  gender: 'Оберіть стать зі списку',
-  city_id: 'Оберіть місто зі списку',
-  bio: 'Не більше 2000 символів',
-  parental_consent: `До ${ADULT_AGE} років без згоди батьків або опікунів зареєструватися не можна`,
-  terms_consent: CONSENT_REQUIRED,
-  personal_data_consent: CONSENT_REQUIRED,
+// Поля форми: помилку бекенду для них показуємо під полем
+const REGISTRATION_FIELDS: Record<RegistrationField, true> = {
+  first_name: true,
+  last_name: true,
+  nickname: true,
+  phone: true,
+  birth_date: true,
+  gender: true,
+  city_id: true,
+  bio: true,
+  parental_consent: true,
+  terms_consent: true,
+  personal_data_consent: true,
 }
 
-const isRegistrationField = (field: string): field is RegistrationField =>
-  Object.hasOwn(FIELD_ERROR_MESSAGES, field)
+const isRegistrationField = (
+  field: string | undefined,
+): field is RegistrationField =>
+  field !== undefined && Object.hasOwn(REGISTRATION_FIELDS, field)
 
-const fieldErrorMessage = (field: RegistrationField, error: ApiFieldError) =>
-  error.type === 'nickname_taken'
-    ? 'Цей нікнейм уже зайнято. Оберіть інший.'
-    : FIELD_ERROR_MESSAGES[field]
+const REGISTRATION_ERROR_FALLBACK =
+  'Не вдалося завершити реєстрацію. Спробуйте ще раз.'
 
 export const RegistrationCompletePage = () => {
   const { user } = useAuth()
@@ -133,7 +129,7 @@ export const RegistrationCompletePage = () => {
     }
 
     if (!cityId) {
-      setFieldErrors({ city_id: FIELD_ERROR_MESSAGES.city_id })
+      setFieldErrors({ city_id: 'Оберіть місто зі списку' })
       return
     }
 
@@ -173,27 +169,27 @@ export const RegistrationCompletePage = () => {
       // useRegister вже оновив /auth/me (бекенд замінив cookie registration на session)
       void navigate('/profile', { replace: true })
     } catch (err: unknown) {
-      // Помилки полів (422, 409 nickname_taken) показуємо під полями. Якщо бекенд
-      // забракував згоду батьків, бо за київським часом уже настав інший день, чекбокс
-      // з'явиться сам: вік перераховується під час рендеру
-      const apiFieldErrors = Object.entries(getApiFieldErrors(err)).flatMap(
-        ([field, error]) =>
-          error && isRegistrationField(field)
-            ? [[field, fieldErrorMessage(field, error)] as const]
-            : [],
+      // Помилки полів (422, 409 nickname_taken) показуємо під полями українською за кодом
+      // помилки. Якщо бекенд забракував згоду батьків, бо за київським часом уже настав
+      // інший день, чекбокс з'явиться сам: вік перераховується під час рендеру
+      const apiFieldErrors: FieldErrors = Object.fromEntries(
+        Object.entries(getApiFieldErrors(err)).filter(([field]) =>
+          isRegistrationField(field),
+        ),
       )
-      if (apiFieldErrors.length > 0) {
-        setFieldErrors(Object.fromEntries(apiFieldErrors))
-        setErrorMessage('Перевірте поля, позначені червоним')
-      } else {
-        // Решта: рядок detail (напр. 409, акаунт уже є) або мережева помилка
-        setErrorMessage(
-          getApiErrorMessage(
-            err,
-            'Не вдалося завершити реєстрацію. Спробуйте ще раз.',
-          ),
-        )
-      }
+      setFieldErrors(apiFieldErrors)
+      const hasFieldErrors = Object.keys(apiFieldErrors).length > 0
+      // Решта (409 акаунт уже є, поле, якого немає на формі, мережа) — над формою
+      const rest = getApiErrors(err).filter(
+        (item) => !Object.hasOwn(apiFieldErrors, apiErrorField(item) ?? ''),
+      )
+      const options = { fields: USER_FIELD_LABELS }
+      setErrorMessage(
+        formatApiErrors(rest, options) ??
+          (hasFieldErrors
+            ? 'Перевірте поля, позначені червоним'
+            : getApiErrorMessage(err, REGISTRATION_ERROR_FALLBACK, options)),
+      )
     } finally {
       setIsSubmitting(false)
     }

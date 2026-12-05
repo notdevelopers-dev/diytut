@@ -31,3 +31,13 @@ export const canEditOrganization = (
   Boolean(org) &&
   (org?.role === 'owner' || org?.role === 'admin') &&
   org?.status !== 'blocked'
+
+/** Назви полів форми організації для помилок бекенду поза полем (getApiErrorMessage) */
+export const ORGANIZATION_FIELD_LABELS: Partial<Record<string, string>> = {
+  name: 'Назва організації',
+  email: 'Електронна пошта',
+  phone: 'Телефон',
+  city_id: 'Місто',
+  description: 'Опис організації',
+  edrpou: 'Код ЄДРПОУ',
+}

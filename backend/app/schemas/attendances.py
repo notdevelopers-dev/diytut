@@ -4,6 +4,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.errors import ErrorCode, invalid_value
 from app.models import Attendance, JoinRequest
 from app.schemas.join_requests import JoinRequestApplicant
 from app.schemas.projects import MAX_VOLUNTEER_HOURS, VOLUNTEER_HOURS_DECIMAL_PLACES
@@ -41,7 +42,9 @@ class AttendanceBatchCreate(BaseModel):
     def unique_users(self) -> AttendanceBatchCreate:
         user_ids = [entry.user_id for entry in self.entries]
         if len(user_ids) != len(set(user_ids)):
-            raise ValueError("Each user can appear in the batch only once")
+            raise invalid_value(
+                ErrorCode.DUPLICATE_USERS, "Each user can appear in the batch only once"
+            )
         return self
 
 

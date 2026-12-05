@@ -16,12 +16,9 @@ import logoutIcon from '@/assets/icons/menu/logout.svg'
 import organizationIcon from '@/assets/icons/menu/organization.svg'
 import profileIcon from '@/assets/icons/menu/profile.svg'
 import settingsIcon from '@/assets/icons/menu/settings.svg'
-import {
-  getApiErrorMessage,
-  getApiFieldErrors,
-  getErrorStatus,
-} from '@/lib/errors'
+import { getApiErrorMessage, getApiFieldErrors } from '@/lib/errors'
 import { kyivAge } from '@/lib/kyiv-time'
+import { USER_FIELD_LABELS } from '@/features/users/utils'
 import { isValidPhone, normalizePhone } from '@/lib/phone'
 import type { Gender, VolunteerProfile } from '../api'
 import { useMyProfile, useUpdateMyProfile } from '../hooks'
@@ -406,22 +403,21 @@ export const ProfilePage = () => {
       setIsSaved(true)
     } catch (err: unknown) {
       // Бекенд перевіряє вік ще раз (parental_consent_required тощо): показуємо під полем
-      const birthDateApi = getApiFieldErrors(err).birth_date
+      const birthDateApi = getApiFieldErrors(err, {
+        parental_consent_required: PARENTAL_CONSENT_MISSING,
+      }).birth_date
       if (birthDateApi) {
-        setBirthDateApiError(
-          birthDateApi.type === 'parental_consent_required'
-            ? PARENTAL_CONSENT_MISSING
-            : 'Перевірте дату народження',
-        )
+        setBirthDateApiError(birthDateApi)
         return
       }
       setFormError(
-        getErrorStatus(err) === 409
-          ? 'Цей нікнейм уже зайнято. Оберіть інший.'
-          : getApiErrorMessage(
-              err,
-              'Не вдалося зберегти зміни. Спробуйте ще раз.',
-            ),
+        getApiErrorMessage(
+          err,
+          'Не вдалося зберегти зміни. Спробуйте ще раз.',
+          {
+            fields: USER_FIELD_LABELS,
+          },
+        ),
       )
     }
   }

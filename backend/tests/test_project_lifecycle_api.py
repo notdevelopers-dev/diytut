@@ -23,7 +23,7 @@ from app.models import (
     ProjectStatusEnum,
     User,
 )
-from tests.conftest import org_member
+from tests.conftest import error_type, org_member
 
 REASON = "Штормове попередження"
 
@@ -267,7 +267,7 @@ def test_cancel_wrong_state_409(client, org, make_project, status, starts_in) ->
     response = cancel(client, project_id)
 
     assert response.status_code == 409
-    assert "can be cancelled" in response.json()["detail"]
+    assert error_type(response) == "project_not_cancellable"
 
 
 @pytest.mark.parametrize("action", ["cancel", "complete"])
@@ -280,7 +280,9 @@ def test_lifecycle_permissions(client, db, org, make_org, make_project, action) 
     sign_in(client, org["member"])
     response = call(client, project_id)
     assert response.status_code == 403
-    assert "owner or admin" in response.json()["detail"]
+    assert error_type(response) == (
+        "not_project_canceller" if action == "cancel" else "not_project_completer"
+    )
     sign_in(client, outsider)
     assert call(client, project_id).status_code == 404
     assert load(db, Project, project_id).status == ProjectStatusEnum.published
@@ -303,7 +305,7 @@ def test_lifecycle_hidden_project_409(client, org, make_project, action) -> None
     response = action(client, project_id)
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "Project is hidden by a platform administrator"
+    assert error_type(response) == "project_hidden"
 
 
 def test_cancelled_project_accepts_no_applications(
@@ -317,7 +319,7 @@ def test_cancelled_project_accepts_no_applications(
     for decision in ("accepted", "rejected"):
         response = client.patch(f"/api/join-requests/{pending}", json={"status": decision})
         assert response.status_code == 409
-        assert response.json()["detail"] == "Project has been cancelled"
+        assert error_type(response) == "project_cancelled"
     sign_in(client, make_user())
     assert client.post(f"/api/projects/{project_id}/join-requests", json={}).status_code == 404
 
@@ -405,7 +407,7 @@ def test_complete_before_start_409(client, org, make_project) -> None:
     response = complete(client, project_id)
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "Project can be completed only after it has started"
+    assert error_type(response) == "project_not_started"
 
 
 @pytest.mark.parametrize(
@@ -424,7 +426,7 @@ def test_complete_wrong_state_409(client, org, make_project, status, starts_in) 
     response = complete(client, project_id)
 
     assert response.status_code == 409
-    assert "can be completed" in response.json()["detail"]
+    assert error_type(response) == "project_not_completable"
 
 
 # --- Завершення за часом ---
@@ -459,7 +461,7 @@ def test_ended_project_is_not_editable(client, org, make_project) -> None:
     response = client.patch(f"/api/projects/{project_id}", json={"title": "Нова назва"})
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "Completed or cancelled project cannot be edited"
+    assert error_type(response) == "project_not_editable"
     assert client.delete(f"/api/projects/{project_id}/photo").status_code == 409
 
 

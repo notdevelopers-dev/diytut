@@ -1,3 +1,4 @@
+import re
 from collections.abc import Iterable
 from datetime import datetime
 from decimal import Decimal
@@ -14,6 +15,7 @@ from pydantic import (
     field_validator,
 )
 
+from app.errors import ErrorCode, invalid_value
 from app.models import (
     Organization,
     OrganizationMember,
@@ -41,24 +43,37 @@ def _edrpou_check_digit(digits: str) -> int:
 
 def _check_edrpou(value: str) -> str:
     if len(value) != EDRPOU_LENGTH or not value.isdigit():
-        raise ValueError(f"EDRPOU code must consist of {EDRPOU_LENGTH} digits")
+        raise invalid_value(
+            ErrorCode.INVALID_EDRPOU,
+            "EDRPOU code must consist of {length} digits",
+            length=EDRPOU_LENGTH,
+        )
     if _edrpou_check_digit(value) != int(value[-1]):
-        raise ValueError("EDRPOU code has an invalid check digit")
+        raise invalid_value(
+            ErrorCode.INVALID_EDRPOU_CHECKSUM, "EDRPOU code has an invalid check digit"
+        )
     return value
 
 
 OrganizationName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)
 ]
-# Перевірка формату без зовнішніх залежностей; адресу зберігаємо в нижньому регістрі
+_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+
+def _check_email(value: str) -> str:
+    """Формат адреси без зовнішніх залежностей. Власна перевірка замість pattern, щоб
+    помилка мала свій код (invalid_email), а не загальний string_pattern_mismatch."""
+    if not _EMAIL.fullmatch(value):
+        raise invalid_value(ErrorCode.INVALID_EMAIL, "Email address is not valid")
+    return value
+
+
+# Адресу зберігаємо в нижньому регістрі
 OrganizationEmail = Annotated[
     str,
-    StringConstraints(
-        strip_whitespace=True,
-        to_lower=True,
-        max_length=254,
-        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
-    ),
+    StringConstraints(strip_whitespace=True, to_lower=True, max_length=254),
+    AfterValidator(_check_email),
 ]
 Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 Edrpou = Annotated[str, StringConstraints(strip_whitespace=True), AfterValidator(_check_edrpou)]
@@ -73,11 +88,13 @@ def _check_url(value: str) -> str:
         parts = urlsplit(value)
         host = parts.hostname
     except ValueError as error:
-        raise ValueError("Invalid URL") from error
+        raise invalid_value(ErrorCode.INVALID_URL, "Invalid URL") from error
     if parts.scheme.lower() not in ("http", "https"):
-        raise ValueError("URL must start with http:// or https://")
+        raise invalid_value(
+            ErrorCode.URL_SCHEME_NOT_ALLOWED, "URL must start with http:// or https://"
+        )
     if not host or "." not in host or any(char.isspace() for char in value):
-        raise ValueError("Invalid URL")
+        raise invalid_value(ErrorCode.INVALID_URL, "Invalid URL")
     return value
 
 
@@ -173,7 +190,7 @@ class OrganizationUpdate(BaseModel):
     def _not_null(cls, value: object) -> object:
         # Не викликається для пропущених полів, лише для явно переданого null
         if value is None:
-            raise ValueError("Field cannot be null")
+            raise invalid_value(ErrorCode.NULL_NOT_ALLOWED, "Field cannot be null")
         return value
 
 
@@ -284,7 +301,7 @@ class OrganizationRoleUpdate(BaseModel):
     def _not_null(cls, value: object) -> object:
         # Не викликається для пропущених полів, лише для явно переданого null
         if value is None:
-            raise ValueError("Field cannot be null")
+            raise invalid_value(ErrorCode.NULL_NOT_ALLOWED, "Field cannot be null")
         return value
 
 
