@@ -13,7 +13,7 @@ interface JoinButtonProps {
 const base =
   'flex h-8 w-[185px] items-center justify-center gap-2 rounded-[11px] text-base'
 
-/** Кнопка «Приєднатись» на сторінці організації та її стани після заявки. */
+/** Кнопка «Стати учасником» на сторінці організації та її стани після заявки. */
 export const JoinButton = ({ state, isLoading, onClick }: JoinButtonProps) => {
   if (isLoading) {
     return (
@@ -82,7 +82,8 @@ export const JoinButton = ({ state, isLoading, onClick }: JoinButtonProps) => {
       onClick={onClick}
       className={`${base} cursor-pointer bg-main text-black transition-colors hover:bg-main-hover`}
     >
-      Приєднатись
+      {/* Не «Приєднатись»: це заявка на членство, а не підписка (SCRUM-156) */}
+      Стати учасником
     </button>
   )
 }

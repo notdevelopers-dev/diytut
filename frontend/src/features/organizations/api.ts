@@ -6,6 +6,7 @@ import type {
   IgnoredUser,
   JoinRequestDecision,
   OrganizationDetail,
+  OrganizationFeedbackPage,
   OrganizationListItem,
   OrganizationJoinRequest,
   OrganizationMembership,
@@ -104,6 +105,24 @@ export const fetchOrganization = async (
 ): Promise<OrganizationDetail> => {
   const { data } = await apiClient.get<OrganizationDetail>(
     `/organizations/${organizationId}`,
+  )
+  return data
+}
+
+/** Скільки відгуків про організацію показувати за раз */
+export const ORGANIZATION_FEEDBACKS_PAGE_SIZE = 5
+
+/**
+ * Відгуки волонтерів про проєкти схваленої організації, нові першими, разом із
+ * середньою оцінкою й розподілом оцінок (публічно, без входу)
+ */
+export const fetchOrganizationFeedbacks = async (
+  organizationId: number,
+  offset: number,
+): Promise<OrganizationFeedbackPage> => {
+  const { data } = await apiClient.get<OrganizationFeedbackPage>(
+    `/organizations/${organizationId}/feedbacks`,
+    { params: { limit: ORGANIZATION_FEEDBACKS_PAGE_SIZE, offset } },
   )
   return data
 }
