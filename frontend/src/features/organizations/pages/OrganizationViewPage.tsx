@@ -14,11 +14,8 @@ import {
   useMyOrganizations,
   useOrganization,
 } from '@/features/organizations/hooks'
-import {
-  canEditOrganization,
-  formatRating,
-  reviewsLabel,
-} from '@/features/organizations/utils'
+import { formatRating, reviewsLabel } from '@/features/organizations/reviews'
+import { canEditOrganization } from '@/features/organizations/utils'
 import { ProjectCard } from '@/features/projects/components/ProjectCard'
 import {
   useCategories,
