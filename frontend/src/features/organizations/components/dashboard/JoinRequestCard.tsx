@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import type { OrganizationJoinRequest } from '@/types/organization'
 import { applicantName, formatDateTime, JOIN_REQUEST_GRID } from './format'
 
@@ -44,7 +45,14 @@ export const JoinRequestCard = ({
           className="absolute inset-y-0 left-0 w-[3px] bg-main"
         />
         <div className="flex flex-col">
-          <span className="text-black">{name}</span>
+          {/* Картка волонтера з кнопками рішення (SCRUM-154) */}
+          <Link
+            to={`/volunteers/${request.user.id}?request=${request.id}`}
+            data-testid="join-request-view"
+            className="w-fit text-black underline hover:text-main"
+          >
+            {name}
+          </Link>
           <span className="text-xs text-black">{contact || '—'}</span>
         </div>
         <div className="flex flex-col items-start gap-1">
