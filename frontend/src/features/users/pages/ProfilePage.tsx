@@ -23,6 +23,7 @@ import {
   CompletedProjectsBlock,
   MyOrganizationsBlock,
 } from '../components/ProfileHistory'
+import { LevelBlock, LevelSummary } from '../components/ProfileLevel'
 import { useMyProfile, useUpdateMyProfile } from '../hooks'
 import {
   changeAccount,
@@ -711,6 +712,8 @@ export const ProfilePage = () => {
             <Chip>{user?.email}</Chip>
             <Chip tone="role">{roleLabel}</Chip>
           </div>
+          {/* Рівень і години праворуч від аватара, як у макеті (SCRUM-150) */}
+          {profile && <LevelSummary profile={profile} />}
         </div>
 
         <div className="h-0.5 w-full bg-[#DCECFF]" />
@@ -805,6 +808,9 @@ export const ProfilePage = () => {
             </button>
           </div>
         )}
+
+        {/* Рівень, прогрес і історія годин (SCRUM-150) */}
+        {profile && !isEditing && <LevelBlock profile={profile} />}
 
         {/* Мої організації й завершені проєкти — лише в моєму профілі (SCRUM-155) */}
         {!isEditing && (

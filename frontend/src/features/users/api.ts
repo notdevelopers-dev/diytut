@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/api-client'
+import type { ExperienceLevel } from '@/types/project'
 
 export type Gender = 'prefer_not_to_say' | 'female' | 'male'
 
@@ -23,6 +24,44 @@ export interface VolunteerProfile {
   bio: string | null
   platform_role: 'user' | 'admin'
   city: ProfileCity | null
+  /** Сума підтверджених годин (Decimal рядком, напр. "52.50"), R-26 */
+  confirmed_hours: string
+  /** Рівень досвіду за сумою годин (R-27) */
+  experience_level: ExperienceLevel
+  /** Наступний рівень; `null` на найвищому */
+  next_level: ExperienceLevel | null
+  /** Скільки годин бракує до наступного рівня; `null` на найвищому */
+  hours_to_next_level: string | null
+}
+
+/** Рядок історії участі (MyAttendanceRead): години за проєкт; 0 — не прийшов */
+export interface MyAttendance {
+  id: number
+  hours: string
+  confirmed_at: string
+  updated_at: string
+  project: { id: number; organization_id: number; title: string }
+}
+
+/** GET /api/users/me/hours (MyHoursRead): баланс, рівень і сторінка історії */
+export interface MyHours {
+  confirmed_hours: string
+  experience_level: ExperienceLevel
+  next_level: ExperienceLevel | null
+  hours_to_next_level: string | null
+  total: number
+  items: MyAttendance[]
+}
+
+/** Скільки записів історії участі показувати за раз */
+export const MY_HOURS_PAGE_SIZE = 10
+
+/** Баланс годин і історія участі, найновіші записи першими */
+export const fetchMyHours = async (offset: number): Promise<MyHours> => {
+  const { data } = await apiClient.get<MyHours>('/users/me/hours', {
+    params: { limit: MY_HOURS_PAGE_SIZE, offset },
+  })
+  return data
 }
 
 /**
