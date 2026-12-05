@@ -113,6 +113,8 @@ export interface OrganizationMembership {
   name: string
   status: OrgStatus
   role: OrgRole
+  /** Назва ролі, зокрема власної ролі організації (бекенд віддає її разом із role) */
+  role_name?: string
 }
 
 /** Волонтер у списку ігнору організації (app.schemas.join_requests.IgnoredUserRead) */
