@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Star } from 'lucide-react'
 import { useOrganizationFeedbacks } from '@/features/organizations/hooks'
-import { formatRating, reviewsLabel } from '@/features/organizations/utils'
+import { formatRating, reviewsLabel } from '@/features/organizations/reviews'
 
 const reviewDate = new Intl.DateTimeFormat('uk-UA', {
   timeZone: 'Europe/Kyiv',
