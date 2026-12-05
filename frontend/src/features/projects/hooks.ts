@@ -18,7 +18,11 @@ import type {
   JoinRequestDecision,
   JoinRequestStatus,
 } from '@/types/organization'
-import type { ProjectCategory, ProjectJoinRequestStatus } from '@/types/project'
+import type {
+  ExperienceLevel,
+  ProjectCategory,
+  ProjectJoinRequestStatus,
+} from '@/types/project'
 import {
   cancelProjectJoinRequest,
   createProjectJoinRequest,
@@ -63,14 +67,26 @@ export interface ProjectFilters {
   /** Проміжок часу події (ISO 8601); null — без межі */
   dateFrom?: string | null
   dateTo?: string | null
+  /** true — лише 18+, false — лише відкриті для неповнолітніх; null — усі */
+  isAdultOnly?: boolean | null
+  /** Рівень волонтера: проєкти, на які з ним можна подати заявку; null — усі */
+  experienceLevel?: ExperienceLevel | null
 }
 
 /**
- * Каталог із кнопкою «Показати ще»: пошук, хештеги, сфери, місто й зсув виконує
- * бекенд. Довантажувати є що, поки показано менше, ніж total.
+ * Каталог із кнопкою «Показати ще»: пошук, хештеги, сфери, місто, дати, вік, рівень і
+ * зсув виконує бекенд. Довантажувати є що, поки показано менше, ніж total.
  */
 export const useProjects = (
-  { query, cityId, categories, dateFrom = null, dateTo = null }: ProjectFilters,
+  {
+    query,
+    cityId,
+    categories,
+    dateFrom = null,
+    dateTo = null,
+    isAdultOnly = null,
+    experienceLevel = null,
+  }: ProjectFilters,
   pageSize = PROJECTS_PAGE_SIZE,
 ) => {
   const { search, tags } = parseSearchQuery(query)
@@ -87,6 +103,8 @@ export const useProjects = (
         categories: sortedCategories,
         dateFrom,
         dateTo,
+        isAdultOnly,
+        experienceLevel,
         pageSize,
       },
     ],
@@ -99,6 +117,8 @@ export const useProjects = (
         categories: sortedCategories,
         date_from: dateFrom,
         date_to: dateTo,
+        is_adult_only: isAdultOnly,
+        experience_level: experienceLevel,
         limit: pageSize,
         offset: pageParam,
       }),
