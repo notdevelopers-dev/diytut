@@ -145,7 +145,7 @@ async def list_active_projects(
     Кілька сфер чи хештегів — «будь-який із них»; різні фільтри разом — «усі умови».
     """
     if date_from is not None and date_to is not None and date_from > date_to:
-        raise errors.invalid_period("date_from must not be later than date_to")
+        raise errors.invalid_period()
 
     filters = _catalog_filters()
     if search and search.strip():
@@ -216,9 +216,7 @@ async def suggest_tags(
 
 
 def _validation_failed(error: ValidationError) -> HTTPException:
-    return errors.project_incomplete(
-        error.errors(include_url=False, include_context=False, include_input=False)
-    )
+    return errors.project_incomplete(error.errors(include_url=False, include_input=False))
 
 
 def _check_publication(fields: dict[str, Any]) -> None:

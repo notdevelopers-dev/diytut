@@ -20,7 +20,7 @@ from app.models import (
     ProjectStatusEnum,
     User,
 )
-from tests.conftest import add_org_member, org_member
+from tests.conftest import add_org_member, error_type, org_member
 
 
 def _sign_in(client: TestClient, user_id: int) -> None:
@@ -211,7 +211,7 @@ def test_blocked_organization_cannot_unignore_user(
         params={"organization_id": blocked_org_id},
     )
     assert response.status_code == 403
-    assert response.json()["detail"] == "Organization is blocked"
+    assert error_type(response) == "organization_blocked"
     assert approved_org_id != blocked_org_id
 
 

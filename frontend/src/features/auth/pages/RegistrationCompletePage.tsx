@@ -3,6 +3,7 @@ import type { FormEvent, ChangeEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth, useRegister } from '@/features/auth/hooks'
 import { getApiErrorMessage } from '@/lib/errors'
+import { USER_FIELD_LABELS } from '@/features/users/utils'
 import { CityCombobox } from '@/features/cities/components/CityCombobox'
 import {
   FieldError,
@@ -88,11 +89,11 @@ export const RegistrationCompletePage = () => {
       // useRegister вже оновив /auth/me (бекенд замінив cookie registration на session)
       void navigate('/profile', { replace: true })
     } catch (err: unknown) {
-      // Показуємо помилку бекенду (рядок або список помилок полів FastAPI)
       setErrorMessage(
         getApiErrorMessage(
           err,
           'Не вдалося завершити реєстрацію. Спробуйте ще раз.',
+          { fields: USER_FIELD_LABELS },
         ),
       )
     } finally {

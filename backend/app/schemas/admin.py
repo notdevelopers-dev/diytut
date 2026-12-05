@@ -11,6 +11,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.errors import ErrorCode, invalid_value
 from app.models import AdminActionEnum, LoginMethodEnum, OrgStatusEnum, RoleEnum
 from app.schemas.organizations import OrganizationRead, email_domain_matches_website
 from app.schemas.projects import ProjectListItem
@@ -72,7 +73,9 @@ class OrganizationReview(BaseModel):
     @model_validator(mode="after")
     def _comment_required_on_reject(self) -> Self:
         if self.decision == OrgStatusEnum.rejected and self.comment is None:
-            raise ValueError("Comment is required when rejecting a request")
+            raise invalid_value(
+                ErrorCode.COMMENT_REQUIRED, "Comment is required when rejecting a request"
+            )
         return self
 
 

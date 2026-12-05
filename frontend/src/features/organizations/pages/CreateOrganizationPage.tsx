@@ -1,7 +1,13 @@
 import { useState, useEffect, useRef } from 'react'
 import type { FormEvent, ChangeEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getApiErrorMessage, getErrorStatus } from '@/lib/errors'
+import {
+  apiErrorField,
+  formatApiErrors,
+  getApiErrorMessage,
+  getApiErrors,
+  getApiFieldErrors,
+} from '@/lib/errors'
 import { CityCombobox } from '@/features/cities/components/CityCombobox'
 import {
   FieldError,
@@ -11,6 +17,7 @@ import {
 import { inputClass, textareaClass } from '@/components/ui/formStyles'
 import { useCities } from '@/features/cities/hooks'
 import { useCreateOrganization } from '@/features/organizations/hooks'
+import { ORGANIZATION_FIELD_LABELS } from '@/features/organizations/utils'
 import { switchToOrganization } from '@/features/users/profileMode'
 import { PHONE_PREFIX, isValidPhone, normalizePhone } from '@/lib/phone'
 
@@ -113,29 +120,26 @@ export const CreateOrganizationPage = () => {
     } catch (err: unknown) {
       setIsSubmitting(false)
       // 401 сюди не доходить: його обробляє interceptor в lib/api-client.ts
-      const status = getErrorStatus(err)
-      const message = getApiErrorMessage(err, '')
-
-      // Форма залишається на екрані, а юзер бачить точну причину:
-      if (status === 409) {
-        // Кілька організацій бекенд дозволяє, тож 409 — лише зайнятий ЄДРПОУ
-        setErrorMessage(
-          message.toLowerCase().includes('edrpou') || !message
-            ? 'Помилка: організація з таким кодом ЄДРПОУ вже зареєстрована.'
-            : message,
-        )
-      } else if (status === 422) {
-        setErrorMessage(
-          message
-            ? `Помилка у полях форми: ${message}`
-            : 'Помилка: перевірте правильність заповнення всіх полів.',
-        )
-      } else {
-        console.error('Не вдалося зв’язатися з сервером:', err)
-        setErrorMessage(
-          'Не вдалося зв’язатися з сервером. Будь ласка, перевірте з’єднання та спробуйте ще раз пізніше.',
-        )
-      }
+      // Телефон і ЄДРПОУ мають місце для помилки під полем, решта — у плашці над формою
+      const fieldErrors = getApiFieldErrors(err)
+      if (fieldErrors.phone) setPhoneError(fieldErrors.phone)
+      if (fieldErrors.edrpou) setEdrpouError(fieldErrors.edrpou)
+      const isShownUnderField = (field: string | undefined) =>
+        (field === 'phone' || field === 'edrpou') && Boolean(fieldErrors[field])
+      const rest = getApiErrors(err).filter(
+        (item) => !isShownUnderField(apiErrorField(item)),
+      )
+      const options = { fields: ORGANIZATION_FIELD_LABELS }
+      setErrorMessage(
+        formatApiErrors(rest, options) ??
+          (fieldErrors.phone || fieldErrors.edrpou
+            ? null
+            : getApiErrorMessage(
+                err,
+                'Не вдалося створити організацію. Перевірте з’єднання та спробуйте ще раз.',
+                options,
+              )),
+      )
     }
   }
 
