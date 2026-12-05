@@ -13,6 +13,7 @@ import {
   useOrganization,
 } from '@/features/organizations/hooks'
 import { ProjectJoinAction } from '@/features/projects/components/ProjectJoinAction'
+import { ProjectReviews } from '@/features/projects/components/ProjectReviews'
 import {
   useCategories,
   useMyProjectRequestStatuses,
@@ -330,6 +331,14 @@ export const ProjectViewPage = () => {
           </ul>
         )}
       </section>
+
+      {/* Відгуки волонтерів і середня оцінка (SCRUM-151) */}
+      <ProjectReviews
+        projectId={project.id}
+        canReview={
+          project.status === 'completed' && joinStatus?.status === 'accepted'
+        }
+      />
 
       {/* Контакти організації внизу сторінки */}
       {organization && (
