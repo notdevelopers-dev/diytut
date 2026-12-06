@@ -9,16 +9,20 @@ import { USER_SCOPED_META } from '@/lib/query-client'
 import {
   fetchMyCompletedProjects,
   fetchMyHours,
+  fetchMyProjectAttendance,
   getMyProfile,
   MY_HOURS_PAGE_SIZE,
   MY_PROJECTS_PAGE_SIZE,
   updateMyProfile,
 } from './api'
 
+/** Історія участі й участь в окремих проєктах: префікс, щоб оновити все разом */
+export const MY_HOURS_QUERY_KEY = ['users', 'me', 'hours'] as const
+
 /** Історія участі (години за проєкти) з «Показати ще» */
 export const useMyHoursHistory = () =>
   useInfiniteQuery({
-    queryKey: ['users', 'me', 'hours'],
+    queryKey: MY_HOURS_QUERY_KEY,
     initialPageParam: 0,
     queryFn: ({ pageParam }) => fetchMyHours(pageParam),
     getNextPageParam: (lastPage, _pages, lastOffset) =>
@@ -30,6 +34,15 @@ export const useMyHoursHistory = () =>
       items: data.pages.flatMap((page) => page.items),
       total: data.pages.at(-1)?.total ?? 0,
     }),
+  })
+
+/** Участь волонтера в проєкті: чи нараховано години й чи залишено відгук */
+export const useMyProjectAttendance = (projectId: number, enabled: boolean) =>
+  useQuery({
+    queryKey: [...MY_HOURS_QUERY_KEY, 'project', projectId],
+    queryFn: () => fetchMyProjectAttendance(projectId),
+    enabled: enabled && projectId > 0,
+    meta: USER_SCOPED_META,
   })
 
 /** Завершені проєкти волонтера в профілі з «Показати ще» */

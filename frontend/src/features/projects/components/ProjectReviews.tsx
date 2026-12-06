@@ -1,7 +1,9 @@
-import { Link } from 'react-router-dom'
+import { useState } from 'react'
 import { RatingStars } from '@/features/organizations/components/OrganizationReviews'
 import { formatRating, reviewsLabel } from '@/features/organizations/reviews'
+import { ProjectReviewForm } from '@/features/projects/components/ProjectReviewForm'
 import { useProjectFeedbacks } from '@/features/projects/feedback'
+import { useMyProjectAttendance } from '@/features/users/hooks'
 
 const reviewDate = new Intl.DateTimeFormat('uk-UA', {
   timeZone: 'Europe/Kyiv',
@@ -12,16 +14,27 @@ const reviewDate = new Intl.DateTimeFormat('uk-UA', {
 
 /**
  * Відгуки волонтерів на сторінці проєкту (SCRUM-151): середня оцінка й список. Учасник
- * завершеного проєкту бачить ще й посилання на форму відгуку в історії участі профілю.
+ * завершеного проєкту, якому нараховано години й який ще не залишив відгук, бачить
+ * форму відгуку тут же.
  */
 export const ProjectReviews = ({
   projectId,
-  canReview,
+  projectTitle,
+  isParticipant,
 }: {
   projectId: number
-  /** Схвалений учасник завершеного проєкту: може залишити відгук */
-  canReview: boolean
+  projectTitle: string
+  /** Схвалений учасник завершеного проєкту: чи можна залишити відгук, скаже його участь */
+  isParticipant: boolean
 }) => {
+  const { data: attendance } = useMyProjectAttendance(projectId, isParticipant)
+  const [isReviewing, setIsReviewing] = useState(false)
+  // Відгук — лише за участь із годинами понад 0 (R-28) і лише один
+  const canReview =
+    isParticipant &&
+    attendance != null &&
+    Number(attendance.hours) > 0 &&
+    !attendance.has_project_feedback
   const {
     data,
     isLoading,
@@ -55,7 +68,6 @@ export const ProjectReviews = ({
         )}
       </div>
 
-      {/* Учаснику — посилання на форму в історії участі (там є запис участі) */}
       {canReview && (
         <div
           data-testid="project-review-cta"
@@ -64,13 +76,21 @@ export const ProjectReviews = ({
           <p className="text-sm text-black">
             Ви брали участь у цьому проєкті. Як усе пройшло?
           </p>
-          <Link
-            to={`/profile?review=${projectId}`}
-            className="h-8 rounded-[5px] bg-main px-4 text-sm leading-8 text-black no-underline hover:bg-main-hover"
+          <button
+            type="button"
+            onClick={() => setIsReviewing(true)}
+            className="h-8 cursor-pointer rounded-[5px] bg-main px-4 text-sm text-black hover:bg-main-hover"
           >
             Залишити відгук
-          </Link>
+          </button>
         </div>
+      )}
+      {isReviewing && attendance && (
+        <ProjectReviewForm
+          attendanceId={attendance.id}
+          projectTitle={projectTitle}
+          onClose={() => setIsReviewing(false)}
+        />
       )}
 
       {isLoading ? (

@@ -415,23 +415,40 @@ async def list_project_attendances(
 
 
 async def get_my_hours(
-    db_session: AsyncSession, user_id: int, *, limit: int, offset: int
-) -> tuple[Decimal, int, list[Attendance]]:
+    db_session: AsyncSession,
+    user_id: int,
+    *,
+    project_id: int | None = None,
+    limit: int,
+    offset: int,
+) -> tuple[Decimal, int, list[tuple[Attendance, bool]]]:
     """Баланс годин волонтера й сторінка його історії участі (R-26).
 
-    Повертає суму годин, кількість записів в історії та записи з проєктами, найновіші першими.
-    Нулі теж показуємо: це підтверджена неявка, а не відсутність рішення.
+    Повертає суму годин, кількість записів в історії та записи з проєктами, найновіші першими,
+    кожен із прапорцем, чи залишив волонтер відгук про проєкт за цю участь. З project_id —
+    лише записи цього проєкту (сторінці проєкту так не треба гортати всю історію); баланс
+    рахується за всіма записами. Нулі теж показуємо: це підтверджена неявка, а не відсутність
+    рішення.
     """
     hours = (await get_confirmed_hours(db_session, [user_id]))[user_id]
-    total = await db_session.scalar(
-        select(func.count()).select_from(Attendance).where(Attendance.user_id == user_id)
+    filters = [Attendance.user_id == user_id]
+    if project_id is not None:
+        filters.append(Attendance.project_id == project_id)
+    total = await db_session.scalar(select(func.count()).select_from(Attendance).where(*filters))
+    has_project_feedback = (
+        select(Feedback.id)
+        .where(
+            Feedback.attendance_id == Attendance.id,
+            Feedback.target == FeedbackTargetEnum.project,
+        )
+        .exists()
     )
-    result = await db_session.scalars(
-        select(Attendance)
+    rows = await db_session.execute(
+        select(Attendance, has_project_feedback)
         .options(joinedload(Attendance.project, innerjoin=True))
-        .where(Attendance.user_id == user_id)
+        .where(*filters)
         .order_by(Attendance.confirmed_at.desc(), Attendance.id.desc())
         .limit(limit)
         .offset(offset)
     )
-    return hours, total or 0, list(result)
+    return hours, total or 0, [(attendance, has_feedback) for attendance, has_feedback in rows]

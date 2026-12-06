@@ -10,6 +10,8 @@ from app import auth
 from app.models import (
     Attendance,
     City,
+    Feedback,
+    FeedbackTargetEnum,
     Organization,
     OrgMemberRoleEnum,
     OrgStatusEnum,
@@ -251,7 +253,14 @@ def test_hours_return_balance_and_history_newest_first(
     items = body["items"]
     assert [item["id"] for item in items] == ids[::-1]
     assert [Decimal(item["hours"]) for item in items] == [Decimal("3.5"), Decimal(0), Decimal(2)]
-    assert set(items[0]) == {"id", "hours", "confirmed_at", "updated_at", "project"}
+    assert set(items[0]) == {
+        "id",
+        "hours",
+        "confirmed_at",
+        "updated_at",
+        "project",
+        "has_project_feedback",
+    }
     assert items[0]["project"]["id"] == projects[2]
     assert items[0]["project"]["organization_id"] == org_id
     assert set(items[0]["project"]) == {"id", "organization_id", "title"}
@@ -270,6 +279,61 @@ def test_hours_history_is_paginated(client: TestClient, db, make_user, make_proj
     assert [item["id"] for item in body["items"]] == ids[::-1][1:]
 
 
+def add_feedback(db, attendance_id: int, target: FeedbackTargetEnum) -> None:
+    async def create(session) -> None:
+        session.add(Feedback(attendance_id=attendance_id, target=target, rating=5))
+
+    db(create)
+
+
+def test_hours_show_whether_project_feedback_was_left(
+    client: TestClient, db, make_user, make_project
+) -> None:
+    user_id = make_user()
+    reviewed, not_reviewed, reviewed_by_org = (
+        add_attendance(db, make_project(), user_id, "2") for _ in range(3)
+    )
+    add_feedback(db, reviewed, FeedbackTargetEnum.project)
+    # Відгук організації про волонтера — не його відгук про проєкт
+    add_feedback(db, reviewed_by_org, FeedbackTargetEnum.volunteer)
+    sign_in(client, user_id)
+
+    items = client.get("/api/users/me/hours").json()["items"]
+
+    assert {item["id"]: item["has_project_feedback"] for item in items} == {
+        reviewed: True,
+        not_reviewed: False,
+        reviewed_by_org: False,
+    }
+
+
+def test_hours_filtered_by_project(client: TestClient, db, make_user, make_project) -> None:
+    user_id, other_id = make_user(), make_user()
+    project_id = make_project()
+    attendance_id = add_attendance(db, project_id, user_id, "2")
+    add_attendance(db, make_project(), user_id, "3")
+    add_attendance(db, project_id, other_id, "4")
+    sign_in(client, user_id)
+
+    body = client.get("/api/users/me/hours", params={"project_id": project_id}).json()
+
+    # Лише записи цього проєкту; баланс — за всіма записами
+    assert body["total"] == 1
+    assert [item["id"] for item in body["items"]] == [attendance_id]
+    assert body["confirmed_hours"] == "5.00"
+
+
+def test_hours_filtered_by_project_without_attendance(
+    client: TestClient, make_user, make_project
+) -> None:
+    sign_in(client, make_user())
+
+    body = client.get("/api/users/me/hours", params={"project_id": make_project()}).json()
+
+    assert body["total"] == 0
+    assert body["items"] == []
+
+
 def test_hours_keeps_hours_above_the_top_boundary(
     client: TestClient, db, make_user, make_project
 ) -> None:
@@ -286,7 +350,9 @@ def test_hours_keeps_hours_above_the_top_boundary(
     assert body["hours_to_next_level"] is None
 
 
-@pytest.mark.parametrize("params", [{"limit": 0}, {"limit": 101}, {"offset": -1}])
+@pytest.mark.parametrize(
+    "params", [{"limit": 0}, {"limit": 101}, {"offset": -1}, {"project_id": 0}]
+)
 def test_hours_pagination_validation(client: TestClient, make_user, params: dict) -> None:
     sign_in(client, make_user())
 

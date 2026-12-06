@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import CurrentUserId
 from app.db import DbSessionDep
 from app.models import User
-from app.schemas.attendances import MyHoursRead
+from app.schemas.attendances import MyAttendanceRead, MyHoursRead
 from app.schemas.feedbacks import VolunteerFeedbackItem, VolunteerFeedbackPage
 from app.schemas.join_requests import (
     MyProjectJoinRequestRead,
@@ -70,13 +70,17 @@ async def read_my_organizations(
 async def read_my_hours(
     db_session: DbSessionDep,
     user_id: CurrentUserId,
+    project_id: Annotated[int | None, Query(gt=0, le=MAX_BIGINT)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> MyHoursRead:
-    hours, total, attendances = await get_my_hours(db_session, user_id, limit=limit, offset=offset)
-    return MyHoursRead.model_validate(
-        {**HoursBalance.from_hours(hours).model_dump(), "total": total, "items": attendances},
-        from_attributes=True,
+    hours, total, rows = await get_my_hours(
+        db_session, user_id, project_id=project_id, limit=limit, offset=offset
+    )
+    return MyHoursRead(
+        **HoursBalance.from_hours(hours).model_dump(),
+        total=total,
+        items=[MyAttendanceRead.from_row(*row) for row in rows],
     )
 
 

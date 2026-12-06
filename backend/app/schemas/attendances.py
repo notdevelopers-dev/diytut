@@ -86,6 +86,20 @@ class MyAttendanceRead(BaseModel):
     confirmed_at: datetime
     updated_at: datetime
     project: MyAttendanceProject
+    # Чи залишив волонтер відгук про проєкт за цю участь: фронтенд ховає кнопку відгуку,
+    # а не дізнається про відгук із відмови 409
+    has_project_feedback: bool
+
+    @classmethod
+    def from_row(cls, attendance: Attendance, has_project_feedback: bool) -> MyAttendanceRead:
+        return cls(
+            id=attendance.id,
+            hours=attendance.hours,
+            confirmed_at=attendance.confirmed_at,
+            updated_at=attendance.updated_at,
+            project=MyAttendanceProject.model_validate(attendance.project),
+            has_project_feedback=has_project_feedback,
+        )
 
 
 class MyHoursRead(HoursBalance):

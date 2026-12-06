@@ -335,7 +335,8 @@ export const ProjectViewPage = () => {
       {/* Відгуки волонтерів і середня оцінка (SCRUM-151) */}
       <ProjectReviews
         projectId={project.id}
-        canReview={
+        projectTitle={project.title}
+        isParticipant={
           project.status === 'completed' && joinStatus?.status === 'accepted'
         }
       />

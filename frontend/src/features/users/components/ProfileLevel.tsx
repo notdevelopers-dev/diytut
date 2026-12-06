@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { ProjectReviewForm } from '@/features/projects/components/ProjectReviewForm'
-import { useLeftFeedbacks } from '@/features/projects/feedback'
 import { EXPERIENCE_LABELS } from '@/features/projects/utils'
 import type { VolunteerProfile } from '../api'
 import { useMyHoursHistory } from '../hooks'
@@ -54,41 +53,10 @@ export const LevelBlock = ({ profile }: { profile: VolunteerProfile }) => {
     LEVEL_STEPS.find((step) => step.level === profile.experience_level)?.to ??
     500
   const history = useMyHoursHistory()
-  const { data: leftFeedbacks = [] } = useLeftFeedbacks()
   const [reviewing, setReviewing] = useState<{
     attendanceId: number
     title: string
   } | null>(null)
-
-  // Зі сторінки проєкту чи сповіщення (?review=<id проєкту>): відкриваємо форму для
-  // цієї участі, якщо вона є серед завантаженої історії й за неї нараховано години
-  const [searchParams, setSearchParams] = useSearchParams()
-  const reviewProjectId = Number(searchParams.get('review')) || 0
-  const paramItem = reviewProjectId
-    ? history.data?.items.find(
-        (entry) =>
-          entry.project.id === reviewProjectId &&
-          Number(entry.hours) > 0 &&
-          !leftFeedbacks.includes(entry.id),
-      )
-    : undefined
-  const activeReview =
-    reviewing ??
-    (paramItem
-      ? { attendanceId: paramItem.id, title: paramItem.project.title }
-      : null)
-  const closeReview = () => {
-    setReviewing(null)
-    if (reviewProjectId) {
-      setSearchParams(
-        (params) => {
-          params.delete('review')
-          return params
-        },
-        { replace: true },
-      )
-    }
-  }
 
   return (
     <section
@@ -221,7 +189,7 @@ export const LevelBlock = ({ profile }: { profile: VolunteerProfile }) => {
                       >
                         Відгук недоступний
                       </span>
-                    ) : leftFeedbacks.includes(item.id) ? (
+                    ) : item.has_project_feedback ? (
                       <span
                         data-testid="review-left"
                         className="inline-flex h-6 items-center rounded-full border border-[#DCECFF] px-3 text-xs text-[#5F6F82]"
@@ -261,11 +229,11 @@ export const LevelBlock = ({ profile }: { profile: VolunteerProfile }) => {
         )}
       </div>
 
-      {activeReview && (
+      {reviewing && (
         <ProjectReviewForm
-          attendanceId={activeReview.attendanceId}
-          projectTitle={activeReview.title}
-          onClose={closeReview}
+          attendanceId={reviewing.attendanceId}
+          projectTitle={reviewing.title}
+          onClose={() => setReviewing(null)}
         />
       )}
     </section>
