@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
-import cameraIcon from '@/assets/icons/camera.svg'
+import { ProjectCover } from '@/features/projects/components/ProjectCover'
 import { ProjectJoinAction } from '@/features/projects/components/ProjectJoinAction'
 import {
   EXPERIENCE_LABELS,
@@ -84,10 +84,12 @@ export const ProjectCard = ({
       data-testid="project-card"
       className="flex h-full flex-col gap-2 rounded-[5px] border border-main bg-[#DCECFF] p-2"
     >
-      {/* Фото проєкту: поки статична заглушка, бекенд ще не зберігає фото (R-13) */}
-      <div className="flex aspect-[130/63] items-center justify-center rounded-[5px] border border-[#8B99AA] bg-[#C2D4EA]">
-        <img src={cameraIcon} alt="" width={25} height={25} />
-      </div>
+      <ProjectCover
+        url={project.cover_url}
+        className="aspect-[130/63]"
+        iconSize={25}
+        isLazy
+      />
 
       {showOrganization && (
         <Link
