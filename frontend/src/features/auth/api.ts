@@ -1,5 +1,6 @@
 ﻿import { apiClient } from '@/lib/api-client'
 import type { OrgRole, OrgStatus } from '@/types/common'
+import type { OrgPermission } from '@/types/organization'
 
 // Відповідь GET /api/auth/me (app.routers.auth)
 export type MeResponse =
@@ -23,6 +24,9 @@ export type MeResponse =
         name: string
         status: OrgStatus
         role: OrgRole
+        role_id: number
+        role_name: string
+        permissions: OrgPermission[]
       } | null
     }
   | {

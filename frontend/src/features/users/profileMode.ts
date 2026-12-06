@@ -120,6 +120,9 @@ export const useActiveOrganization = (): {
         name: user.organization.name,
         status: user.organization.status,
         role: user.organization.role,
+        role_id: user.organization.roleId ?? 0,
+        role_name: user.organization.roleName ?? '',
+        permissions: user.organization.permissions ?? [],
       }
     : null
   const { data, isLoading } = useMyOrganizations(Boolean(fallback))

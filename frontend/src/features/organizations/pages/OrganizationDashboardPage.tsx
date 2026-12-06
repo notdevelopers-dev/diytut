@@ -19,6 +19,7 @@ import {
   ProjectCardSkeleton,
 } from '@/features/projects/components/ProjectCard'
 import { useCategories } from '@/features/projects/hooks'
+import { hasOrgPermission } from '@/types/organization'
 import {
   useActiveOrganization,
   useOrganizationFromUrl,
@@ -54,7 +55,10 @@ export const OrganizationDashboardPage = () => {
   const { data: detail, isLoading: isProjectsLoading } = useOrganization(
     isApproved && orgId ? orgId : 0,
   )
-  const canReview = membership?.role === 'owner' || membership?.role === 'admin'
+  // За правами, а не за ключем ролі: права адміністратора можна змінити, а власна роль
+  // теж може розглядати заявки чи вести проєкти (SCRUM-165)
+  const canReview = hasOrgPermission(membership, 'review_requests')
+  const canManageProjects = hasOrgPermission(membership, 'manage_projects')
   const {
     data: requests = [],
     isLoading: isRequestsLoading,
@@ -131,7 +135,7 @@ export const OrganizationDashboardPage = () => {
                 placeholder="Пошук проєкту"
               />
               {/* Форма створення (SCRUM-132): проєкт — від імені активної організації */}
-              {canReview && status !== 'blocked' && (
+              {canManageProjects && status !== 'blocked' && (
                 <Link
                   to="/organization/projects/create"
                   data-testid="dashboard-create-project"

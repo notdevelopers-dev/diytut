@@ -7,12 +7,20 @@ import {
 } from '@tanstack/react-query'
 import { AUTH_ME_QUERY_KEY } from '@/features/auth/hooks'
 import { USER_SCOPED_META } from '@/lib/query-client'
+import type { OrganizationRoleInput } from './api'
 import type {
   JoinRequestDecision,
   OrganizationJoinRequest,
 } from '@/types/organization'
 import {
+  assignMemberRole,
   createJoinRequest,
+  createOrganizationRole,
+  deleteOrganizationRole,
+  fetchOrganizationRoles,
+  leaveOrganization,
+  removeOrganizationMember,
+  updateOrganizationRole,
   createOrganization,
   fetchIncomingJoinRequests,
   fetchMyJoinRequest,
@@ -256,5 +264,79 @@ export const useUnignoreUser = (organizationId: number | undefined) => {
       queryClient.invalidateQueries({
         queryKey: ignoredUsersKey(organizationId),
       }),
+  })
+}
+
+/** Ролі організації: одним запитом на сторінку, а не на кожну картку учасника */
+export const useOrganizationRoles = (organizationId: number | undefined) =>
+  useQuery({
+    queryKey: ['organizations', 'roles', organizationId],
+    queryFn: () => fetchOrganizationRoles(organizationId!),
+    enabled: Boolean(organizationId),
+    meta: USER_SCOPED_META,
+  })
+
+/**
+ * Зміни ролей і складу: скидаємо все під ['organizations'] (ролі, учасники, членства) і
+ * /auth/me — права поточного користувача теж могли змінитися
+ */
+const useOrganizationMutation = <TVariables, TResult>(
+  mutationFn: (variables: TVariables) => Promise<TResult>,
+) => {
+  const invalidate = useInvalidateOrganizationData()
+  return useMutation({ mutationFn, onSettled: invalidate })
+}
+
+export const useCreateOrganizationRole = (organizationId: number) =>
+  useOrganizationMutation((role: OrganizationRoleInput) =>
+    createOrganizationRole(organizationId, role),
+  )
+
+export const useUpdateOrganizationRole = (organizationId: number) =>
+  useOrganizationMutation(
+    ({
+      roleId,
+      ...role
+    }: Partial<OrganizationRoleInput> & { roleId: number }) =>
+      updateOrganizationRole(organizationId, roleId, role),
+  )
+
+export const useDeleteOrganizationRole = (organizationId: number) =>
+  useOrganizationMutation((roleId: number) =>
+    deleteOrganizationRole(organizationId, roleId),
+  )
+
+export const useAssignMemberRole = (organizationId: number) =>
+  useOrganizationMutation(
+    ({ userId, roleId }: { userId: number; roleId: number }) =>
+      assignMemberRole(organizationId, userId, roleId),
+  )
+
+export const useRemoveOrganizationMember = (organizationId: number) =>
+  useOrganizationMutation((userId: number) =>
+    removeOrganizationMember(organizationId, userId),
+  )
+
+/**
+ * Вийти з організації. `onLeft` (перехід з кабінету) виконується до оновлення даних: інакше
+ * OrgRoute першим побачить, що організації немає, і сторінка зникне разом з обробником.
+ * Дані покинутої організації лише позначаємо застарілими, без повторних запитів: вони б
+ * отримали 404. Членства й /auth/me оновлюємо одразу — з них береться активна організація
+ */
+export const useLeaveOrganization = (onLeft: () => void) => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: leaveOrganization,
+    onSuccess: async () => {
+      onLeft()
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ['organizations'],
+          refetchType: 'none',
+        }),
+        queryClient.invalidateQueries({ queryKey: MY_ORGANIZATIONS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY }),
+      ])
+    },
   })
 }

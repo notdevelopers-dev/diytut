@@ -10,6 +10,8 @@ import type {
   OrganizationListItem,
   OrganizationMember,
   OrganizationJoinRequest,
+  OrganizationRole,
+  OrgPermission,
   OrganizationMembership,
 } from '@/types/organization'
 
@@ -248,4 +250,78 @@ export const unignoreUser = async (
   await apiClient.delete(`/organizations/me/ignored-users/${userId}`, {
     params: { organization_id: organizationId },
   })
+}
+
+/** Ролі організації для будь-якого її учасника: вбудовані спершу, з кількістю учасників */
+export const fetchOrganizationRoles = async (
+  organizationId: number,
+): Promise<OrganizationRole[]> => {
+  const { data } = await apiClient.get<OrganizationRole[]>(
+    `/organizations/${organizationId}/roles`,
+  )
+  return data
+}
+
+export interface OrganizationRoleInput {
+  name: string
+  permissions: OrgPermission[]
+}
+
+/** Створити власну роль (право assign_roles; до 20 на організацію) */
+export const createOrganizationRole = async (
+  organizationId: number,
+  role: OrganizationRoleInput,
+): Promise<OrganizationRole> => {
+  const { data } = await apiClient.post<OrganizationRole>(
+    `/organizations/${organizationId}/roles`,
+    role,
+  )
+  return data
+}
+
+/** Змінити назву й права ролі; роль власника не змінюється (403) */
+export const updateOrganizationRole = async (
+  organizationId: number,
+  roleId: number,
+  role: Partial<OrganizationRoleInput>,
+): Promise<OrganizationRole> => {
+  const { data } = await apiClient.patch<OrganizationRole>(
+    `/organizations/${organizationId}/roles/${roleId}`,
+    role,
+  )
+  return data
+}
+
+/** Видалити власну роль: її учасники отримують роль «Учасник» */
+export const deleteOrganizationRole = async (
+  organizationId: number,
+  roleId: number,
+): Promise<void> => {
+  await apiClient.delete(`/organizations/${organizationId}/roles/${roleId}`)
+}
+
+/** Призначити учаснику роль; роль власника не призначається й не змінюється */
+export const assignMemberRole = async (
+  organizationId: number,
+  userId: number,
+  roleId: number,
+): Promise<void> => {
+  await apiClient.patch(`/organizations/${organizationId}/members/${userId}`, {
+    role_id: roleId,
+  })
+}
+
+/** Видалити учасника з організації (право manage_members; власника — не можна) */
+export const removeOrganizationMember = async (
+  organizationId: number,
+  userId: number,
+): Promise<void> => {
+  await apiClient.delete(`/organizations/${organizationId}/members/${userId}`)
+}
+
+/** Вийти з організації самому; власник вийти не може (403) */
+export const leaveOrganization = async (
+  organizationId: number,
+): Promise<void> => {
+  await apiClient.post(`/organizations/${organizationId}/leave`)
 }
