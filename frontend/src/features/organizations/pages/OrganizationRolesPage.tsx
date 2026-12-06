@@ -1,10 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { RetryNotice } from '@/components/feedback'
 import { ConfirmDialog } from '@/components/ui'
-import {
-  EmptyState,
-  SectionTitle,
-} from '@/features/organizations/components/dashboard/shared'
+import { SectionTitle } from '@/features/organizations/components/dashboard/shared'
 import {
   useCreateOrganizationRole,
   useDeleteOrganizationRole,
@@ -13,7 +11,9 @@ import {
 } from '@/features/organizations/hooks'
 import {
   isOwnerRole,
+  formatPermissionList,
   isWithinPermissions,
+  lostPermissions,
   MAX_CUSTOM_ROLES,
   ORG_PERMISSIONS,
   PERMISSION_LABELS,
@@ -176,6 +176,8 @@ export const OrganizationRolesPage = () => {
     data: roles,
     isLoading,
     isError,
+    isFetching,
+    refetch,
   } = useOrganizationRoles(membership?.id)
   const createRole = useCreateOrganizationRole(organizationId)
   const updateRole = useUpdateOrganizationRole(organizationId)
@@ -186,12 +188,40 @@ export const OrganizationRolesPage = () => {
   const [deleting, setDeleting] = useState<OrganizationRole | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
+  // Зміна власної ролі, що забирає права в самого користувача: чекає підтвердження
+  const [selfChange, setSelfChange] = useState<{
+    role: OrganizationRole
+    changes: { name: string; permissions: OrgPermission[] }
+    lost: OrgPermission[]
+  } | null>(null)
 
   const actorPermissions = membership?.permissions ?? []
   const isBlocked = membership?.status === 'blocked'
   const canManage = hasOrgPermission(membership, 'assign_roles') && !isBlocked
   const customCount = roles?.filter((r) => r.system_key === null).length ?? 0
   const canCreateMore = customCount < MAX_CUSTOM_ROLES
+
+  const saveRole = (
+    roleId: number,
+    changes: { name: string; permissions: OrgPermission[] },
+  ) =>
+    updateRole.mutate(
+      { roleId, ...changes },
+      {
+        onSuccess: (updated) => {
+          closeForm()
+          setSelfChange(null)
+          setNotice({
+            tone: 'success',
+            text: `Роль «${updated.name}» збережено`,
+          })
+        },
+        onError: (error) => {
+          setSelfChange(null)
+          onError('Не вдалося зберегти роль')(error)
+        },
+      },
+    )
 
   /** Чому роль не можна змінити (null — можна) */
   const lockReason = (role: OrganizationRole): string | null => {
@@ -298,126 +328,138 @@ export const OrganizationRolesPage = () => {
           <p className="py-8 text-center text-sm text-[#8B99AA]">
             Завантаження…
           </p>
-        ) : isError || !roles ? (
-          <EmptyState
-            title="Не вдалося завантажити ролі"
-            text="Оновіть сторінку або спробуйте пізніше."
+        ) : !roles ? (
+          // Велика помилка — лише коли ролей ще немає: невдале перечитування після зміни
+          // не ховає вже показаних
+          <RetryNotice
+            message="Не вдалося завантажити ролі."
+            onRetry={() => void refetch()}
+            isRetrying={isFetching}
           />
         ) : (
-          <ul className="flex flex-col gap-3">
-            {roles.map((role) => {
-              const reason = lockReason(role)
-              const isEditingThis = editingId === role.id
-              const isCustom = role.system_key === null
-              return (
-                <li
-                  key={role.id}
-                  data-testid="role-card"
-                  className="flex flex-col gap-3 rounded-[5px] border-2 border-[#DCECFF] bg-white p-3"
-                >
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="flex min-w-0 flex-col gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`inline-flex h-8 max-w-[260px] items-center truncate rounded-[5px] px-3 text-base text-black ${roleTone(role)}`}
-                        >
-                          {role.name}
-                        </span>
-                        <span className="text-xs text-[#5F6F82]">
-                          {isCustom ? 'Власна роль' : 'Вбудована роль'} ·{' '}
-                          {role.members_count}{' '}
-                          {pluralUk(
-                            role.members_count,
-                            'учасник',
-                            'учасники',
-                            'учасників',
-                          )}
-                        </span>
-                      </div>
-                      {isOwnerRole(role) ? (
-                        <p className="text-sm text-[#5F6F82]">
-                          Усі права, зокрема й ті, що з’являться згодом.
-                        </p>
-                      ) : role.permissions.length === 0 ? (
-                        <p className="text-sm text-[#5F6F82]">Без прав</p>
-                      ) : (
-                        <ul
-                          aria-label={`Права ролі ${role.name}`}
-                          className="flex flex-wrap gap-1.5"
-                        >
-                          {role.permissions.map((p) => (
-                            <li
-                              key={p}
-                              className="rounded-[5px] bg-[#F3F8FF] px-2 py-0.5 text-xs text-black"
-                            >
-                              {PERMISSION_LABELS[p]}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-
-                    {canManage && !isEditingThis && (
-                      <div className="flex shrink-0 flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => startForm(role.id)}
-                          disabled={Boolean(reason)}
-                          title={reason ?? undefined}
-                          className="h-8 rounded-[5px] border border-main bg-white px-3 text-sm text-black hover:bg-[#F3F8FF] disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          Змінити
-                        </button>
-                        {isCustom && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setNotice(null)
-                              setDeleting(role)
-                            }}
-                            disabled={Boolean(reason)}
-                            title={reason ?? undefined}
-                            className="h-8 rounded-[5px] border border-[#E14848] bg-white px-3 text-sm text-[#E14848] hover:bg-[#E14848]/10 disabled:cursor-not-allowed disabled:opacity-50"
+          <>
+            {isError && (
+              <RetryNotice
+                variant="inline"
+                message="Не вдалося оновити список ролей."
+                onRetry={() => void refetch()}
+                isRetrying={isFetching}
+              />
+            )}
+            <ul className="flex flex-col gap-3">
+              {roles.map((role) => {
+                const reason = lockReason(role)
+                const isEditingThis = editingId === role.id
+                const isCustom = role.system_key === null
+                return (
+                  <li
+                    key={role.id}
+                    data-testid="role-card"
+                    className="flex flex-col gap-3 rounded-[5px] border-2 border-[#DCECFF] bg-white p-3"
+                  >
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="flex min-w-0 flex-col gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`inline-flex h-8 max-w-[260px] items-center truncate rounded-[5px] px-3 text-base text-black ${roleTone(role)}`}
                           >
-                            Видалити
-                          </button>
+                            {role.name}
+                          </span>
+                          <span className="text-xs text-[#5F6F82]">
+                            {isCustom ? 'Власна роль' : 'Вбудована роль'} ·{' '}
+                            {role.members_count}{' '}
+                            {pluralUk(
+                              role.members_count,
+                              'учасник',
+                              'учасники',
+                              'учасників',
+                            )}
+                          </span>
+                        </div>
+                        {isOwnerRole(role) ? (
+                          <p className="text-sm text-[#5F6F82]">
+                            Усі права, зокрема й ті, що з’являться згодом.
+                          </p>
+                        ) : role.permissions.length === 0 ? (
+                          <p className="text-sm text-[#5F6F82]">Без прав</p>
+                        ) : (
+                          <ul
+                            aria-label={`Права ролі ${role.name}`}
+                            className="flex flex-wrap gap-1.5"
+                          >
+                            {role.permissions.map((p) => (
+                              <li
+                                key={p}
+                                className="rounded-[5px] bg-[#F3F8FF] px-2 py-0.5 text-xs text-black"
+                              >
+                                {PERMISSION_LABELS[p]}
+                              </li>
+                            ))}
+                          </ul>
                         )}
                       </div>
-                    )}
-                  </div>
-                  {canManage && reason && !isOwnerRole(role) && (
-                    <p className="text-xs text-[#5F6F82]">{reason}</p>
-                  )}
 
-                  {isEditingThis && (
-                    <RoleForm
-                      initial={role}
-                      actorPermissions={actorPermissions}
-                      submitLabel="Зберегти"
-                      isPending={updateRole.isPending}
-                      error={formError}
-                      onCancel={closeForm}
-                      onSubmit={(changes) =>
-                        updateRole.mutate(
-                          { roleId: role.id, ...changes },
-                          {
-                            onSuccess: (updated) => {
-                              closeForm()
-                              setNotice({
-                                tone: 'success',
-                                text: `Роль «${updated.name}» збережено`,
-                              })
-                            },
-                            onError: onError('Не вдалося зберегти роль'),
-                          },
-                        )
-                      }
-                    />
-                  )}
-                </li>
-              )
-            })}
-          </ul>
+                      {canManage && !isEditingThis && (
+                        <div className="flex shrink-0 flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => startForm(role.id)}
+                            disabled={Boolean(reason)}
+                            title={reason ?? undefined}
+                            className="h-8 rounded-[5px] border border-main bg-white px-3 text-sm text-black hover:bg-[#F3F8FF] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            Змінити
+                          </button>
+                          {isCustom && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNotice(null)
+                                setDeleting(role)
+                              }}
+                              disabled={Boolean(reason)}
+                              title={reason ?? undefined}
+                              className="h-8 rounded-[5px] border border-[#E14848] bg-white px-3 text-sm text-[#E14848] hover:bg-[#E14848]/10 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              Видалити
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    {canManage && reason && !isOwnerRole(role) && (
+                      <p className="text-xs text-[#5F6F82]">{reason}</p>
+                    )}
+
+                    {isEditingThis && (
+                      <RoleForm
+                        initial={role}
+                        actorPermissions={actorPermissions}
+                        submitLabel="Зберегти"
+                        isPending={updateRole.isPending}
+                        error={formError}
+                        onCancel={closeForm}
+                        onSubmit={(changes) => {
+                          const lost =
+                            role.id === membership?.role_id
+                              ? lostPermissions(
+                                  actorPermissions,
+                                  changes.permissions,
+                                )
+                              : []
+                          if (lost.length > 0) {
+                            setSelfChange({ role, changes, lost })
+                            return
+                          }
+                          saveRole(role.id, changes)
+                        }}
+                      />
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </>
         )}
 
         {roles && (
@@ -427,6 +469,21 @@ export const OrganizationRolesPage = () => {
           </p>
         )}
       </section>
+
+      {selfChange && (
+        <ConfirmDialog
+          title="Забрати права у власної ролі?"
+          confirmLabel="Так, зберегти"
+          pendingLabel="Збереження…"
+          isPending={updateRole.isPending}
+          onCancel={() => setSelfChange(null)}
+          onConfirm={() => saveRole(selfChange.role.id, selfChange.changes)}
+        >
+          Це ваша роль: після збереження ви втратите права{' '}
+          {formatPermissionList(selfChange.lost)}. Повернути їх зможе лише
+          учасник із правом «Керувати ролями», зокрема власник організації.
+        </ConfirmDialog>
+      )}
 
       {deleting && (
         <ConfirmDialog

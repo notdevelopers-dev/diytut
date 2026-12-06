@@ -112,7 +112,8 @@ export interface OrganizationMembership {
   id: number
   name: string
   status: OrgStatus
-  role: OrgRole
+  /** Ключ вбудованої ролі; null — власна роль організації. Для підпису — role_name */
+  role: OrgRole | null
   role_id: number
   role_name: string
   /**

@@ -95,5 +95,19 @@ export const isWithinPermissions = (
   actorPermissions: readonly OrgPermission[],
 ) => rolePermissions.every((p) => actorPermissions.includes(p))
 
+/**
+ * Права, яких користувач позбудеться, якщо його роль отримає next. Бекенд таку зміну
+ * дозволяє, тож інтерфейс попереджає: зняти з себе «Керувати ролями» в ролі адміністратора
+ * — і повернути його зможе лише власник
+ */
+export const lostPermissions = (
+  current: readonly OrgPermission[],
+  next: readonly OrgPermission[],
+) => current.filter((p) => !next.includes(p))
+
+/** «Керувати ролями», «Нараховувати години» — для тексту попередження */
+export const formatPermissionList = (permissions: readonly OrgPermission[]) =>
+  permissions.map((p) => `«${PERMISSION_LABELS[p]}»`).join(', ')
+
 export const isOwnerRole = (role: Pick<OrganizationRole, 'system_key'>) =>
   role.system_key === 'owner'

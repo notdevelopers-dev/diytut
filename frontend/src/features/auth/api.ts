@@ -23,7 +23,7 @@ export type MeResponse =
         id: number
         name: string
         status: OrgStatus
-        role: OrgRole
+        role: OrgRole | null
         role_id: number
         role_name: string
         permissions: OrgPermission[]

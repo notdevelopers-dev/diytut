@@ -13,7 +13,7 @@ export interface OrganizationData {
   edrpou?: string | null
   description?: string
   /** Роль користувача в організації (як її повертає бекенд) */
-  role?: OrgRole
+  role?: OrgRole | null
   status?: OrgStatus
   /** Роль і права в організації з /auth/me; перевіряйте доступ за permissions */
   roleId?: number

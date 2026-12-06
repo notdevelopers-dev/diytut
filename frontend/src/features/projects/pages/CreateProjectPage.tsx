@@ -8,7 +8,7 @@ import { useToast } from '@/components/feedback/useToast'
 import { useAuth } from '@/features/auth/hooks'
 import { CityCombobox } from '@/features/cities/components/CityCombobox'
 import { useCities } from '@/features/cities/hooks'
-import { canEditOrganization } from '@/features/organizations/utils'
+import { canManageProjects } from '@/features/organizations/utils'
 import { useActiveOrganization } from '@/features/users/profileMode'
 import { getApiErrorMessage, getErrorStatus } from '@/lib/errors'
 import type { ExperienceLevel, ProjectCategory } from '@/types/project'
@@ -249,7 +249,7 @@ const getSubmitError = (error: unknown): string => {
   if (status === 403 || status === 404) {
     const detail = getApiErrorMessage(error, '').toLowerCase()
     if (detail.includes('owner or admin')) {
-      return 'Створювати проєкти можуть лише власник або адміністратор організації'
+      return 'Створювати проєкти можуть учасники організації з правом керувати проєктами'
     }
     if (detail.includes('approved')) {
       return 'Організацію ще не підтверджено. Ви можете зберегти чернетку, а опублікувати проєкт — після підтвердження'
@@ -317,7 +317,7 @@ export const CreateProjectPage = () => {
   const [tagInput, setTagInput] = useState('')
   const [tagError, setTagError] = useState<string | null>(null)
 
-  const canCreate = canEditOrganization(organization)
+  const canCreate = canManageProjects(organization)
   // Публікувати можуть лише підтверджені організації, а чернетки — будь-які
   const canPublish = organization?.status === 'approved'
 
@@ -458,7 +458,7 @@ export const CreateProjectPage = () => {
       ? 'У вас ще немає організації. Створіть її, щоб публікувати проєкти.'
       : organization.status === 'blocked'
         ? 'Вашу організацію заблоковано, тому створювати проєкти не можна.'
-        : 'Створювати проєкти можуть лише власник або адміністратор організації.'
+        : 'Створювати проєкти можуть учасники організації з правом керувати проєктами.'
     return (
       <div className="mx-auto w-full max-w-xl p-4 text-black">
         <div

@@ -14,8 +14,10 @@ import {
   useRemoveOrganizationMember,
 } from '@/features/organizations/hooks'
 import {
+  formatPermissionList,
   isOwnerRole,
   isWithinPermissions,
+  lostPermissions,
   roleTone,
 } from '@/features/organizations/permissions'
 import { useActiveOrganization } from '@/features/users/profileMode'
@@ -264,6 +266,15 @@ export const MembersSection = ({
     setDialog(null)
   }
 
+  // Призначаючи собі іншу роль, користувач може втратити права: попереджаємо в діалозі
+  const selectedRole = roles?.find((r) => r.id === selectedRoleId)
+  const selfLost =
+    dialog?.kind === 'role' &&
+    String(dialog.member.user_id) === user?.id &&
+    selectedRole
+      ? lostPermissions(myPermissions, selectedRole.permissions)
+      : []
+
   const confirmDialog = () => {
     if (!dialog) return
     if (dialog.kind === 'role') {
@@ -446,6 +457,15 @@ export const MembersSection = ({
                   </option>
                 ))}
             </select>
+            {selfLost.length > 0 && (
+              <span
+                role="alert"
+                className="rounded-[5px] bg-[#E14848]/15 px-2 py-1 text-xs text-black"
+              >
+                Це ваша роль: ви втратите права {formatPermissionList(selfLost)}
+                . Повернути їх зможе лише учасник із правом «Керувати ролями».
+              </span>
+            )}
             <span className="text-xs text-[#5F6F82]">
               Учасник отримає сповіщення про нову роль. Права ролей —{' '}
               <Link to="/organization/roles" className="text-black underline">
