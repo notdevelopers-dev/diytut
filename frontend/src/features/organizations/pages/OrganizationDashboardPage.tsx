@@ -161,10 +161,18 @@ export const OrganizationDashboardPage = () => {
         <span />
       )
     }
-    if (
-      canReview &&
-      (project.status === 'published' || project.status === 'completed')
-    ) {
+    if (canReview && project.status === 'completed') {
+      // Після події — підтвердження участі й години (SCRUM-162)
+      return (
+        <Link
+          to={`/organization/projects/${project.id}/attendances`}
+          className="flex h-7 items-center justify-center rounded-[5px] bg-main text-sm text-black no-underline hover:brightness-95"
+        >
+          Участь і години
+        </Link>
+      )
+    }
+    if (canReview && project.status === 'published') {
       // Організатор не подає заявок на свій проєкт, а розглядає їх
       return (
         <Link

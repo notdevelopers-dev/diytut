@@ -2,6 +2,7 @@ import { apiClient } from '@/lib/api-client'
 import type { Page } from '@/types/common'
 import type { JoinRequest, JoinRequestStatus } from '@/types/organization'
 import type {
+  Attendance,
   CategoryItem,
   ExperienceLevel,
   MyProjectJoinRequest,
@@ -10,6 +11,7 @@ import type {
   ProjectDetail,
   ProjectJoinRequest,
   ProjectJoinRequestStatus,
+  ProjectParticipantAttendance,
   TagSuggestion,
 } from '@/types/project'
 
@@ -252,6 +254,58 @@ export const deleteProjectPhoto = async (
 ): Promise<ProjectDetail> => {
   const { data } = await apiClient.delete<ProjectDetail>(
     `/projects/${projectId}/photo`,
+  )
+  return data
+}
+
+/** Скільки учасників на сторінці підтвердження за раз: стільки ж приймає один пакет */
+export const ATTENDANCES_PAGE_SIZE = 100
+
+/**
+ * Схвалені учасники проєкту зі станом участі, давніші заявки спершу. Лише з правом
+ * credit_hours; загальної кількості бекенд не віддає
+ */
+export const fetchProjectAttendances = async (
+  projectId: number,
+  offset: number,
+): Promise<ProjectParticipantAttendance[]> => {
+  const { data } = await apiClient.get<ProjectParticipantAttendance[]>(
+    `/projects/${projectId}/attendances`,
+    { params: { limit: ATTENDANCES_PAGE_SIZE, offset } },
+  )
+  return data
+}
+
+/** Години як їх приймає бекенд: рядок з крапкою, напр. "2.5"; "0" — не прийшов */
+export interface AttendanceEntry {
+  user_id: number
+  hours: string
+}
+
+/**
+ * Підтвердити участь пакетом (1–100 волонтерів) після завершення події: усе або нічого.
+ * Уже підтверджений хоч один — 409 attendance_already_confirmed, і не зберігається нічого
+ */
+export const confirmAttendances = async (
+  projectId: number,
+  entries: AttendanceEntry[],
+): Promise<Attendance[]> => {
+  const { data } = await apiClient.post<Attendance[]>(
+    `/projects/${projectId}/attendances`,
+    { entries },
+  )
+  return data
+}
+
+/** Виправити години вже підтвердженої участі (зокрема 0 → прийшов) */
+export const updateAttendance = async (
+  projectId: number,
+  userId: number,
+  hours: string,
+): Promise<Attendance> => {
+  const { data } = await apiClient.patch<Attendance>(
+    `/projects/${projectId}/attendances/${userId}`,
+    { hours },
   )
   return data
 }
