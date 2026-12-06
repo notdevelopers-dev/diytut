@@ -236,6 +236,7 @@ export const ORGANIZATION_PROJECTS_PAGE_SIZE = 20
 export const fetchMyOrganizationProjects = async (
   organizationId: number,
   status: ProjectStatus | null,
+  search: string,
   offset: number,
 ): Promise<Page<Project>> => {
   const { data } = await apiClient.get<Page<Project>>(
@@ -244,6 +245,8 @@ export const fetchMyOrganizationProjects = async (
       params: {
         organization_id: organizationId,
         ...(status ? { status } : {}),
+        // Пошук за назвою — у SQL: список довантажується сторінками
+        ...(search ? { search } : {}),
         limit: ORGANIZATION_PROJECTS_PAGE_SIZE,
         offset,
       },

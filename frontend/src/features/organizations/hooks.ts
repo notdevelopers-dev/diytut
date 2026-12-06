@@ -6,6 +6,7 @@ import {
 } from '@tanstack/react-query'
 import { AUTH_ME_QUERY_KEY } from '@/features/auth/hooks'
 import { USER_SCOPED_META } from '@/lib/query-client'
+import { uniqueBy } from '@/lib/unique'
 import type {
   JoinRequestDecision,
   OrganizationJoinRequest,
@@ -236,18 +237,26 @@ export const useUnignoreUser = (organizationId: number | undefined) => {
 }
 
 /**
- * Проєкти кабінету з фільтром статусу; «Показати ще» довантажує наступні 20. Ключ під
- * ['organizations', ...]: зміни проєктів і членства скидають його разом з іншими
- * даними організацій.
+ * Проєкти кабінету з фільтром статусу й пошуком за назвою (на бекенді); «Показати ще»
+ * довантажує наступні 20. Ключ під ['organizations', ...]: зміни проєктів і членства
+ * скидають його разом з іншими даними організацій.
  */
 export const useMyOrganizationProjects = (
   organizationId: number | undefined,
   status: ProjectStatus | null,
+  search: string,
 ) =>
   useInfiniteQuery({
-    queryKey: ['organizations', 'me', 'projects', organizationId, status],
+    queryKey: [
+      'organizations',
+      'me',
+      'projects',
+      organizationId,
+      status,
+      search,
+    ],
     queryFn: ({ pageParam }) =>
-      fetchMyOrganizationProjects(organizationId!, status, pageParam),
+      fetchMyOrganizationProjects(organizationId!, status, search, pageParam),
     initialPageParam: 0,
     getNextPageParam: (lastPage, _pages, lastOffset) =>
       lastOffset + ORGANIZATION_PROJECTS_PAGE_SIZE < lastPage.total
@@ -255,8 +264,13 @@ export const useMyOrganizationProjects = (
         : undefined,
     enabled: Boolean(organizationId),
     meta: USER_SCOPED_META,
+    // Проєкт, створений між сторінками, зсуває offset, і останній проєкт попередньої
+    // сторінки приходить ще раз
     select: (data) => ({
-      items: data.pages.flatMap((page) => page.items),
+      items: uniqueBy(
+        data.pages.flatMap((page) => page.items),
+        (project) => project.id,
+      ),
       total: data.pages.at(-1)?.total ?? 0,
     }),
   })
