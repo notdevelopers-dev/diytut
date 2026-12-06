@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import avatarIcon from '@/assets/icons/menu/avatar.svg'
+import { RetryNotice } from '@/components/feedback'
 import { ConfirmDialog } from '@/components/ui'
 import { useCities } from '@/features/cities/hooks'
 import {
   EmptyState,
   SectionTitle,
 } from '@/features/organizations/components/dashboard/shared'
+import { useMyOrganizations } from '@/features/organizations/hooks'
+import { PartialAttendanceError } from '@/features/projects/api'
 import {
   useConfirmAttendances,
   useProject,
@@ -83,6 +86,12 @@ export const ProjectAttendancesPage = () => {
     error: projectError,
   } = useProject(projectId)
   const isFinished = project?.status === 'completed'
+  const { data: memberships } = useMyOrganizations(Boolean(project))
+  // Заблокована організація бачить учасників, але бекенд не дає змінювати участь
+  const isBlocked =
+    memberships?.find((m) => m.id === project?.organization_id)?.status ===
+    'blocked'
+  const canEdit = isFinished && !isBlocked
   const attendancesQuery = useProjectAttendances(projectId, Boolean(project))
   const confirm = useConfirmAttendances(projectId)
   const update = useUpdateAttendance(projectId)
@@ -96,8 +105,15 @@ export const ProjectAttendancesPage = () => {
   } | null>(null)
 
   const participants = useMemo(
-    () => attendancesQuery.data?.pages.flat() ?? [],
+    () => attendancesQuery.data ?? [],
     [attendancesQuery.data],
+  )
+  // Загальної кількості список не віддає, тож скільки всього учасників — зі сторінки
+  // проєкту; лічильники нижче рахують лише показаних
+  const hasMore = attendancesQuery.hasNextPage
+  const totalParticipants = Math.max(
+    project?.accepted_count ?? 0,
+    participants.length,
   )
   const pending = participants.filter((p) => p.attendance === null)
   const confirmedCount = participants.length - pending.length
@@ -110,7 +126,7 @@ export const ProjectAttendancesPage = () => {
       new Map(current).set(userId, { ...decisionFor(userId), ...patch }),
     )
 
-  // Пакет для збереження: усі непідтверджені на сторінці
+  // Для збереження: усі показані непідтверджені (API надсилає їх частинами по 100)
   const entries = pending.map((p) => {
     const decision = decisionFor(p.user.id)
     if (!decision.isPresent) {
@@ -141,14 +157,33 @@ export const ProjectAttendancesPage = () => {
             text: `Участь підтверджено: ${created.length}. Волонтери отримали сповіщення про години.`,
           })
         },
-        onError: (error) =>
+        onError: (error) => {
+          if (error instanceof PartialAttendanceError) {
+            // Збережені частини вже підтверджено: їхні рішення більше не потрібні
+            const savedIds = new Set(error.saved.map((a) => a.user_id))
+            setDecisions(
+              (current) =>
+                new Map(
+                  [...current].filter(([userId]) => !savedIds.has(userId)),
+                ),
+            )
+            setNotice({
+              tone: 'error',
+              text: `Участь підтверджено: ${error.saved.length} з ${entries.length}. Решту не збережено: ${getApiErrorMessage(
+                error.failure,
+                'спробуйте ще раз',
+              )}`,
+            })
+            return
+          }
           setNotice({
             tone: 'error',
             text: getApiErrorMessage(
               error,
               'Не вдалося підтвердити участь. Спробуйте ще раз',
             ),
-          }),
+          })
+        },
       },
     )
   }
@@ -219,9 +254,11 @@ export const ProjectAttendancesPage = () => {
         ? 'Це чернетка: учасники з’являться після публікації.'
         : project.status === 'hidden'
           ? 'Проєкт приховав адміністратор платформи: змінювати участь не можна.'
-          : !isFinished
-            ? 'Підтвердити участь і нарахувати години можна буде після завершення події. Поки що тут видно, хто бере участь.'
-            : null
+          : isBlocked
+            ? 'Організацію заблоковано: підтверджувати участь і змінювати години не можна.'
+            : !isFinished
+              ? 'Підтвердити участь і нарахувати години можна буде після завершення події. Поки що тут видно, хто бере участь.'
+              : null
 
   return (
     <div className="flex flex-col">
@@ -254,7 +291,9 @@ export const ProjectAttendancesPage = () => {
           </div>
           {project && participants.length > 0 && (
             <span className="inline-flex h-7 w-fit shrink-0 items-center rounded-[5px] bg-[#DCECFF] px-3 text-sm text-black">
-              Підтверджено: {confirmedCount} / {participants.length}
+              {hasMore
+                ? `Показано ${participants.length} з ${totalParticipants} · підтверджено серед них: ${confirmedCount}`
+                : `Підтверджено: ${confirmedCount} / ${participants.length}`}
             </span>
           )}
         </div>
@@ -280,18 +319,18 @@ export const ProjectAttendancesPage = () => {
           <p className="py-8 text-center text-sm text-[#8B99AA]">
             Завантаження…
           </p>
-        ) : listError ? (
+        ) : listError &&
+          getErrorStatus(listError) !== 403 &&
+          !participants.length ? (
+          <RetryNotice
+            message="Не вдалося завантажити учасників."
+            onRetry={() => void attendancesQuery.refetch()}
+            isRetrying={attendancesQuery.isFetching}
+          />
+        ) : listError && getErrorStatus(listError) === 403 ? (
           <EmptyState
-            title={
-              getErrorStatus(listError) === 403
-                ? 'Підтвердження участі недоступне'
-                : 'Не вдалося завантажити учасників'
-            }
-            text={
-              getErrorStatus(listError) === 403
-                ? 'Підтверджувати участь можуть учасники організації з правом нараховувати години.'
-                : 'Оновіть сторінку або спробуйте пізніше.'
-            }
+            title="Підтвердження участі недоступне"
+            text="Підтверджувати участь можуть учасники організації з правом нараховувати години."
           />
         ) : participants.length === 0 ? (
           <EmptyState
@@ -307,7 +346,7 @@ export const ProjectAttendancesPage = () => {
           </EmptyState>
         ) : (
           <>
-            {isFinished && pending.length > 0 && (
+            {canEdit && pending.length > 0 && (
               <p className="text-sm text-[#5F6F82]">
                 Позначте, хто прийшов, і перевірте години: за замовчуванням —
                 години проєкту ({defaultHours} год). Тим, хто не прийшов,
@@ -352,7 +391,7 @@ export const ProjectAttendancesPage = () => {
                     </div>
 
                     {attendance === null ? (
-                      isFinished ? (
+                      canEdit ? (
                         <div className="flex flex-col gap-1 sm:items-end">
                           <div className="flex flex-wrap items-center gap-2">
                             <div
@@ -493,7 +532,7 @@ export const ProjectAttendancesPage = () => {
                             ? 'Не прийшов'
                             : `Нараховано ${formatHours(attendance.hours)} год`}
                         </span>
-                        {project?.status === 'completed' && (
+                        {canEdit && (
                           <button
                             type="button"
                             onClick={() => {
@@ -516,7 +555,23 @@ export const ProjectAttendancesPage = () => {
               })}
             </ul>
 
-            {attendancesQuery.hasNextPage && (
+            {attendancesQuery.isRefetchError && (
+              <RetryNotice
+                variant="inline"
+                message="Не вдалося оновити список учасників."
+                onRetry={() => void attendancesQuery.refetch()}
+                isRetrying={attendancesQuery.isFetching}
+              />
+            )}
+            {attendancesQuery.isFetchNextPageError && (
+              <RetryNotice
+                variant="inline"
+                message="Не вдалося завантажити наступних учасників."
+                onRetry={() => void attendancesQuery.fetchNextPage()}
+                isRetrying={attendancesQuery.isFetchingNextPage}
+              />
+            )}
+            {hasMore && !attendancesQuery.isFetchNextPageError && (
               <button
                 type="button"
                 onClick={() => void attendancesQuery.fetchNextPage()}
@@ -529,9 +584,10 @@ export const ProjectAttendancesPage = () => {
               </button>
             )}
 
-            {isFinished && pending.length > 0 && (
+            {canEdit && pending.length > 0 && (
               <div className="sticky bottom-0 flex flex-col gap-2 border-t border-[#DCECFF] bg-white/95 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <span className="text-sm text-black">
+                  {hasMore && 'Серед показаних: '}
                   Прийшли: {presentCount} з {pending.length}
                   {!hasErrors &&
                     ` · разом ${formatHours(String(totalHours))} ${hoursWord(totalHours)}`}

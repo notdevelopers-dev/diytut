@@ -13,6 +13,7 @@ import {
   reviewJoinRequest,
 } from '@/features/organizations/api'
 import { USER_SCOPED_META } from '@/lib/query-client'
+import { uniqueBy } from '@/lib/unique'
 import type {
   JoinRequest,
   JoinRequestDecision,
@@ -371,6 +372,10 @@ export const useProjectAttendances = (projectId: number, enabled: boolean) =>
     meta: USER_SCOPED_META,
     // Без права бекенд відповідає 403 — повторювати немає сенсу
     retry: false,
+    // Учасник, що зник між сторінками (скасована заявка), зсуває offset, і хтось
+    // приходить двічі: у пакеті це дало б 422 duplicate_users
+    select: (data) =>
+      uniqueBy(data.pages.flat(), (participant) => participant.user.id),
   })
 
 /**

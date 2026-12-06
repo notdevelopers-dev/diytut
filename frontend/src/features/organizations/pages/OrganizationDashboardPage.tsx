@@ -159,8 +159,9 @@ export const OrganizationDashboardPage = () => {
         <span />
       )
     }
-    if (canReview && project.status === 'completed') {
-      // Після події — підтвердження участі й години (SCRUM-162)
+    if (canEditProjects && project.status === 'completed') {
+      // Після події — підтвердження участі й години (SCRUM-162); заблокованій
+      // організації бекенд змінювати участь не дає
       return (
         <Link
           to={`/organization/projects/${project.id}/attendances`}

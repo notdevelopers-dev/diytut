@@ -191,17 +191,19 @@ export const ProjectViewPage = () => {
               </>
             )}
           {/* Після події організатор підтверджує участь і години (SCRUM-162) */}
-          {project.status === 'completed' && isOrganizer && (
-            <>
-              {' · '}
-              <Link
-                to={`/organization/projects/${project.id}/attendances`}
-                className="font-medium text-main no-underline hover:underline"
-              >
-                Участь і години
-              </Link>
-            </>
-          )}
+          {project.status === 'completed' &&
+            isOrganizer &&
+            membership?.status !== 'blocked' && (
+              <>
+                {' · '}
+                <Link
+                  to={`/organization/projects/${project.id}/attendances`}
+                  className="font-medium text-main no-underline hover:underline"
+                >
+                  Участь і години
+                </Link>
+              </>
+            )}
         </p>
       )}
 
