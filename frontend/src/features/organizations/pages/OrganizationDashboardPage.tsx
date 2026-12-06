@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import circlePlusIcon from '@/assets/icons/organization/circle-plus.svg'
+import { RetryNotice } from '@/components/feedback'
 import { useCities } from '@/features/cities/hooks'
 import { MembersSection } from '@/features/organizations/components/dashboard/MembersSection'
 import { RequestsSection } from '@/features/organizations/components/dashboard/RequestsSection'
@@ -23,6 +24,7 @@ import {
   useActiveOrganization,
   useOrganizationFromUrl,
 } from '@/features/users/profileMode'
+import { useDebounce } from '@/hooks/useDebounce'
 import type { Project, ProjectStatus } from '@/types/project'
 
 export type DashboardTab = 'projects' | 'members' | 'requests'
@@ -95,18 +97,25 @@ export const OrganizationDashboardPage = () => {
     isError,
   } = useMyOrganization(Boolean(orgId), orgId)
   const status = myOrg?.status ?? membership?.status
+  const [projectSearch, setProjectSearch] = useState('')
+  const searchQuery = useDebounce(projectSearch.trim(), 300)
   // Усі проєкти організації з чернетками: їх бачить будь-який учасник, і для
   // несхваленої організації теж
   const {
     data: projectsPage,
     isLoading: isProjectsLoading,
     isError: isProjectsError,
+    isFetchNextPageError,
+    isRefetchError,
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,
+    isFetching: isProjectsFetching,
+    refetch: refetchProjects,
   } = useMyOrganizationProjects(
     tab === 'projects' ? orgId : undefined,
     statusFilter,
+    searchQuery,
   )
   const canReview = membership?.role === 'owner' || membership?.role === 'admin'
   const {
@@ -125,18 +134,7 @@ export const OrganizationDashboardPage = () => {
     () => new Map(categoryItems.map((item) => [item.key, item.name])),
     [categoryItems],
   )
-  const projects = useMemo(() => projectsPage?.items ?? [], [projectsPage])
-  const [projectSearch, setProjectSearch] = useState('')
-  const visibleProjects = useMemo(() => {
-    const q = projectSearch.trim().toLowerCase()
-    return q
-      ? projects.filter((p) =>
-          [p.title, p.description ?? '', ...(p.tags ?? [])].some((v) =>
-            v.toLowerCase().includes(q),
-          ),
-        )
-      : projects
-  }, [projects, projectSearch])
+  const projects = projectsPage?.items ?? []
 
   const setStatusFilter = (value: ProjectStatus | null) => {
     const next = new URLSearchParams(searchParams)
@@ -259,10 +257,14 @@ export const OrganizationDashboardPage = () => {
                 </button>
               ))}
             </div>
-            {isProjectsError ? (
-              <p className="rounded-[5px] border border-red-200 bg-red-50 p-3 text-center text-sm text-red-700">
-                Не вдалося завантажити проєкти. Оновіть сторінку.
-              </p>
+            {/* Велика помилка — лише коли даних ще немає: невдале довантаження чи
+                перечитування не ховає вже показаних проєктів */}
+            {isProjectsError && !projectsPage ? (
+              <RetryNotice
+                message="Не вдалося завантажити проєкти."
+                onRetry={() => void refetchProjects()}
+                isRetrying={isProjectsFetching}
+              />
             ) : isProjectsLoading || !orgId ? (
               <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                 {[0, 1, 2].map((i) => (
@@ -271,7 +273,7 @@ export const OrganizationDashboardPage = () => {
                   </li>
                 ))}
               </ul>
-            ) : projects.length > 0 && visibleProjects.length === 0 ? (
+            ) : projects.length === 0 && searchQuery ? (
               <p className="py-6 text-center text-sm text-[#8B99AA]">
                 Нічого не знайдено
               </p>
@@ -280,7 +282,7 @@ export const OrganizationDashboardPage = () => {
             ) : (
               <>
                 <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-                  {visibleProjects.map((project) => (
+                  {projects.map((project) => (
                     <li key={project.id}>
                       <ProjectCard
                         project={project}
@@ -297,7 +299,23 @@ export const OrganizationDashboardPage = () => {
                     </li>
                   ))}
                 </ul>
-                {hasNextPage && (
+                {isRefetchError && (
+                  <RetryNotice
+                    variant="inline"
+                    message="Не вдалося оновити список проєктів."
+                    onRetry={() => void refetchProjects()}
+                    isRetrying={isProjectsFetching}
+                  />
+                )}
+                {isFetchNextPageError && (
+                  <RetryNotice
+                    variant="inline"
+                    message="Не вдалося завантажити наступні проєкти."
+                    onRetry={() => void fetchNextPage()}
+                    isRetrying={isFetchingNextPage}
+                  />
+                )}
+                {hasNextPage && !isFetchNextPageError && (
                   <button
                     type="button"
                     onClick={() => void fetchNextPage()}

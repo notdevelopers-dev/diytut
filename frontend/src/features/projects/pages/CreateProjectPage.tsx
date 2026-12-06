@@ -288,10 +288,10 @@ const valuesFromProject = (project: ProjectDetail): FormValues => ({
 })
 
 /**
- * Зміни чернетки (PATCH) — усі поля форми: порожнє поле стає null і стирає збережене
- * значення, а місто й адреса онлайн-події стираються, як і при створенні їх не надсилають
+ * Усі поля форми у форматі PATCH: порожнє поле стає null і стирає збережене значення, а
+ * місто й адреса онлайн-події стираються, як і при створенні їх не надсилають
  */
-const buildPatch = (values: FormValues): ProjectPatch => {
+const toPatch = (values: FormValues): Required<ProjectPatch> => {
   const payload = buildPayload(values, 'draft')
   return {
     title: payload.title,
@@ -308,6 +308,22 @@ const buildPatch = (values: FormValues): ProjectPatch => {
     categories: payload.categories,
     tags: payload.tags,
   }
+}
+
+/**
+ * Зміни чернетки (PATCH) — лише поля, які відрізняються від збережених: двоє учасників,
+ * що водночас редагують різні поля однієї чернетки, не перезаписують правок одне одного
+ */
+const buildPatch = (values: FormValues, saved: FormValues): ProjectPatch => {
+  const next = toPatch(values)
+  const previous = toPatch(saved)
+  return Object.fromEntries(
+    Object.entries(next).filter(
+      ([key, value]) =>
+        JSON.stringify(value) !==
+        JSON.stringify(previous[key as keyof ProjectPatch]),
+    ),
+  )
 }
 
 // Назви полів бекенду (ProjectCreate) -> ключі помилок форми
@@ -537,7 +553,7 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
     removeCover: shouldRemoveCover,
   }: SaveVariables): Promise<SaveResult> => {
     let project: Project = draft
-      ? await updateProject(draft.id, buildPatch(saved))
+      ? await updateProject(draft.id, buildPatch(saved, baseline))
       : await createProject({
           ...buildPayload(saved, mode),
           ...(organization ? { organization_id: organization.id } : {}),
