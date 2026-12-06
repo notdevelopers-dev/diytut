@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
+import { AdminModal } from './AdminModal'
 
 /** Ліміт причини чи коментаря на бекенді (ModerationReason, ReviewComment) */
 const REASON_MAX_LENGTH = 2000
@@ -8,7 +9,7 @@ const REASON_MAX_LENGTH = 2000
  * Вікно рішення адміністратора з причиною: блокування, приховування, видалення чи відмова.
  * Причину бекенд додає останнім реченням до сповіщення організації, тож вона обов'язкова
  * для рішень проти організації (required) і необов'язкова для їх скасування.
- * Закривається Escape, кліком поза вікном і «Скасувати», поки запит не виконується.
+ * Поки запит виконується, вікно не закривається; клік поза вікном не стирає набрану причину.
  */
 export const ReasonDialog = ({
   title,
@@ -17,7 +18,7 @@ export const ReasonDialog = ({
   required,
   confirmLabel,
   pendingLabel,
-  tone = 'danger',
+  tone,
   isPending,
   error,
   onConfirm,
@@ -31,7 +32,7 @@ export const ReasonDialog = ({
   confirmLabel: string
   pendingLabel: string
   /** danger — червона кнопка (рішення проти організації), primary — блакитна */
-  tone?: 'danger' | 'primary'
+  tone: 'danger' | 'primary'
   isPending: boolean
   error: string | null
   /** Причина без пробілів на краях; для необов'язкової може бути порожньою */
@@ -40,34 +41,18 @@ export const ReasonDialog = ({
 }) => {
   const id = useId()
   const [reason, setReason] = useState('')
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const trimmed = reason.trim()
   const canConfirm = !isPending && (!required || trimmed !== '')
 
-  useEffect(() => {
-    textareaRef.current?.focus()
-  }, [])
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isPending) onCancel()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [isPending, onCancel])
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !isPending) onCancel()
-      }}
+    <AdminModal
+      labelledBy={`${id}-title`}
+      onClose={onCancel}
+      canClose={!isPending}
+      closeOnBackdrop={trimmed === ''}
+      className="max-w-md"
     >
       <form
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={`${id}-title`}
-        className="w-full max-w-md rounded-xl bg-white p-5 shadow-lg"
         onSubmit={(e) => {
           e.preventDefault()
           if (canConfirm) onConfirm(trimmed)
@@ -82,13 +67,13 @@ export const ReasonDialog = ({
           className="mb-1 block text-sm font-bold"
         >
           {reasonLabel}
-          {!required && (
-            <span className="font-normal text-[#8B99AA]"> (необов’язково)</span>
-          )}
+          <span className="font-normal text-[#8B99AA]">
+            {required ? ' (обов’язково)' : ' (необов’язково)'}
+          </span>
         </label>
         <textarea
           id={`${id}-reason`}
-          ref={textareaRef}
+          data-autofocus
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           maxLength={REASON_MAX_LENGTH}
@@ -121,6 +106,6 @@ export const ReasonDialog = ({
           </button>
         </div>
       </form>
-    </div>
+    </AdminModal>
   )
 }

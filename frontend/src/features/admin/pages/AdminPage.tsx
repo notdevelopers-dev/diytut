@@ -12,7 +12,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '@/features/auth/hooks'
 import { LoginStatsSection } from './LoginStatsSection'
-import { OrgRequestsSection } from './OrgRequestsSection'
+import { OrganizationsSection } from './OrganizationsSection'
 import { ProjectsSection } from './ProjectsSection'
 import { SupportChatSection } from './SupportChatSection'
 
@@ -118,7 +118,7 @@ export const AdminPage: React.FC = () => {
       {/* Вміст розділу */}
       <main className="min-w-0 flex-1">
         {section === 'stats' && <LoginStatsSection />}
-        {section === 'organizations' && <OrgRequestsSection />}
+        {section === 'organizations' && <OrganizationsSection />}
         {section === 'projects' && <ProjectsSection />}
         {section === 'chat' && <SupportChatSection />}
         {section === 'settings' && (

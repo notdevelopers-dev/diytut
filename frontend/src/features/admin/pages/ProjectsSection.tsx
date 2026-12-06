@@ -1,20 +1,21 @@
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ImageOff, X } from 'lucide-react'
-import { useCities } from '@/features/cities/hooks'
-import { useCategories } from '@/features/projects/hooks'
-import { EXPERIENCE_LABELS, formatWorkHours } from '@/features/projects/utils'
-import { useDebounce } from '@/hooks/useDebounce'
-import { getApiErrorMessage } from '@/lib/errors'
-import { KYIV_TIME_ZONE } from '@/lib/kyiv-time'
-import type { OrgStatus } from '@/types/common'
+import { X } from 'lucide-react'
+import { getApiErrorMessage, hasApiError } from '@/lib/errors'
+import { ProjectActions } from '../components/projects/ProjectActions'
+import { ProjectCover } from '../components/projects/ProjectCover'
+import { ProjectDetailsDialog } from '../components/projects/ProjectDetailsDialog'
 import { ReasonDialog } from '../components/ReasonDialog'
+import { StatusBadge } from '../components/StatusBadge'
 import {
+  ListError,
+  ListNotice,
   SearchField,
   StatusTabs,
   TablePagination,
   TableStateRow,
 } from '../components/TableControls'
+import { formatDateTime } from '../format'
 import {
   useAdminProjects,
   useDeleteProject,
@@ -22,63 +23,115 @@ import {
   useRemoveProjectPhoto,
   useUnhideProject,
 } from '../hooks'
-import type { AdminProject, AdminProjectStatus } from '../types'
+import type { ModerationVariables } from '../hooks'
+import { useAdminList, useDecision } from '../listState'
+import type { DecisionConfig } from '../listState'
+import {
+  isPubliclyVisible,
+  ORG_STATUS_NOTES,
+  PROJECT_STATUS_STYLES,
+  PROJECT_STATUS_TABS,
+} from '../statuses'
+import type {
+  AdminProject,
+  AdminProjectStatus,
+  ProjectDecision,
+} from '../types'
 
 const PAGE_SIZE = 10
 const COLUMNS = 5
 
-const STATUS_STYLES: Record<
-  AdminProjectStatus,
-  { label: string; className: string }
-> = {
-  draft: { label: 'Чернетка', className: 'bg-[#DCECFF] text-black' },
-  published: { label: 'Опубліковано', className: 'bg-[#B5F291] text-black' },
-  completed: { label: 'Завершено', className: 'bg-[#79B7FF] text-black' },
-  cancelled: { label: 'Скасовано', className: 'bg-[#8B99AA] text-white' },
-  hidden: { label: 'Приховано', className: 'bg-[#E14848] text-white' },
+/** Що побачать волонтери після повернення проєкту: каталог показує не кожен опублікований */
+const unhideVisibilityNote = (project: AdminProject) => {
+  const orgNote = ORG_STATUS_NOTES[project.organization.status]
+  if (orgNote) {
+    return `, але волонтери його не побачать: ${orgNote.toLowerCase()}.`
+  }
+  if (project.ends_at && new Date(project.ends_at).getTime() <= Date.now()) {
+    return '. Подія вже минула, тож у каталозі його не буде, але сторінка проєкту відкриватиметься.'
+  }
+  return ' і з’явиться в каталозі.'
 }
 
-const STATUS_TABS: readonly {
-  value: AdminProjectStatus | undefined
-  label: string
-}[] = [
-  { value: undefined, label: 'Усі' },
-  { value: 'published', label: 'Опубліковані' },
-  { value: 'hidden', label: 'Приховані' },
-  { value: 'draft', label: 'Чернетки' },
-  { value: 'completed', label: 'Завершені' },
-  { value: 'cancelled', label: 'Скасовані' },
-]
-
-/** Статус організації проєкту, якщо вона не схвалена: тоді проєкт не видно публічно */
-const ORG_STATUS_NOTES: Partial<Record<OrgStatus, string>> = {
-  pending: 'Організація на розгляді',
-  rejected: 'Організацію відхилено',
-  blocked: 'Організацію заблоковано',
+const DECISIONS: Record<ProjectDecision, DecisionConfig<AdminProject>> = {
+  hide: {
+    title: 'Приховати проєкт',
+    reasonLabel: 'Причина приховування',
+    required: true,
+    tone: 'danger',
+    confirmLabel: 'Приховати',
+    pendingLabel: 'Приховуємо...',
+    describe: (project) => (
+      <>
+        <p>
+          <b>{project.title}</b> зникне з каталогу й сторінки організації, а
+          організація не зможе його змінювати, доки ви його не повернете.
+        </p>
+        <p>
+          Причину отримають учасники організації, що керують проєктами.
+          Волонтерів із заявками сповіщення не прийде.
+        </p>
+      </>
+    ),
+  },
+  unhide: {
+    title: 'Повернути проєкт',
+    reasonLabel: 'Коментар для організації',
+    required: false,
+    tone: 'primary',
+    confirmLabel: 'Повернути',
+    pendingLabel: 'Повертаємо...',
+    describe: (project) => (
+      <p>
+        <b>{project.title}</b> знову стане опублікованим
+        {unhideVisibilityNote(project)}
+      </p>
+    ),
+  },
+  photo: {
+    title: 'Видалити фото проєкту',
+    reasonLabel: 'Причина',
+    required: true,
+    tone: 'danger',
+    confirmLabel: 'Видалити фото',
+    pendingLabel: 'Видаляємо...',
+    describe: (project) => (
+      <>
+        <p>
+          Обкладинку проєкту <b>{project.title}</b> буде видалено назавжди. Сам
+          проєкт не зміниться.
+        </p>
+        <p>
+          Причину отримають учасники організації, що керують проєктами.
+          Cloudflare може віддавати старе фото ще до доби.
+        </p>
+      </>
+    ),
+  },
+  delete: {
+    title: 'Видалити проєкт назавжди',
+    reasonLabel: 'Причина видалення',
+    required: true,
+    tone: 'danger',
+    confirmLabel: 'Видалити назавжди',
+    pendingLabel: 'Видаляємо...',
+    describe: (project) => (
+      <>
+        <p>
+          <b>{project.title}</b> буде видалено разом із заявками, участю й
+          відгуками. Години, нараховані за нього, зникнуть із балансу
+          волонтерів, а їхній рівень може знизитися. Скасувати це не можна.
+        </p>
+        <p>
+          Організація й волонтери із заявками чи участю отримають сповіщення з
+          причиною. Для спірних випадків краще приховати проєкт.
+        </p>
+      </>
+    ),
+  },
 }
 
-// Події відбуваються в Україні: час показуємо за київським, як і решта сайту
-const formatDateTime = (iso: string | null) =>
-  iso
-    ? new Date(iso).toLocaleString('uk-UA', {
-        timeZone: KYIV_TIME_ZONE,
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    : '—'
-
-/**
- * Публічну сторінку проєкту бекенд віддає лише опублікованому чи завершеному проєкту
- * схваленої організації; інакше адміністратор отримав би 404
- */
-const isPubliclyVisible = (project: AdminProject) =>
-  (project.status === 'published' || project.status === 'completed') &&
-  project.organization.status === 'approved'
-
-/** Текст помилки рішення щодо проєкту; 409 — статус уже змінився */
+/** Текст помилки рішення щодо проєкту */
 const moderationErrorText = (error: unknown) =>
   getApiErrorMessage(error, 'Не вдалося зберегти рішення. Спробуйте ще раз.', {
     messages: {
@@ -90,93 +143,56 @@ const moderationErrorText = (error: unknown) =>
     fields: { reason: 'Причина' },
   })
 
-/** Рішення, що потребує вікна з причиною */
-type PendingDecision = {
-  kind: 'hide' | 'unhide' | 'delete' | 'photo'
-  project: AdminProject
-}
+/** Статус змінив інший адміністратор чи проєкт видалено: рішення вже не актуальне */
+const isOutdated = (error: unknown) =>
+  hasApiError(error, 'project_not_hideable') ||
+  hasApiError(error, 'project_not_hidden') ||
+  hasApiError(error, 'project_not_found')
 
 /** Модерація проєктів: приховування, повернення, видалення фото й проєкту (задачі 510, 311) */
 export const ProjectsSection: React.FC = () => {
-  const [searchQuery, setSearchQuery] = useState('')
-  const [status, setStatus] = useState<AdminProjectStatus | undefined>(
-    undefined,
-  )
   const [organization, setOrganization] = useState<
     AdminProject['organization'] | null
   >(null)
-  const [page, setPage] = useState(1)
+  const list = useAdminList<AdminProjectStatus>({
+    pageSize: PAGE_SIZE,
+    extraFilter: organization?.id ?? null,
+  })
+  const { data, isPending, isError, error, isPlaceholderData, refetch } =
+    useAdminProjects({ ...list.params, organization_id: organization?.id })
+  list.fitToTotal(data?.total, isPlaceholderData)
+  const pageItems = data?.items ?? []
 
   const [viewing, setViewing] = useState<AdminProject | null>(null)
-  const [decision, setDecision] = useState<PendingDecision | null>(null)
-  const [dialogError, setDialogError] = useState<string | null>(null)
-
-  const { data, isPending, isError, isPlaceholderData, refetch } =
-    useAdminProjects({
-      status,
-      organization_id: organization?.id,
-      // Запит іде, коли користувач перестав друкувати, а не на кожну літеру
-      search: useDebounce(searchQuery.trim(), 400) || undefined,
-      limit: PAGE_SIZE,
-      offset: (page - 1) * PAGE_SIZE,
-    })
-  const pageItems = data?.items ?? []
-  const total = data?.total ?? 0
-
-  const hide = useHideProject()
-  const unhide = useUnhideProject()
-  const remove = useDeleteProject()
-  const removePhoto = useRemoveProjectPhoto()
-  const isSaving =
-    hide.isPending ||
-    unhide.isPending ||
-    remove.isPending ||
-    removePhoto.isPending
-
-  const openDecision = (
-    kind: PendingDecision['kind'],
-    project: AdminProject,
-  ) => {
-    setDialogError(null)
-    setViewing(null)
-    setDecision({ kind, project })
-  }
-
-  const closeDecision = () => {
-    setDecision(null)
-    setDialogError(null)
-  }
-
-  const submitDecision = async (reason: string) => {
-    if (!decision) return
-    const { kind, project } = decision
-    setDialogError(null)
-    try {
-      if (kind === 'hide') {
-        await hide.mutateAsync({ id: project.id, body: { reason } })
-      } else if (kind === 'unhide') {
-        await unhide.mutateAsync({
-          id: project.id,
-          body: { reason: reason || null },
-        })
-      } else if (kind === 'delete') {
-        await remove.mutateAsync({ id: project.id, body: { reason } })
-      } else {
-        await removePhoto.mutateAsync({ id: project.id, body: { reason } })
-      }
-      closeDecision()
-      // Видалений проєкт зникає зі списку, а прихований чи повернений — зі списку,
-      // відфільтрованого за статусом. Якщо рядок був останнім на сторінці, переходимо
-      // на попередню, щоб не лишитися на порожній
-      const removesRow =
-        kind === 'delete' || (kind !== 'photo' && status !== undefined)
-      if (removesRow && pageItems.length === 1 && page > 1) setPage(page - 1)
-    } catch (error: unknown) {
-      setDialogError(moderationErrorText(error))
+  const decisions = useDecision<ProjectDecision, AdminProject>()
+  const mutations: Record<
+    ProjectDecision,
+    {
+      mutateAsync: (variables: ModerationVariables) => Promise<unknown>
+      isPending: boolean
     }
+  > = {
+    hide: useHideProject(),
+    unhide: useUnhideProject(),
+    photo: useRemoveProjectPhoto(),
+    delete: useDeleteProject(),
+  }
+  const isSaving = Object.values(mutations).some((m) => m.isPending)
+
+  const submit = async (reason: string) => {
+    const current = decisions.decision
+    if (!current) return
+    const { kind, item } = current
+    const result = await decisions.submit(
+      () => mutations[kind].mutateAsync({ id: item.id, reason }),
+      { errorText: moderationErrorText, isOutdated },
+    )
+    // Перегляд, з якого відкрили рішення, показував би вже старі дані
+    if (result !== 'failed') setViewing(null)
   }
 
-  const resetPage = () => setPage(1)
+  const current = decisions.decision
+  const config = current ? DECISIONS[current.kind] : null
 
   return (
     <div>
@@ -186,21 +202,15 @@ export const ProjectsSection: React.FC = () => {
 
       <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <SearchField
-          value={searchQuery}
+          value={list.searchInput}
           placeholder="Пошук за назвою проєкту"
-          onChange={(value) => {
-            setSearchQuery(value)
-            resetPage()
-          }}
+          onChange={list.setSearchInput}
         />
         <StatusTabs
-          options={STATUS_TABS}
-          value={status}
+          options={PROJECT_STATUS_TABS}
+          value={list.status}
           label="Статус проєкту"
-          onChange={(value) => {
-            setStatus(value)
-            resetPage()
-          }}
+          onChange={list.setStatus}
         />
       </div>
 
@@ -211,10 +221,7 @@ export const ProjectsSection: React.FC = () => {
             {organization.name}
             <button
               type="button"
-              onClick={() => {
-                setOrganization(null)
-                resetPage()
-              }}
+              onClick={() => setOrganization(null)}
               aria-label="Показати проєкти всіх організацій"
               className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-[#79B7FF]"
             >
@@ -222,6 +229,17 @@ export const ProjectsSection: React.FC = () => {
             </button>
           </span>
         </div>
+      )}
+
+      {decisions.notice && <ListNotice>{decisions.notice}</ListNotice>}
+      {isError && data && (
+        <ListError
+          error={error}
+          fallback="Не вдалося завантажити проєкти."
+          hasRows
+          colSpan={COLUMNS}
+          onRetry={() => void refetch()}
+        />
       )}
 
       <div className="overflow-x-auto rounded-lg border border-[#79B7FF] bg-white">
@@ -240,16 +258,13 @@ export const ProjectsSection: React.FC = () => {
               <TableStateRow colSpan={COLUMNS}>Завантаження...</TableStateRow>
             )}
             {isError && !data && (
-              <TableStateRow colSpan={COLUMNS} tone="error">
-                Не вдалося завантажити проєкти.{' '}
-                <button
-                  type="button"
-                  onClick={() => void refetch()}
-                  className="underline"
-                >
-                  Спробувати ще раз
-                </button>
-              </TableStateRow>
+              <ListError
+                error={error}
+                fallback="Не вдалося завантажити проєкти."
+                hasRows={false}
+                colSpan={COLUMNS}
+                onRetry={() => void refetch()}
+              />
             )}
             {data && pageItems.length === 0 && (
               <TableStateRow colSpan={COLUMNS}>
@@ -288,10 +303,7 @@ export const ProjectsSection: React.FC = () => {
                   <td className="px-4 py-3 text-xs">
                     <button
                       type="button"
-                      onClick={() => {
-                        setOrganization(project.organization)
-                        resetPage()
-                      }}
+                      onClick={() => setOrganization(project.organization)}
                       title="Показати лише проєкти цієї організації"
                       className="text-left font-bold hover:underline"
                     >
@@ -303,26 +315,17 @@ export const ProjectsSection: React.FC = () => {
                     {formatDateTime(project.starts_at)}
                   </td>
                   <td className="max-w-56 px-4 py-3">
-                    <span
-                      className={`inline-block rounded-md px-3 py-1 text-xs font-bold ${STATUS_STYLES[project.status].className}`}
-                    >
-                      {STATUS_STYLES[project.status].label}
-                    </span>
-                    {project.hidden_reason && (
-                      <p
-                        title={project.hidden_reason}
-                        className="mt-1 line-clamp-2 text-xs text-[#8B99AA]"
-                      >
-                        {project.hidden_reason}
-                      </p>
-                    )}
+                    <StatusBadge
+                      {...PROJECT_STATUS_STYLES[project.status]}
+                      reason={project.hidden_reason}
+                    />
                   </td>
                   <td className="px-4 py-3">
                     <ProjectActions
                       project={project}
                       isSaving={isSaving}
                       onView={() => setViewing(project)}
-                      onDecide={(kind) => openDecision(kind, project)}
+                      onDecide={(kind) => decisions.open(kind, project)}
                     />
                   </td>
                 </tr>
@@ -332,364 +335,41 @@ export const ProjectsSection: React.FC = () => {
         </table>
 
         <TablePagination
-          page={page}
+          page={list.page}
           pageSize={PAGE_SIZE}
           itemsCount={pageItems.length}
-          total={total}
+          total={data?.total ?? 0}
           isPlaceholderData={isPlaceholderData}
-          onPageChange={setPage}
+          onPageChange={list.setPage}
         />
       </div>
 
-      {viewing && (
+      {/* Поки відкрите вікно рішення, перегляд прихований; після «Скасувати» він повертається */}
+      {viewing && !current && (
         <ProjectDetailsDialog
           project={viewing}
           isSaving={isSaving}
-          onDecide={(kind) => openDecision(kind, viewing)}
+          onDecide={(kind) => decisions.open(kind, viewing)}
           onClose={() => setViewing(null)}
         />
       )}
 
-      {decision?.kind === 'hide' && (
+      {current && config && (
         <ReasonDialog
-          title="Приховати проєкт"
-          reasonLabel="Причина приховування"
-          required
-          confirmLabel="Приховати"
-          pendingLabel="Приховуємо..."
-          isPending={hide.isPending}
-          error={dialogError}
-          onConfirm={(reason) => void submitDecision(reason)}
-          onCancel={closeDecision}
+          title={config.title}
+          reasonLabel={config.reasonLabel}
+          required={config.required}
+          tone={config.tone}
+          confirmLabel={config.confirmLabel}
+          pendingLabel={config.pendingLabel}
+          isPending={mutations[current.kind].isPending}
+          error={decisions.dialogError}
+          onConfirm={(reason) => void submit(reason)}
+          onCancel={decisions.close}
         >
-          <p>
-            <b>{decision.project.title}</b> зникне з каталогу й сторінки
-            організації, а організація не зможе його змінювати, доки ви його не
-            повернете.
-          </p>
-          <p>
-            Причину отримають учасники організації, що керують проєктами.
-            Волонтерів із заявками сповіщення не прийде.
-          </p>
+          {config.describe(current.item)}
         </ReasonDialog>
       )}
-
-      {decision?.kind === 'unhide' && (
-        <ReasonDialog
-          title="Повернути проєкт"
-          reasonLabel="Коментар для організації"
-          required={false}
-          tone="primary"
-          confirmLabel="Повернути"
-          pendingLabel="Повертаємо..."
-          isPending={unhide.isPending}
-          error={dialogError}
-          onConfirm={(reason) => void submitDecision(reason)}
-          onCancel={closeDecision}
-        >
-          <p>
-            <b>{decision.project.title}</b> знову стане опублікованим і
-            з’явиться в каталозі.
-          </p>
-        </ReasonDialog>
-      )}
-
-      {decision?.kind === 'photo' && (
-        <ReasonDialog
-          title="Видалити фото проєкту"
-          reasonLabel="Причина"
-          required
-          confirmLabel="Видалити фото"
-          pendingLabel="Видаляємо..."
-          isPending={removePhoto.isPending}
-          error={dialogError}
-          onConfirm={(reason) => void submitDecision(reason)}
-          onCancel={closeDecision}
-        >
-          <p>
-            Обкладинку проєкту <b>{decision.project.title}</b> буде видалено
-            назавжди. Сам проєкт не зміниться.
-          </p>
-          <p>
-            Причину отримають учасники організації, що керують проєктами.
-            Cloudflare може віддавати старе фото ще до доби.
-          </p>
-        </ReasonDialog>
-      )}
-
-      {decision?.kind === 'delete' && (
-        <ReasonDialog
-          title="Видалити проєкт назавжди"
-          reasonLabel="Причина видалення"
-          required
-          confirmLabel="Видалити назавжди"
-          pendingLabel="Видаляємо..."
-          isPending={remove.isPending}
-          error={dialogError}
-          onConfirm={(reason) => void submitDecision(reason)}
-          onCancel={closeDecision}
-        >
-          <p>
-            <b>{decision.project.title}</b> буде видалено разом із заявками,
-            участю й відгуками. Години, нараховані за нього, зникнуть із балансу
-            волонтерів, а їхній рівень може знизитися. Скасувати це не можна.
-          </p>
-          <p>
-            Організація й волонтери із заявками чи участю отримають сповіщення з
-            причиною. Для спірних випадків краще приховати проєкт.
-          </p>
-        </ReasonDialog>
-      )}
-    </div>
-  )
-}
-
-/** Мініатюра чи прев’ю обкладинки; фото роздає nginx з /media/, поза лімітом API */
-const ProjectCover = ({
-  project,
-  size,
-}: {
-  project: AdminProject
-  size: 'sm' | 'lg'
-}) => {
-  const box = size === 'sm' ? 'h-12 w-12' : 'h-48 w-full'
-  if (!project.cover_url) {
-    return (
-      <div
-        className={`${box} flex shrink-0 items-center justify-center rounded-md bg-[#DCECFF] text-[#8B99AA]`}
-        title="Без фото"
-      >
-        <ImageOff className="h-5 w-5" aria-hidden="true" />
-        <span className="sr-only">Без фото</span>
-      </div>
-    )
-  }
-  return (
-    <a
-      href={project.cover_url}
-      target="_blank"
-      rel="noopener noreferrer"
-      title="Відкрити фото"
-      className={`${box} block shrink-0 overflow-hidden rounded-md bg-[#DCECFF]`}
-    >
-      <img
-        src={project.cover_url}
-        alt={`Обкладинка проєкту «${project.title}»`}
-        loading="lazy"
-        className="h-full w-full object-cover"
-      />
-    </a>
-  )
-}
-
-/** Кнопки рішень щодо проєкту; поки якесь рішення зберігається, усі неактивні */
-const ProjectActions = ({
-  project,
-  isSaving,
-  onView,
-  onDecide,
-}: {
-  project: AdminProject
-  isSaving: boolean
-  onView?: () => void
-  onDecide: (kind: PendingDecision['kind']) => void
-}) => {
-  const button =
-    'rounded-md px-3 py-1 text-xs font-bold shadow-md transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50'
-  return (
-    <div className="flex flex-wrap gap-2">
-      {onView && (
-        <button
-          type="button"
-          onClick={onView}
-          className="rounded-md border border-[#79B7FF] bg-white px-3 py-1 text-xs font-bold transition hover:bg-[#DCECFF]"
-        >
-          Переглянути
-        </button>
-      )}
-      {project.status === 'published' && (
-        <button
-          type="button"
-          disabled={isSaving}
-          onClick={() => onDecide('hide')}
-          className={`${button} bg-[#F1D387]`}
-        >
-          Приховати
-        </button>
-      )}
-      {project.status === 'hidden' && (
-        <button
-          type="button"
-          disabled={isSaving}
-          onClick={() => onDecide('unhide')}
-          className={`${button} bg-[#79B7FF]`}
-        >
-          Повернути
-        </button>
-      )}
-      {project.cover_url && (
-        <button
-          type="button"
-          disabled={isSaving}
-          onClick={() => onDecide('photo')}
-          className={`${button} border border-[#E14848] bg-white text-[#E14848]`}
-        >
-          Видалити фото
-        </button>
-      )}
-      <button
-        type="button"
-        disabled={isSaving}
-        onClick={() => onDecide('delete')}
-        className={`${button} bg-[#E14848] text-white`}
-      >
-        Видалити
-      </button>
-    </div>
-  )
-}
-
-/** Усе, що організація вказала в проєкті: адміністратор бачить і непублічні проєкти */
-const ProjectDetailsDialog = ({
-  project,
-  isSaving,
-  onDecide,
-  onClose,
-}: {
-  project: AdminProject
-  isSaving: boolean
-  onDecide: (kind: PendingDecision['kind']) => void
-  onClose: () => void
-}) => {
-  const { data: categories } = useCategories()
-  const { cities } = useCities()
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
-
-  const categoryNames = project.categories.map(
-    (key) => categories?.find((item) => item.key === key)?.name ?? key,
-  )
-  const city = cities.find((item) => item.id === project.city_id)?.name
-  const place = project.is_online
-    ? 'Онлайн'
-    : [city, project.address].filter(Boolean).join(', ') || '—'
-  const orgNote = ORG_STATUS_NOTES[project.organization.status]
-
-  const rows: { label: string; value: React.ReactNode }[] = [
-    {
-      label: 'Організація',
-      value: orgNote
-        ? `${project.organization.name} (${orgNote.toLowerCase()})`
-        : project.organization.name,
-    },
-    { label: 'Статус', value: STATUS_STYLES[project.status].label },
-    ...(project.hidden_reason
-      ? [{ label: 'Причина приховування', value: project.hidden_reason }]
-      : []),
-    { label: 'Початок', value: formatDateTime(project.starts_at) },
-    { label: 'Кінець', value: formatDateTime(project.ends_at) },
-    { label: 'Місце', value: place },
-    { label: 'Місць', value: project.capacity ?? '—' },
-    {
-      label: 'Години',
-      value: formatWorkHours(project.volunteer_hours) ?? '—',
-    },
-    {
-      label: 'Вимоги',
-      value: [
-        project.is_adult_only ? '18+' : null,
-        `рівень від «${EXPERIENCE_LABELS[project.experience_level]}»`,
-      ]
-        .filter(Boolean)
-        .join(', '),
-    },
-    {
-      label: 'Сфери',
-      value: categoryNames.length > 0 ? categoryNames.join(', ') : '—',
-    },
-    {
-      label: 'Хештеги',
-      value:
-        project.tags.length > 0
-          ? project.tags.map((tag) => `#${tag}`).join(' ')
-          : '—',
-    },
-    { label: 'Створено', value: formatDateTime(project.created_at) },
-    { label: 'Опубліковано', value: formatDateTime(project.published_at) },
-  ]
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="admin-project-title"
-        className="flex max-h-full w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-xl bg-white p-5 shadow-lg"
-      >
-        <div className="flex items-start justify-between gap-3">
-          <h2 id="admin-project-title" className="text-lg font-bold">
-            {project.title}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Закрити"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-[#DCECFF]"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <ProjectCover project={project} size="lg" />
-
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-          {rows.map((row) => (
-            <React.Fragment key={row.label}>
-              <dt className="font-bold">{row.label}:</dt>
-              <dd className="min-w-0 break-words whitespace-pre-line">
-                {row.value}
-              </dd>
-            </React.Fragment>
-          ))}
-        </dl>
-
-        <div>
-          <div className="mb-1 text-sm font-bold">Опис</div>
-          <p className="text-sm break-words whitespace-pre-line">
-            {project.description || '—'}
-          </p>
-        </div>
-
-        {isPubliclyVisible(project) && (
-          <Link
-            to={`/projects/${project.id}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-sm font-bold text-[#1d4ed8] hover:underline"
-          >
-            Відкрити сторінку проєкту
-          </Link>
-        )}
-
-        <div className="border-t border-[#DCECFF] pt-4">
-          <ProjectActions
-            project={project}
-            isSaving={isSaving}
-            onDecide={onDecide}
-          />
-        </div>
-      </div>
     </div>
   )
 }

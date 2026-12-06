@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react'
+import { getApiErrorMessage } from '@/lib/errors'
+import { SEARCH_MAX_LENGTH } from '../listState'
+import type { StatusTab } from '../statuses'
 
 /** Пошук над таблицею адмінки */
 export const SearchField = ({
@@ -20,6 +23,7 @@ export const SearchField = ({
       placeholder={placeholder}
       aria-label={placeholder}
       value={value}
+      maxLength={SEARCH_MAX_LENGTH}
       onChange={(e) => onChange(e.target.value)}
       className="min-w-0 flex-1 bg-transparent px-3 text-sm font-bold placeholder:font-bold placeholder:text-[#8B99AA] focus:outline-none"
     />
@@ -33,7 +37,7 @@ export const StatusTabs = <T extends string>({
   label,
   onChange,
 }: {
-  options: readonly { value: T | undefined; label: string }[]
+  options: readonly StatusTab<T>[]
   value: T | undefined
   /** Назва групи для читачів екрана */
   label: string
@@ -111,27 +115,74 @@ export const TablePagination = ({
   )
 }
 
-/**
- * Рядок-стан у тілі таблиці: завантаження, помилка з повтором чи порожній список
- * (NF-02). Займає всі колонки
- */
+/** Рядок-стан у тілі таблиці: завантаження чи порожній список (NF-02). Займає всі колонки */
 export const TableStateRow = ({
   colSpan,
-  tone = 'muted',
   children,
 }: {
   colSpan: number
-  tone?: 'muted' | 'error'
   children: ReactNode
 }) => (
   <tr>
     <td
       colSpan={colSpan}
-      className={`px-4 py-8 text-center font-bold ${
-        tone === 'error' ? 'text-[#E14848]' : 'text-[#8B99AA]'
-      }`}
+      className="px-4 py-8 text-center font-bold text-[#8B99AA]"
     >
       {children}
     </td>
   </tr>
+)
+
+/**
+ * Список не завантажився: текст за кодом помилки (напр. 429 від nginx) і повтор. Якщо
+ * попередні рядки є, таблиця лишається з ними, а цей текст стоїть над нею; якщо немає —
+ * він займає тіло таблиці.
+ */
+export const ListError = ({
+  error,
+  fallback,
+  hasRows,
+  colSpan,
+  onRetry,
+}: {
+  error: unknown
+  fallback: string
+  hasRows: boolean
+  colSpan: number
+  onRetry: () => void
+}) => {
+  const text = (
+    <>
+      {getApiErrorMessage(error, fallback)}
+      {hasRows && ' Показано попередні дані.'}{' '}
+      <button type="button" onClick={onRetry} className="underline">
+        Спробувати ще раз
+      </button>
+    </>
+  )
+  if (hasRows) {
+    return (
+      <p role="alert" className="mb-3 text-sm font-bold text-[#E14848]">
+        {text}
+      </p>
+    )
+  }
+  return (
+    <tr>
+      <td
+        colSpan={colSpan}
+        role="alert"
+        className="px-4 py-8 text-center font-bold text-[#E14848]"
+      >
+        {text}
+      </td>
+    </tr>
+  )
+}
+
+/** Повідомлення над таблицею: рішення не вдалося чи вже не актуальне */
+export const ListNotice = ({ children }: { children: ReactNode }) => (
+  <p role="alert" className="mb-3 text-sm font-bold text-[#E14848]">
+    {children}
+  </p>
 )

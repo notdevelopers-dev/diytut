@@ -137,3 +137,9 @@ export interface LoginEventPage {
   items: LoginEvent[]
   total: number
 }
+
+/** Рішення щодо організації, що потребує вікна з причиною */
+export type OrganizationDecision = 'reject' | 'block' | 'unblock'
+
+/** Рішення щодо проєкту; кожне — з причиною */
+export type ProjectDecision = 'hide' | 'unhide' | 'photo' | 'delete'
