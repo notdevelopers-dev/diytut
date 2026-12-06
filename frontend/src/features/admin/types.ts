@@ -93,6 +93,11 @@ export interface AdminProject extends Omit<Project, 'status' | 'description'> {
   updated_at: string
   /** Причина приховування; null, якщо проєкт не приховано */
   hidden_reason: string | null
+  /**
+   * Чи можна приховати проєкт. Окремо від status, бо той з урахуванням часу:
+   * опублікований проєкт, подія якого минула, приходить як completed, а приховати його можна
+   */
+  can_hide: boolean
   /** Адреса обкладинки, яку роздає nginx; null — фото немає */
   cover_url: string | null
   organization: {

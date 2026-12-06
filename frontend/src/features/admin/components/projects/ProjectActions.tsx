@@ -26,7 +26,7 @@ export const ProjectActions = ({
         Переглянути
       </button>
     )}
-    {project.status === 'published' && (
+    {project.can_hide && (
       <button
         type="button"
         disabled={isSaving}
