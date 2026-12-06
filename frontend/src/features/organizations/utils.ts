@@ -40,4 +40,12 @@ export const ORGANIZATION_FIELD_LABELS: Partial<Record<string, string>> = {
   city_id: 'Місто',
   description: 'Опис організації',
   edrpou: 'Код ЄДРПОУ',
+  website: 'Сайт',
+  social_links: 'Соцмережі',
 }
+
+/** Пошта підтримки для питань щодо перевірки (як SUPPORT_EMAIL бекенду) */
+export const SUPPORT_EMAIL = 'diytut-support@googlegroups.com'
+
+/** Скільки триває перевірка організації (REVIEW_TERM бекенду) */
+export const REVIEW_TERM = 'до 3 робочих днів'

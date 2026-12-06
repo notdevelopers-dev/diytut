@@ -464,8 +464,19 @@ def test_full_rejection_and_resubmission_cycle(
     assert "до 3 робочих днів" in rejection.message
 
     sign_in(client, owner_id)
+    # Кабінет показує причину, поки організацію відхилено
+    profile = client.get("/api/organizations/me").json()
+    assert (profile["status"], profile["rejection_reason"]) == (
+        "rejected",
+        "Назва не збігається з ЄДРПОУ",
+    )
     assert update(client, organization_id, name="Добрі справи UA").status_code == 200
-    assert resubmit(client, organization_id).status_code == 200
+    resubmitted = resubmit(client, organization_id)
+    assert resubmitted.status_code == 200
+    assert (resubmitted.json()["status"], resubmitted.json()["rejection_reason"]) == (
+        "pending",
+        None,
+    )
 
     sign_in(client, admin_id)
     request = client.get(f"/api/admin/organizations/{organization_id}").json()

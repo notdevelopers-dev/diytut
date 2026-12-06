@@ -18,6 +18,11 @@ import {
   ProjectCard,
   ProjectCardSkeleton,
 } from '@/features/projects/components/ProjectCard'
+import {
+  canEditOrganization,
+  REVIEW_TERM,
+  SUPPORT_EMAIL,
+} from '@/features/organizations/utils'
 import { useCategories } from '@/features/projects/hooks'
 import {
   useActiveOrganization,
@@ -113,15 +118,73 @@ export const OrganizationDashboardPage = () => {
                 Не вдалося завантажити дані організації. Оновіть сторінку.
               </p>
             ) : !isLoading && status === 'pending' ? (
-              <p className="rounded-[5px] border border-info bg-[#FFF8E6] p-3 text-sm text-black">
-                Організація на перевірці. Після схвалення адміністратором вона
-                з’явиться в каталозі, а ви зможете публікувати проєкти.
-              </p>
+              <div
+                data-testid="dashboard-pending"
+                className="rounded-[5px] border border-info bg-[#FFF8E6] p-3 text-sm text-black"
+              >
+                <p className="font-medium">Організація на перевірці</p>
+                <p>
+                  Адміністратор перевіряє заявку {REVIEW_TERM}. Після схвалення
+                  організація з’явиться в каталозі, а ви зможете публікувати
+                  проєкти; чернетки можна готувати вже зараз.
+                </p>
+              </div>
             ) : !isLoading && status === 'rejected' ? (
-              <p className="rounded-[5px] border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                Організацію відхилено. Виправте дані в профілі організації, щоб
-                подати її на перевірку знову.
-              </p>
+              <div
+                data-testid="dashboard-rejected"
+                className="flex flex-col gap-2 rounded-[5px] border border-red-200 bg-red-50 p-3 text-sm text-black"
+              >
+                <p className="font-medium text-red-700">
+                  Заявку організації відхилено
+                </p>
+                {myOrg?.rejection_reason && (
+                  <p className="whitespace-pre-line">
+                    <span className="font-medium">Причина:</span>{' '}
+                    {myOrg.rejection_reason}
+                  </p>
+                )}
+                <p>
+                  Виправте дані й подайте заявку знову: повторна перевірка
+                  триває {REVIEW_TERM}. Питання —{' '}
+                  <a href={`mailto:${SUPPORT_EMAIL}`} className="underline">
+                    {SUPPORT_EMAIL}
+                  </a>
+                  .
+                </p>
+                {canEditOrganization(membership) && (
+                  <Link
+                    to="/organization/edit"
+                    className="w-fit rounded-[5px] bg-main px-3 py-1.5 text-sm text-black no-underline hover:bg-main-hover"
+                  >
+                    {membership?.role === 'owner'
+                      ? 'Виправити й подати знову'
+                      : 'Виправити дані'}
+                  </Link>
+                )}
+              </div>
+            ) : !isLoading && status === 'blocked' ? (
+              <div
+                data-testid="dashboard-blocked"
+                className="rounded-[5px] border border-red-200 bg-red-50 p-3 text-sm text-black"
+              >
+                <p className="font-medium text-red-700">
+                  Організацію заблоковано
+                </p>
+                {myOrg?.blocked_reason && (
+                  <p className="whitespace-pre-line">
+                    <span className="font-medium">Причина:</span>{' '}
+                    {myOrg.blocked_reason}
+                  </p>
+                )}
+                <p>
+                  Створювати й змінювати проєкти не можна, а сама організація
+                  прихована з каталогу. Питання —{' '}
+                  <a href={`mailto:${SUPPORT_EMAIL}`} className="underline">
+                    {SUPPORT_EMAIL}
+                  </a>
+                  .
+                </p>
+              </div>
             ) : null}
             {/* Пошук ліворуч, «Створити проєкт» праворуч — як у макеті */}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
