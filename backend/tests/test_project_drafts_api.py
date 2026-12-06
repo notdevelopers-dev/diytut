@@ -935,8 +935,37 @@ def test_organization_projects_requires_login_401(client: TestClient) -> None:
     assert client.get("/api/organizations/me/projects").status_code == 401
 
 
+def test_organization_projects_search_by_title(client: TestClient, org, make_project) -> None:
+    park_id = make_project(org["org"], title="Прибирання парку")
+    make_project(org["org"], title="Збір одягу", description="Парк поруч")
+    sign_in(client, org["owner"])
+
+    data = client.get("/api/organizations/me/projects", params={"search": " ПАРК"}).json()
+
+    assert data["total"] == 1
+    assert [project["id"] for project in data["items"]] == [park_id]
+
+
+def test_organization_projects_search_escapes_like(client: TestClient, org, make_project) -> None:
+    percent_id = make_project(org["org"], title="Знижка 100% волонтерам")
+    make_project(org["org"], title="Звичайний проєкт")
+    sign_in(client, org["owner"])
+
+    data = client.get("/api/organizations/me/projects", params={"search": "%"}).json()
+
+    assert [project["id"] for project in data["items"]] == [percent_id]
+
+
 @pytest.mark.parametrize(
-    "query", ["status=unknown", "limit=0", "limit=101", "offset=-1", "organization_id=0"]
+    "query",
+    [
+        "status=unknown",
+        "limit=0",
+        "limit=101",
+        "offset=-1",
+        "organization_id=0",
+        "search=" + "a" * 201,
+    ],
 )
 def test_organization_projects_invalid_params_422(client: TestClient, org, query: str) -> None:
     sign_in(client, org["owner"])

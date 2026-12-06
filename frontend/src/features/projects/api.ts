@@ -258,8 +258,11 @@ export const deleteProjectPhoto = async (
   return data
 }
 
-/** Скільки учасників на сторінці підтвердження за раз: стільки ж приймає один пакет */
+/** Скільки учасників на сторінці підтвердження за раз */
 export const ATTENDANCES_PAGE_SIZE = 100
+
+/** Найбільший пакет підтвердження, який приймає бекенд (MAX_ATTENDANCE_BATCH) */
+export const MAX_ATTENDANCE_BATCH = 100
 
 /**
  * Схвалені учасники проєкту зі станом участі, давніші заявки спершу. Лише з правом
@@ -283,18 +286,44 @@ export interface AttendanceEntry {
 }
 
 /**
- * Підтвердити участь пакетом (1–100 волонтерів) після завершення події: усе або нічого.
- * Уже підтверджений хоч один — 409 attendance_already_confirmed, і не зберігається нічого
+ * Частину пакетів збережено, а наступний бекенд відхилив: `saved` уже підтверджено,
+ * `failure` — помилка запиту, що не пройшов
+ */
+export class PartialAttendanceError extends Error {
+  readonly saved: Attendance[]
+  readonly failure: unknown
+
+  constructor(saved: Attendance[], failure: unknown) {
+    super('Attendance batch partially saved')
+    this.saved = saved
+    this.failure = failure
+  }
+}
+
+/**
+ * Підтвердити участь після завершення події. Бекенд приймає пакет з 1–100 волонтерів і
+ * зберігає його повністю або ніяк (уже підтверджений хоч один — 409
+ * attendance_already_confirmed), тож більший список надсилається частинами по 100. Якщо
+ * впала не перша частина — PartialAttendanceError зі збереженими записами
  */
 export const confirmAttendances = async (
   projectId: number,
   entries: AttendanceEntry[],
 ): Promise<Attendance[]> => {
-  const { data } = await apiClient.post<Attendance[]>(
-    `/projects/${projectId}/attendances`,
-    { entries },
-  )
-  return data
+  const saved: Attendance[] = []
+  for (let start = 0; start < entries.length; start += MAX_ATTENDANCE_BATCH) {
+    try {
+      const { data } = await apiClient.post<Attendance[]>(
+        `/projects/${projectId}/attendances`,
+        { entries: entries.slice(start, start + MAX_ATTENDANCE_BATCH) },
+      )
+      saved.push(...data)
+    } catch (error) {
+      if (saved.length === 0) throw error
+      throw new PartialAttendanceError(saved, error)
+    }
+  }
+  return saved
 }
 
 /** Виправити години вже підтвердженої участі (зокрема 0 → прийшов) */
