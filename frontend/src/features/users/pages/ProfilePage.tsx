@@ -10,7 +10,6 @@ import {
   getOrgStatusLabel,
 } from '@/features/organizations/utils'
 import addOrganizationIcon from '@/assets/icons/menu/add-organization.svg'
-import avatarIcon from '@/assets/icons/menu/avatar.svg'
 import closeIcon from '@/assets/icons/menu/close.svg'
 import logoutIcon from '@/assets/icons/menu/logout.svg'
 import organizationIcon from '@/assets/icons/menu/organization.svg'
@@ -28,6 +27,7 @@ import {
   useProfileMode,
   type ProfileMode,
 } from '../profileMode'
+import { UserAvatar } from '@/components/ui/UserAvatar'
 
 /** Дані форми редагування анкети (поля PATCH /api/users/me) */
 interface ProfileForm {
@@ -185,16 +185,9 @@ const EditField = ({
   </div>
 )
 
-/** Аватар-заглушка (фото профілю бекенд поки не зберігає). */
-// Іконка з макета (carbon:user-avatar-filled), блакитна, як у Figma
-const ProfileAvatar = () => (
-  <img
-    src={avatarIcon}
-    alt=""
-    width={128}
-    height={128}
-    className="size-32 shrink-0"
-  />
+/** Аватар, згенерований з id користувача: фото профілю бекенд не зберігає (R-02) */
+const ProfileAvatar = ({ userId }: { userId: number | string | undefined }) => (
+  <UserAvatar userId={userId} size={128} className="size-32" />
 )
 
 /** Блакитна кнопка дії з макета. */
@@ -414,7 +407,7 @@ export const ProfilePage = () => {
           className="mx-auto flex w-full max-w-[1040px] flex-col gap-8 px-4 py-8 sm:px-8"
         >
           <div className="flex justify-center">
-            <ProfileAvatar />
+            <ProfileAvatar userId={profile?.id ?? user?.id} />
           </div>
 
           {formError && (
@@ -703,7 +696,7 @@ export const ProfilePage = () => {
       <div className="flex w-full flex-col gap-5 px-3 py-4">
         {/* Аватар, ім’я, пошта й роль */}
         <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
-          <ProfileAvatar />
+          <ProfileAvatar userId={profile?.id ?? user?.id} />
           <div className="flex flex-col items-start gap-3">
             <Chip>{user?.name ?? 'Користувач'}</Chip>
             <Chip>{user?.email}</Chip>
