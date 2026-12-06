@@ -453,7 +453,9 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
   const [tagInput, setTagInput] = useState('')
   const [tagError, setTagError] = useState<string | null>(null)
   const [isTagFocused, setIsTagFocused] = useState(false)
-  const [activeSuggestion, setActiveSuggestion] = useState(-1)
+  // Виділена підказка прив'язана до списку, у якому її обрано: коли дебаунсований запит
+  // повертає інший список, виділення скидається, а не перескакує на інший тег
+  const [activeState, setActiveState] = useState({ key: '', index: -1 })
   const [photo, setPhoto] = useState<PhotoDraft | null>(null)
   const [photoError, setPhotoError] = useState<string | null>(null)
   const [isCheckingPhoto, setIsCheckingPhoto] = useState(false)
@@ -461,6 +463,7 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
   const [coverUrl, setCoverUrl] = useState(draft?.cover_url ?? null)
   const [removeCover, setRemoveCover] = useState(false)
   const suggestionsId = useId()
+  const tagInputId = useId()
   const photoInputId = useId()
 
   const canCreate = canEditOrganization(organization)
@@ -488,6 +491,14 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
         .slice(0, MAX_TAG_SUGGESTIONS)
     : []
   const isSuggestionsOpen = suggestions.length > 0
+  const suggestionsKey = suggestions.map((item) => item.tag).join(' ')
+  const activeSuggestion =
+    activeState.key === suggestionsKey ? activeState.index : -1
+  const setActiveSuggestion = (next: number | ((index: number) => number)) =>
+    setActiveState({
+      key: suggestionsKey,
+      index: typeof next === 'function' ? next(activeSuggestion) : next,
+    })
 
   // blob:-адреса попереднього перегляду живе, поки фото обране
   useEffect(
@@ -940,7 +951,7 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
                   />
                 </Field>
                 <Field
-                  label="Кількість вільних місць"
+                  label="Кількість місць"
                   isRequired
                   error={errors.capacity}
                   hint="Скільки волонтерів можна прийняти"
@@ -1128,12 +1139,14 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
 
           {/* Хештеги з підказками наявних у каталозі */}
           <div className="flex flex-col gap-2">
-            <label className="flex flex-col gap-1">
-              <span className="text-sm font-medium">
+            {/* Назва поля — окремий label: список підказок не має потрапляти в доступну назву */}
+            <div className="flex flex-col gap-1">
+              <label htmlFor={tagInputId} className="text-sm font-medium">
                 Хештеги (до {MAX_TAGS})
-              </span>
+              </label>
               <div className="relative">
                 <input
+                  id={tagInputId}
                   type="text"
                   role="combobox"
                   aria-expanded={isSuggestionsOpen}
@@ -1193,7 +1206,7 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
                   </ul>
                 )}
               </div>
-            </label>
+            </div>
             {(tagError ?? errors.tags) && (
               <span role="alert" className="text-xs font-medium text-[#E14848]">
                 {tagError ?? errors.tags}
