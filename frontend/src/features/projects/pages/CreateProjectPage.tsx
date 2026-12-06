@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Camera, X } from 'lucide-react'
 import { useToast } from '@/components/feedback/useToast'
+import { ConfirmDialog } from '@/components/ui'
 import { useAuth } from '@/features/auth/hooks'
 import { CityCombobox } from '@/features/cities/components/CityCombobox'
 import { useCities } from '@/features/cities/hooks'
@@ -18,10 +19,21 @@ import {
   getApiErrors,
 } from '@/lib/errors'
 import type { ApiErrorItem, ApiErrorMessages } from '@/lib/errors'
-import { kyivToIso } from '@/lib/kyiv-time'
-import type { ExperienceLevel, Project, ProjectCategory } from '@/types/project'
-import { createProject, uploadProjectPhoto } from '../api'
-import type { ProjectPayload } from '../api'
+import { isoToKyivInput, kyivToIso } from '@/lib/kyiv-time'
+import type {
+  ExperienceLevel,
+  Project,
+  ProjectCategory,
+  ProjectDetail,
+} from '@/types/project'
+import {
+  createProject,
+  deleteProjectPhoto,
+  publishProject,
+  updateProject,
+  uploadProjectPhoto,
+} from '../api'
+import type { ProjectPatch, ProjectPayload } from '../api'
 import { useCategories, useTagSuggestions } from '../hooks'
 
 type SaveMode = 'draft' | 'published'
@@ -255,6 +267,49 @@ const buildPayload = (values: FormValues, mode: SaveMode): ProjectPayload => {
   }
 }
 
+/** Поля форми зі збереженої чернетки; час — київський, як його вводять у формі */
+const valuesFromProject = (project: ProjectDetail): FormValues => ({
+  title: project.title,
+  description: project.description ?? '',
+  startsAt: (project.starts_at && isoToKyivInput(project.starts_at)) ?? '',
+  endsAt: (project.ends_at && isoToKyivInput(project.ends_at)) ?? '',
+  isOnline: project.is_online,
+  cityId: project.city_id ?? '',
+  address: project.address ?? '',
+  capacity: project.capacity === null ? '' : String(project.capacity),
+  volunteerHours:
+    project.volunteer_hours === null
+      ? ''
+      : String(Number(project.volunteer_hours)).replace('.', ','),
+  isAdultOnly: project.is_adult_only,
+  experienceLevel: project.experience_level,
+  categories: project.categories,
+  tags: project.tags,
+})
+
+/**
+ * Зміни чернетки (PATCH) — усі поля форми: порожнє поле стає null і стирає збережене
+ * значення, а місто й адреса онлайн-події стираються, як і при створенні їх не надсилають
+ */
+const buildPatch = (values: FormValues): ProjectPatch => {
+  const payload = buildPayload(values, 'draft')
+  return {
+    title: payload.title,
+    description: payload.description ?? null,
+    starts_at: payload.starts_at ?? null,
+    ends_at: payload.ends_at ?? null,
+    is_online: payload.is_online,
+    city_id: payload.city_id ?? null,
+    address: payload.address ?? null,
+    capacity: payload.capacity ?? null,
+    volunteer_hours: payload.volunteer_hours ?? null,
+    is_adult_only: payload.is_adult_only,
+    experience_level: payload.experience_level,
+    categories: payload.categories,
+    tags: payload.tags,
+  }
+}
+
 // Назви полів бекенду (ProjectCreate) -> ключі помилок форми
 const API_FIELD_TO_KEY: Partial<Record<string, ErrorKey>> = {
   title: 'title',
@@ -340,60 +395,61 @@ const Field = ({ label, isRequired, error, hint, children }: FieldProps) => (
   </label>
 )
 
-interface SavedDraft {
-  title: string
-  organizationId: number
-}
-
 interface SaveVariables {
-  payload: ProjectPayload
+  mode: SaveMode
+  values: FormValues
+  /** Нове фото; null — фото не змінюється (або прибирається, якщо removeCover) */
   photo: File | null
+  removeCover: boolean
 }
 
 interface SaveResult {
   project: Project
-  /** Проєкт створено, але фото не прийнято: текст причини */
+  /** Проєкт збережено, але фото не прийнято чи не прибрано: текст причини */
   photoError: string | null
+  /** Чернетку збережено, але опублікувати не вдалося: помилка запиту публікації */
+  publishError: unknown
+}
+
+interface ProjectFormPageProps {
+  /** Збережена чернетка для редагування; без неї — створення нового проєкту */
+  draft?: ProjectDetail
 }
 
 /**
- * Фото завантажується окремим запитом, бо йому потрібен id проєкту. Якщо фото не
- * прийнято, проєкт уже створено: повторне надсилання форми створило б дублікат,
- * тож про фото лише повідомляємо
+ * Форма проєкту: створення (SCRUM-132, SCRUM-159) і редагування чернетки з її
+ * публікацією (SCRUM-160). Створення — від імені активної організації, редагування —
+ * від імені організації чернетки.
  */
-const saveProject = async ({
-  payload,
-  photo,
-}: SaveVariables): Promise<SaveResult> => {
-  const project = await createProject(payload)
-  if (!photo) return { project, photoError: null }
-  try {
-    const withPhoto = await uploadProjectPhoto(project.id, photo)
-    return { project: withPhoto, photoError: null }
-  } catch (error) {
-    return {
-      project,
-      photoError: getApiErrorMessage(error, 'Не вдалося завантажити фото'),
-    }
-  }
-}
-
-export const CreateProjectPage = () => {
+const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
+  const isEdit = draft !== undefined
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { showToast } = useToast()
   const { isLoading: isAuthLoading } = useAuth()
-  // Організація, обрана в меню (SCRUM-158); без вибору — за замовчуванням
-  const { organization, isLoading: isOrgsLoading } = useActiveOrganization()
+  // Організація, обрана в меню (SCRUM-158); без вибору — за замовчуванням. Чернетку
+  // змінюють від імені її організації, хоч би яка була активною
+  const {
+    organization: activeOrganization,
+    organizations,
+    isLoading: isOrgsLoading,
+  } = useActiveOrganization()
+  const organization = isEdit
+    ? (organizations.find((org) => org.id === draft.organization_id) ?? null)
+    : activeOrganization
   const { cities, error: citiesError } = useCities()
   const { data: categoryItems = [], isError: isCategoriesError } =
     useCategories()
 
-  const [values, setValues] = useState<FormValues>(INITIAL_VALUES)
+  // Збережені значення: з ними порівнюється форма, щоб знати, чи є незбережені зміни
+  const [baseline, setBaseline] = useState<FormValues>(() =>
+    draft ? valuesFromProject(draft) : INITIAL_VALUES,
+  )
+  const [values, setValues] = useState<FormValues>(baseline)
   const [errors, setErrors] = useState<FormErrors>({})
   const [attemptedMode, setAttemptedMode] = useState<SaveMode | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const [savedDraft, setSavedDraft] = useState<SavedDraft | null>(null)
+  const [isConfirmingPublish, setIsConfirmingPublish] = useState(false)
   const [tagInput, setTagInput] = useState('')
   const [tagError, setTagError] = useState<string | null>(null)
   const [isTagFocused, setIsTagFocused] = useState(false)
@@ -401,6 +457,9 @@ export const CreateProjectPage = () => {
   const [photo, setPhoto] = useState<PhotoDraft | null>(null)
   const [photoError, setPhotoError] = useState<string | null>(null)
   const [isCheckingPhoto, setIsCheckingPhoto] = useState(false)
+  // Збережена обкладинка чернетки і чи прибрати її під час збереження
+  const [coverUrl, setCoverUrl] = useState(draft?.cover_url ?? null)
+  const [removeCover, setRemoveCover] = useState(false)
   const suggestionsId = useId()
   const photoInputId = useId()
 
@@ -438,63 +497,127 @@ export const CreateProjectPage = () => {
     [photo],
   )
 
-  const mutation = useMutation({
-    mutationFn: saveProject,
-    onSuccess: ({ project, photoError: uploadError }) => {
-      void queryClient.invalidateQueries({ queryKey: ['projects'] })
-      void queryClient.invalidateQueries({ queryKey: ['organizations'] })
-      if (uploadError) {
-        showToast(
-          `Проєкт збережено без фото: ${uploadError}. Фото можна буде додати під час редагування`,
-          'error',
-        )
-      }
-
-      if (project.status === 'draft') {
-        // Чернетку не видно на публічній сторінці, тому лишаємося на формі
-        setSavedDraft({
-          title: project.title,
-          organizationId: project.organization_id,
-        })
-        setValues(INITIAL_VALUES)
-        setErrors({})
-        setAttemptedMode(null)
-        setSubmitError(null)
-        setTagInput('')
-        setTagError(null)
-        setPhoto(null)
-        setPhotoError(null)
-        showToast('Чернетку збережено')
-        window.scrollTo({ top: 0, behavior: 'smooth' })
-        return
-      }
-
-      showToast('Проєкт опубліковано')
-      void navigate(`/organizations/${project.organization_id}`)
-    },
-    onError: (error: unknown) => {
-      const { fields, general } = parseApiErrors(error)
-      setErrors(fields)
-      setSubmitError(
-        general ??
+  /** Ключі помилок під полями й текст над кнопками для помилки збереження чи публікації */
+  const showSaveError = (error: unknown, prefix = '') => {
+    const { fields, general } = parseApiErrors(error)
+    setErrors(fields)
+    setSubmitError(
+      prefix +
+        (general ??
           (Object.keys(fields).length > 0
             ? 'Виправте виділені поля'
             : getApiErrorMessage(
                 error,
                 'Не вдалося зберегти проєкт. Спробуйте ще раз',
                 { messages: SUBMIT_MESSAGES },
-              )),
+              ))),
+    )
+  }
+
+  /**
+   * Створення чи зміна чернетки, потім фото (йому потрібен id проєкту), потім публікація
+   * чернетки. Збережене вже не відкочується: якщо фото не прийнято чи публікація не
+   * вдалася, про це повідомляємо, а повторне збереження не створить дубліката
+   */
+  const save = async ({
+    mode,
+    values: saved,
+    photo: newPhoto,
+    removeCover: shouldRemoveCover,
+  }: SaveVariables): Promise<SaveResult> => {
+    let project: Project = draft
+      ? await updateProject(draft.id, buildPatch(saved))
+      : await createProject({
+          ...buildPayload(saved, mode),
+          ...(organization ? { organization_id: organization.id } : {}),
+        })
+    let photoError: string | null = null
+    try {
+      if (newPhoto) project = await uploadProjectPhoto(project.id, newPhoto)
+      else if (shouldRemoveCover) project = await deleteProjectPhoto(project.id)
+    } catch (error) {
+      photoError = getApiErrorMessage(
+        error,
+        newPhoto ? 'Не вдалося завантажити фото' : 'Не вдалося прибрати фото',
+      )
+    }
+    let publishError: unknown = null
+    if (draft && mode === 'published') {
+      try {
+        project = await publishProject(project.id)
+      } catch (error) {
+        publishError = error
+      }
+    }
+    return { project, photoError, publishError }
+  }
+
+  const mutation = useMutation({
+    mutationFn: save,
+    onSuccess: (
+      { project, photoError: uploadError, publishError },
+      { values: saved },
+    ) => {
+      void queryClient.invalidateQueries({ queryKey: ['projects'] })
+      void queryClient.invalidateQueries({ queryKey: ['organizations'] })
+      if (uploadError) {
+        showToast(
+          `Проєкт збережено, але фото не змінено: ${uploadError}`,
+          'error',
+        )
+      }
+
+      if (!isEdit && project.status === 'draft') {
+        // Далі чернетка редагується за власною адресою: повторне збереження її змінить,
+        // а не створить ще одну
+        showToast('Чернетку збережено')
+        void navigate(`/organization/projects/${project.id}/edit`, {
+          replace: true,
+        })
+        return
+      }
+
+      if (isEdit) {
+        // Зміни чернетки збережено, навіть якщо публікація не вдалася
+        setBaseline(saved)
+        setCoverUrl(project.cover_url)
+        setPhoto(null)
+        setRemoveCover(false)
+      }
+
+      if (publishError) {
+        showSaveError(publishError, 'Зміни збережено, але не опубліковано. ')
+        return
+      }
+
+      if (project.status === 'draft') {
+        setErrors({})
+        setAttemptedMode(null)
+        setSubmitError(null)
+        showToast('Чернетку збережено')
+        return
+      }
+
+      showToast('Проєкт опубліковано')
+      void navigate(
+        isEdit
+          ? `/projects/${project.id}`
+          : `/organizations/${project.organization_id}`,
       )
     },
+    onError: (error: unknown) => showSaveError(error),
   })
 
   const isSubmitting = mutation.isPending
-  const submittingMode = mutation.variables?.payload.status
+  const submittingMode = mutation.variables?.mode
 
   const isDirty =
     tagInput.trim() !== '' ||
     photo !== null ||
-    JSON.stringify(values) !== JSON.stringify(INITIAL_VALUES)
+    removeCover ||
+    JSON.stringify(values) !== JSON.stringify(baseline)
+  // Обкладинка у формі: нове фото, інакше збережене, якщо його не прибрано
+  const shownCover = photo?.previewUrl ?? (removeCover ? null : coverUrl)
 
   // Після першої спроби збереження помилки оновлюються під час введення
   const update = (patch: Partial<FormValues>) => {
@@ -503,25 +626,31 @@ export const CreateProjectPage = () => {
     if (attemptedMode) setErrors(validate(next, attemptedMode))
   }
 
-  const submit = (mode: SaveMode) => {
-    setSavedDraft(null)
+  /** Перевірка полів для режиму; true, якщо можна надсилати */
+  const check = (mode: SaveMode) => {
     setAttemptedMode(mode)
     const found = validate(values, mode)
     setErrors(found)
-    if (Object.keys(found).length > 0) return
+    return Object.keys(found).length === 0
+  }
+
+  const submit = (mode: SaveMode) => {
+    setIsConfirmingPublish(false)
+    if (!check(mode)) return
     setSubmitError(null)
     mutation.mutate({
-      payload: {
-        ...buildPayload(values, mode),
-        ...(organization ? { organization_id: organization.id } : {}),
-      },
+      mode,
+      values,
       photo: canUploadPhoto && photo ? photo.file : null,
+      removeCover,
     })
   }
 
+  // Публікація — після підтвердження: проєкт одразу побачать волонтери
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    submit(canPublish ? 'published' : 'draft')
+    if (!canPublish) return
+    if (check('published')) setIsConfirmingPublish(true)
   }
 
   const handleClose = () => {
@@ -531,7 +660,10 @@ export const CreateProjectPage = () => {
     ) {
       return
     }
-    void navigate(-1)
+    // Форму відкрито за прямим посиланням: «назад» вивело б із сайту
+    const historyIndex = (window.history.state as { idx?: number } | null)?.idx
+    if (historyIndex) void navigate(-1)
+    else void navigate('/organization/dashboard')
   }
 
   const toggleCategory = (key: ProjectCategory) => {
@@ -561,8 +693,10 @@ export const CreateProjectPage = () => {
     setPhoto({ file, previewUrl })
   }
 
+  // Нове фото просто відкидаємо, а збережене прибирається під час збереження
   const removePhoto = () => {
-    setPhoto(null)
+    if (photo) setPhoto(null)
+    else setRemoveCover(true)
     setPhotoError(null)
   }
 
@@ -621,11 +755,12 @@ export const CreateProjectPage = () => {
 
   // Форма лише для власника чи адміністратора організації
   if (!canCreate) {
+    const action = isEdit ? 'змінювати' : 'створювати'
     const reason = !organization
       ? 'У вас ще немає організації. Створіть її, щоб публікувати проєкти.'
       : organization.status === 'blocked'
-        ? 'Вашу організацію заблоковано, тому створювати проєкти не можна.'
-        : 'Створювати проєкти можуть лише власник або адміністратор організації.'
+        ? `Вашу організацію заблоковано, тому ${action} проєкти не можна.`
+        : `${action[0].toUpperCase()}${action.slice(1)} проєкти можуть лише власник або адміністратор організації.`
     return (
       <div className="mx-auto w-full max-w-xl p-4 text-black">
         <div
@@ -633,7 +768,7 @@ export const CreateProjectPage = () => {
           className="rounded-lg border border-main bg-[#DCECFF] p-6 text-center"
         >
           <p className="mb-1 text-base font-medium">
-            Створення проєкту недоступне
+            {isEdit ? 'Редагування чернетки' : 'Створення проєкту'} недоступне
           </p>
           <p className="mb-4 text-sm text-black/70">{reason}</p>
           <Link
@@ -650,7 +785,9 @@ export const CreateProjectPage = () => {
   return (
     <div className="mx-auto w-full max-w-5xl p-4 text-black">
       <div className="mb-6 flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-medium text-main">Створити проєкт</h1>
+        <h1 className="text-2xl font-medium text-main">
+          {isEdit ? 'Редагувати чернетку' : 'Створити проєкт'}
+        </h1>
         <button
           type="button"
           aria-label="Закрити"
@@ -661,22 +798,21 @@ export const CreateProjectPage = () => {
         </button>
       </div>
 
-      {savedDraft && (
+      {isEdit && (
         <div
           role="status"
           className="mb-6 rounded-lg border border-main bg-[#DCECFF] p-4 text-sm"
         >
-          <p className="font-medium">Чернетку «{savedDraft.title}» збережено</p>
+          <p className="font-medium">Це чернетка</p>
           <p className="mt-1 text-black/70">
-            Вона видима лише вашій організації й не з’являється в каталозі, доки
-            її не опубліковано. Форму очищено, тож можна створити наступний
-            проєкт. Керувати чернетками можна буде в кабінеті організації.
+            Її бачать лише учасники організації, а в каталозі вона з’явиться
+            після публікації. Для чернетки обов’язкова лише назва.
           </p>
           <Link
-            to={`/organizations/${savedDraft.organizationId}`}
+            to={`/organization/dashboard?tab=projects&status=draft&organization_id=${draft.organization_id}`}
             className="mt-2 inline-block font-medium text-main no-underline hover:underline"
           >
-            До сторінки організації ›
+            Усі чернетки організації ›
           </Link>
         </div>
       )}
@@ -873,9 +1009,9 @@ export const CreateProjectPage = () => {
                       : 'cursor-not-allowed'
                   }`}
                 >
-                  {photo ? (
+                  {shownCover ? (
                     <img
-                      src={photo.previewUrl}
+                      src={shownCover}
                       alt=""
                       className="h-full w-full object-cover"
                     />
@@ -889,17 +1025,19 @@ export const CreateProjectPage = () => {
                     </span>
                   )}
                 </label>
-                {photo && (
+                {shownCover && (
                   <div className="flex flex-wrap items-center gap-3 text-xs">
                     <span className="min-w-0 truncate text-black/70">
-                      {photo.file.name}
+                      {photo ? photo.file.name : 'Збережене фото'}
                     </span>
-                    <label
-                      htmlFor={photoInputId}
-                      className="cursor-pointer font-medium text-main hover:underline"
-                    >
-                      Замінити
-                    </label>
+                    {canUploadPhoto && (
+                      <label
+                        htmlFor={photoInputId}
+                        className="cursor-pointer font-medium text-main hover:underline"
+                      >
+                        Замінити
+                      </label>
+                    )}
                     <button
                       type="button"
                       onClick={removePhoto}
@@ -1111,13 +1249,38 @@ export const CreateProjectPage = () => {
             >
               {isSubmitting && submittingMode === 'draft'
                 ? 'Зберігаємо...'
-                : 'Зберегти як чернетку'}
+                : isEdit
+                  ? 'Зберегти чернетку'
+                  : 'Зберегти як чернетку'}
             </button>
           </div>
         </fieldset>
       </form>
+
+      {isConfirmingPublish && (
+        <ConfirmDialog
+          title="Опублікувати проєкт?"
+          confirmLabel="Опублікувати"
+          cancelLabel="Ще ні"
+          tone="primary"
+          onConfirm={() => submit('published')}
+          onCancel={() => setIsConfirmingPublish(false)}
+        >
+          «{values.title.trim()}» одразу з’явиться в каталозі, і волонтери
+          зможуть подавати заявки. Повернути проєкт у чернетки вже не можна.
+        </ConfirmDialog>
+      )}
     </div>
   )
 }
+
+/** Створення проєкту від імені активної організації: /organization/projects/create */
+export const CreateProjectPage = () => <ProjectFormPage />
+
+/** Редагування збереженої чернетки: /organization/projects/:id/edit (EditDraftPage) */
+export const DraftFormPage = ({ draft }: { draft: ProjectDetail }) => (
+  // Інша чернетка — нова форма з її значеннями
+  <ProjectFormPage key={draft.id} draft={draft} />
+)
 
 export default CreateProjectPage

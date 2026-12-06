@@ -10,13 +10,16 @@ import type {
   JoinRequestDecision,
   OrganizationJoinRequest,
 } from '@/types/organization'
+import type { ProjectStatus } from '@/types/project'
 import {
   createJoinRequest,
   createOrganization,
   fetchIncomingJoinRequests,
   fetchMyJoinRequest,
   fetchMyOrganization,
+  fetchMyOrganizationProjects,
   fetchMyOrganizations,
+  ORGANIZATION_PROJECTS_PAGE_SIZE,
   fetchOrganization,
   fetchOrganizationFeedbacks,
   fetchOrganizations,
@@ -231,3 +234,29 @@ export const useUnignoreUser = (organizationId: number | undefined) => {
       }),
   })
 }
+
+/**
+ * Проєкти кабінету з фільтром статусу; «Показати ще» довантажує наступні 20. Ключ під
+ * ['organizations', ...]: зміни проєктів і членства скидають його разом з іншими
+ * даними організацій.
+ */
+export const useMyOrganizationProjects = (
+  organizationId: number | undefined,
+  status: ProjectStatus | null,
+) =>
+  useInfiniteQuery({
+    queryKey: ['organizations', 'me', 'projects', organizationId, status],
+    queryFn: ({ pageParam }) =>
+      fetchMyOrganizationProjects(organizationId!, status, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, _pages, lastOffset) =>
+      lastOffset + ORGANIZATION_PROJECTS_PAGE_SIZE < lastPage.total
+        ? lastOffset + ORGANIZATION_PROJECTS_PAGE_SIZE
+        : undefined,
+    enabled: Boolean(organizationId),
+    meta: USER_SCOPED_META,
+    select: (data) => ({
+      items: data.pages.flatMap((page) => page.items),
+      total: data.pages.at(-1)?.total ?? 0,
+    }),
+  })

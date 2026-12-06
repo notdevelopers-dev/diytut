@@ -211,3 +211,47 @@ export const uploadProjectPhoto = async (
   )
   return data
 }
+
+/**
+ * Зміна проєкту (PATCH /projects/{id}): лише передані поля. null стирає поле, яке в
+ * чернетці може бути порожнім (description, starts_at, ends_at, city_id, address,
+ * capacity, volunteer_hours)
+ */
+export type ProjectPatch = {
+  [K in keyof Omit<ProjectPayload, 'organization_id' | 'status'>]?:
+    ProjectPayload[K] | null
+}
+
+export const updateProject = async (
+  projectId: number,
+  patch: ProjectPatch,
+): Promise<ProjectDetail> => {
+  const { data } = await apiClient.patch<ProjectDetail>(
+    `/projects/${projectId}`,
+    patch,
+  )
+  return data
+}
+
+/**
+ * Опублікувати чернетку: повна перевірка полів, як під час створення опублікованого
+ * проєкту. Бракує полів — 422 з помилками полів, і чернетка лишається чернеткою
+ */
+export const publishProject = async (
+  projectId: number,
+): Promise<ProjectDetail> => {
+  const { data } = await apiClient.post<ProjectDetail>(
+    `/projects/${projectId}/publish`,
+  )
+  return data
+}
+
+/** Прибрати обкладинку; проєкт без фото — не помилка */
+export const deleteProjectPhoto = async (
+  projectId: number,
+): Promise<ProjectDetail> => {
+  const { data } = await apiClient.delete<ProjectDetail>(
+    `/projects/${projectId}/photo`,
+  )
+  return data
+}

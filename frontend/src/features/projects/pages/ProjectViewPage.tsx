@@ -176,6 +176,20 @@ export const ProjectViewPage = () => {
           className="rounded-[5px] border border-main bg-[#DCECFF] px-3 py-2 text-center text-sm text-black"
         >
           {statusNote}
+          {/* Організатор переходить зі сторінки чернетки до її редагування (SCRUM-160) */}
+          {project.status === 'draft' &&
+            isOrganizer &&
+            membership?.status !== 'blocked' && (
+              <>
+                {' · '}
+                <Link
+                  to={`/organization/projects/${project.id}/edit`}
+                  className="font-medium text-main no-underline hover:underline"
+                >
+                  Редагувати
+                </Link>
+              </>
+            )}
         </p>
       )}
 

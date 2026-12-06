@@ -12,7 +12,7 @@ import {
 import {
   useIncomingJoinRequests,
   useMyOrganization,
-  useOrganization,
+  useMyOrganizationProjects,
 } from '@/features/organizations/hooks'
 import {
   ProjectCard,
@@ -23,10 +23,53 @@ import {
   useActiveOrganization,
   useOrganizationFromUrl,
 } from '@/features/users/profileMode'
+import type { Project, ProjectStatus } from '@/types/project'
 
 export type DashboardTab = 'projects' | 'members' | 'requests'
 
 const TABS: DashboardTab[] = ['projects', 'members', 'requests']
+
+/** Фільтр проєктів кабінету (?status=… в URL); null — усі */
+const STATUS_FILTERS: { value: ProjectStatus | null; label: string }[] = [
+  { value: null, label: 'Усі' },
+  { value: 'draft', label: 'Чернетки' },
+  { value: 'published', label: 'Опубліковані' },
+  { value: 'completed', label: 'Завершені' },
+  { value: 'cancelled', label: 'Скасовані' },
+  { value: 'hidden', label: 'Приховані' },
+]
+
+/** Позначка на картці; опублікований проєкт — без неї */
+const STATUS_BADGES: Partial<Record<ProjectStatus, string>> = {
+  draft: 'Чернетка',
+  completed: 'Завершено',
+  cancelled: 'Скасовано',
+  hidden: 'Приховано адміністратором',
+}
+
+const EMPTY_TEXTS: Record<string, { title: string; text: string }> = {
+  all: {
+    title: 'Проєктів поки немає',
+    text: 'Створіть перший проєкт. Чернетку можна зберегти й до схвалення організації.',
+  },
+  draft: {
+    title: 'Чернеток немає',
+    text: 'Збережіть проєкт як чернетку, щоб завершити й опублікувати його пізніше.',
+  },
+  published: {
+    title: 'Опублікованих проєктів немає',
+    text: 'Опубліковані проєкти, що ще не завершилися, бачать волонтери в каталозі.',
+  },
+  completed: {
+    title: 'Завершених проєктів немає',
+    text: 'Тут з’являться проєкти, подія яких минула.',
+  },
+  cancelled: { title: 'Скасованих проєктів немає', text: '' },
+  hidden: {
+    title: 'Прихованих проєктів немає',
+    text: 'Тут з’являться проєкти, які приховав адміністратор платформи.',
+  },
+}
 
 /**
  * Панель організації (SCRUM-131, /organization/dashboard). Розділи «Проєкти»,
@@ -34,10 +77,13 @@ const TABS: DashboardTab[] = ['projects', 'members', 'requests']
  * розділ — за своїм макетом Figma. Редагування організації — з її профілю.
  */
 export const OrganizationDashboardPage = () => {
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = searchParams.get('tab') as DashboardTab | null
   const tab: DashboardTab =
     tabParam && TABS.includes(tabParam) ? tabParam : 'projects'
+  const statusParam = searchParams.get('status')
+  const statusFilter =
+    STATUS_FILTERS.find((item) => item.value === statusParam)?.value ?? null
 
   // Активна організація (SCRUM-158); посилання сповіщення може назвати іншу
   useOrganizationFromUrl()
@@ -49,10 +95,18 @@ export const OrganizationDashboardPage = () => {
     isError,
   } = useMyOrganization(Boolean(orgId), orgId)
   const status = myOrg?.status ?? membership?.status
-  const isApproved = status === 'approved'
-  // Опубліковані проєкти є лише в публічній картці схваленої організації
-  const { data: detail, isLoading: isProjectsLoading } = useOrganization(
-    isApproved && orgId ? orgId : 0,
+  // Усі проєкти організації з чернетками: їх бачить будь-який учасник, і для
+  // несхваленої організації теж
+  const {
+    data: projectsPage,
+    isLoading: isProjectsLoading,
+    isError: isProjectsError,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+  } = useMyOrganizationProjects(
+    tab === 'projects' ? orgId : undefined,
+    statusFilter,
   )
   const canReview = membership?.role === 'owner' || membership?.role === 'admin'
   const {
@@ -71,7 +125,7 @@ export const OrganizationDashboardPage = () => {
     () => new Map(categoryItems.map((item) => [item.key, item.name])),
     [categoryItems],
   )
-  const projects = useMemo(() => detail?.projects ?? [], [detail])
+  const projects = useMemo(() => projectsPage?.items ?? [], [projectsPage])
   const [projectSearch, setProjectSearch] = useState('')
   const visibleProjects = useMemo(() => {
     const q = projectSearch.trim().toLowerCase()
@@ -83,6 +137,48 @@ export const OrganizationDashboardPage = () => {
         )
       : projects
   }, [projects, projectSearch])
+
+  const setStatusFilter = (value: ProjectStatus | null) => {
+    const next = new URLSearchParams(searchParams)
+    if (value) next.set('status', value)
+    else next.delete('status')
+    setSearchParams(next, { replace: true })
+  }
+
+  const canEditProjects = canReview && status !== 'blocked'
+
+  /** Дія на картці: чернетку редагують, на опублікований розглядають заявки */
+  const projectAction = (project: Project) => {
+    if (project.status === 'draft') {
+      return canEditProjects ? (
+        <Link
+          to={`/organization/projects/${project.id}/edit`}
+          className="flex h-7 items-center justify-center rounded-[5px] bg-main text-sm text-black no-underline hover:brightness-95"
+        >
+          Редагувати
+        </Link>
+      ) : (
+        <span />
+      )
+    }
+    if (
+      canReview &&
+      (project.status === 'published' || project.status === 'completed')
+    ) {
+      // Організатор не подає заявок на свій проєкт, а розглядає їх
+      return (
+        <Link
+          to={`/organization/projects/${project.id}/join-requests`}
+          className="flex h-7 items-center justify-center rounded-[5px] bg-main text-sm text-black no-underline hover:brightness-95"
+        >
+          Заявки
+        </Link>
+      )
+    }
+    return <span />
+  }
+
+  const emptyText = EMPTY_TEXTS[statusFilter ?? 'all']
 
   return (
     <div className="flex flex-col">
@@ -131,7 +227,7 @@ export const OrganizationDashboardPage = () => {
                 placeholder="Пошук проєкту"
               />
               {/* Форма створення (SCRUM-132): проєкт — від імені активної організації */}
-              {canReview && status !== 'blocked' && (
+              {canEditProjects && (
                 <Link
                   to="/organization/projects/create"
                   data-testid="dashboard-create-project"
@@ -142,12 +238,32 @@ export const OrganizationDashboardPage = () => {
                 </Link>
               )}
             </div>
-            {!isApproved ? (
-              <EmptyState
-                title="Проєктів поки немає"
-                text="Проєкти з’являться після схвалення організації адміністратором платформи."
-              />
-            ) : isProjectsLoading ? (
+            <div
+              role="group"
+              aria-label="Статус проєктів"
+              className="flex flex-wrap gap-2"
+            >
+              {STATUS_FILTERS.map((item) => (
+                <button
+                  key={item.value ?? 'all'}
+                  type="button"
+                  aria-pressed={statusFilter === item.value}
+                  onClick={() => setStatusFilter(item.value)}
+                  className={`rounded-md border border-main px-3 py-1 text-xs font-medium transition ${
+                    statusFilter === item.value
+                      ? 'bg-main'
+                      : 'bg-white hover:bg-[#DCECFF]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            {isProjectsError ? (
+              <p className="rounded-[5px] border border-red-200 bg-red-50 p-3 text-center text-sm text-red-700">
+                Не вдалося завантажити проєкти. Оновіть сторінку.
+              </p>
+            ) : isProjectsLoading || !orgId ? (
               <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                 {[0, 1, 2].map((i) => (
                   <li key={i}>
@@ -160,40 +276,38 @@ export const OrganizationDashboardPage = () => {
                 Нічого не знайдено
               </p>
             ) : projects.length === 0 ? (
-              <EmptyState
-                title="Ще немає опублікованих проєктів"
-                text="Тут з’являться проєкти вашої організації. Чернетки, завершені й скасовані проєкти буде видно, щойно їх почне віддавати бекенд."
-              />
+              <EmptyState title={emptyText.title} text={emptyText.text} />
             ) : (
-              <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-                {visibleProjects.map((project) => (
-                  <li key={project.id}>
-                    <ProjectCard
-                      project={project}
-                      showOrganization={false}
-                      categoryNames={categoryNames}
-                      cityName={
-                        project.city_id !== null
-                          ? cityNames.get(project.city_id)
-                          : undefined
-                      }
-                      action={
-                        canReview ? (
-                          // Організатор не подає заявок на свій проєкт, а розглядає їх
-                          <Link
-                            to={`/organization/projects/${project.id}/join-requests`}
-                            className="flex h-7 items-center justify-center rounded-[5px] bg-main text-sm text-black no-underline hover:brightness-95"
-                          >
-                            Заявки
-                          </Link>
-                        ) : (
-                          <span />
-                        )
-                      }
-                    />
-                  </li>
-                ))}
-              </ul>
+              <>
+                <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                  {visibleProjects.map((project) => (
+                    <li key={project.id}>
+                      <ProjectCard
+                        project={project}
+                        showOrganization={false}
+                        categoryNames={categoryNames}
+                        cityName={
+                          project.city_id !== null
+                            ? cityNames.get(project.city_id)
+                            : undefined
+                        }
+                        statusLabel={STATUS_BADGES[project.status]}
+                        action={projectAction(project)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+                {hasNextPage && (
+                  <button
+                    type="button"
+                    onClick={() => void fetchNextPage()}
+                    disabled={isFetchingNextPage}
+                    className="mx-auto rounded-[5px] border border-main bg-white px-4 py-1.5 text-sm text-black transition hover:bg-[#DCECFF] disabled:opacity-50"
+                  >
+                    {isFetchingNextPage ? 'Завантаження…' : 'Показати ще'}
+                  </button>
+                )}
+              </>
             )}
           </div>
         </section>
