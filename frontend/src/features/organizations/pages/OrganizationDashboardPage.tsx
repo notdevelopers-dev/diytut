@@ -94,6 +94,7 @@ export const OrganizationDashboardPage = () => {
       {tab === 'members' && (
         <MembersSection
           role={membership?.role}
+          roleName={membership?.role_name}
           canReview={canReview}
           requestsCount={requests.length}
         />
@@ -144,8 +145,14 @@ export const OrganizationDashboardPage = () => {
                   </p>
                 )}
                 <p>
-                  Виправте дані й подайте заявку знову: повторна перевірка
-                  триває {REVIEW_TERM}. Питання —{' '}
+                  {/* Подати заявку знову може лише власник (бекенд), а виправити дані —
+                      учасник з правом edit_organization */}
+                  {membership?.role === 'owner'
+                    ? 'Виправте дані й подайте заявку знову'
+                    : canEditOrganization(membership)
+                      ? 'Виправте дані, а подати заявку знову зможе власник організації'
+                      : 'Виправити дані й подати заявку знову може власник організації'}
+                  : повторна перевірка триває {REVIEW_TERM}. Питання —{' '}
                   <a href={`mailto:${SUPPORT_EMAIL}`} className="underline">
                     {SUPPORT_EMAIL}
                   </a>

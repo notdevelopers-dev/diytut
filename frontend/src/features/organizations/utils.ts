@@ -1,5 +1,5 @@
-import type { OrganizationData } from '@/features/auth/types'
 import type { OrgRole, OrgStatus } from '@/types/common'
+import type { OrgPermission } from '@/types/organization'
 
 const ORG_ROLE_LABELS: Record<OrgRole, string> = {
   owner: 'Власник',
@@ -15,21 +15,32 @@ const ORG_STATUS_LABELS: Record<OrgStatus, string> = {
 }
 
 /** Підпис ролі; для невідомої ролі не вигадуємо «Власник» */
-export const getOrgRoleLabel = (role: string | undefined): string =>
+export const getOrgRoleLabel = (role: string | null | undefined): string =>
   (role && ORG_ROLE_LABELS[role as OrgRole]) || 'Невідома роль'
+
+/**
+ * Підпис ролі учасника: назва з бекенду (власна роль чи перейменована вбудована), а без
+ * неї — за ключем вбудованої ролі
+ */
+export const getMembershipRoleLabel = (membership: {
+  role?: string | null
+  role_name?: string
+}): string => membership.role_name || getOrgRoleLabel(membership.role)
 
 export const getOrgStatusLabel = (status: string | undefined): string | null =>
   (status && ORG_STATUS_LABELS[status as OrgStatus]) || null
 
+/** Членство з правами: зі списку організацій користувача або з /auth/me */
+type MembershipRights =
+  { permissions?: OrgPermission[]; status?: OrgStatus } | null | undefined
+
 /**
- * Чи можна редагувати профіль організації. Повторює перевірку бекенду
- * (PATCH /organizations/me): лише owner чи admin і лише не заблокована організація.
+ * Чи можна редагувати профіль організації (PATCH /organizations/me). Повторює перевірку
+ * бекенду: право edit_organization і не заблокована організація. Права — за permissions,
+ * а не за ключем ролі: власна роль може мати право, а в адміністратора його можуть забрати
  */
-export const canEditOrganization = (
-  org: OrganizationData | null | undefined,
-): boolean =>
-  Boolean(org) &&
-  (org?.role === 'owner' || org?.role === 'admin') &&
+export const canEditOrganization = (org: MembershipRights): boolean =>
+  Boolean(org?.permissions?.includes('edit_organization')) &&
   org?.status !== 'blocked'
 
 /** Назви полів форми організації для помилок бекенду поза полем (getApiErrorMessage) */

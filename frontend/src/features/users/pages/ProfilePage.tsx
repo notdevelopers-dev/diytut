@@ -6,7 +6,7 @@ import { useCities } from '@/features/cities'
 import { useMyOrganization } from '@/features/organizations/hooks'
 import {
   canEditOrganization,
-  getOrgRoleLabel,
+  getMembershipRoleLabel,
   getOrgStatusLabel,
 } from '@/features/organizations/utils'
 import addOrganizationIcon from '@/assets/icons/menu/add-organization.svg'
@@ -648,7 +648,7 @@ export const ProfilePage = () => {
                 </ValuePill>
               </FieldRow>
               <FieldRow label="Ваша роль">
-                <ValuePill>{getOrgRoleLabel(org.role)}</ValuePill>
+                <ValuePill>{getMembershipRoleLabel(org)}</ValuePill>
               </FieldRow>
               <FieldRow label="Опис">
                 <ValuePill multiline>
@@ -811,7 +811,7 @@ export const ProfilePage = () => {
               <span className="text-lg font-bold">
                 {orgData?.name ?? activeOrg.name}
               </span>
-              <Chip tone="role">Роль: {getOrgRoleLabel(activeOrg.role)}</Chip>
+              <Chip tone="role">Роль: {getMembershipRoleLabel(activeOrg)}</Chip>
               {getOrgStatusLabel(activeOrg.status) && (
                 <Chip>{getOrgStatusLabel(activeOrg.status)}</Chip>
               )}

@@ -202,9 +202,13 @@ export const EditOrganizationPage = () => {
       social_links: cleanLinks(socialLinks),
     }
 
+    // Чи пройшло збереження до того, як упало повторне подання: стан мутації тут не
+    // годиться, бо `save` бачить об'єкт мутації з рендеру, у якому її викликали
+    let isSaved = false
     try {
       // useUpdateOrganization сам оновлює /auth/me і каталог
       await updateMutation.mutateAsync(updatedData)
+      isSaved = true
       if (shouldResubmit) await resubmitMutation.mutateAsync(organization.id)
       setSuccessMessage(
         shouldResubmit
@@ -241,7 +245,7 @@ export const EditOrganizationPage = () => {
           ? (formatApiErrors(rest, options) ?? null)
           : getApiErrorMessage(
               err,
-              shouldResubmit && updateMutation.isSuccess
+              isSaved
                 ? 'Дані збережено, але подати заявку не вдалося. Спробуйте ще раз.'
                 : 'Не вдалося зберегти зміни. Спробуйте ще раз.',
               options,

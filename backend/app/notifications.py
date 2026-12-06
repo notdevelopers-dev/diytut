@@ -23,6 +23,8 @@ class NotificationPayload(TypedDict, total=False):
     reason: str | None
 
 
+# Ті самі значення показує кабінет (frontend/src/features/organizations/utils.ts); CI
+# звіряє їх (npm run check:support-constants)
 # Куди писати з питаннями щодо перевірки організації; показується у сповіщенні про відмову
 SUPPORT_EMAIL = "diytut-support@googlegroups.com"
 # Скільки триває розгляд заявки, зокрема повторної
