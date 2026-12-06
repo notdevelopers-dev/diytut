@@ -15,8 +15,17 @@ const ORG_STATUS_LABELS: Record<OrgStatus, string> = {
 }
 
 /** Підпис ролі; для невідомої ролі не вигадуємо «Власник» */
-export const getOrgRoleLabel = (role: string | undefined): string =>
+export const getOrgRoleLabel = (role: string | null | undefined): string =>
   (role && ORG_ROLE_LABELS[role as OrgRole]) || 'Невідома роль'
+
+/**
+ * Підпис ролі учасника: назва з бекенду (власна роль чи перейменована вбудована), а без
+ * неї — за ключем вбудованої ролі
+ */
+export const getMembershipRoleLabel = (membership: {
+  role?: string | null
+  role_name?: string
+}): string => membership.role_name || getOrgRoleLabel(membership.role)
 
 export const getOrgStatusLabel = (status: string | undefined): string | null =>
   (status && ORG_STATUS_LABELS[status as OrgStatus]) || null

@@ -1171,6 +1171,12 @@ def test_list_is_open_to_a_reviewer_who_cannot_credit_hours(
         )
 
     db(add_reviewer)
+    # Участь Боба вже підтвердив власник: рецензент не має виправляти й години
+    sign_in(client, event["owner"])
+    assert (
+        confirm(client, event["project"], {"user_id": event["bob"], "hours": "2"}).status_code
+        == 201
+    )
     sign_in(client, reviewer_id)
 
     # Сповіщення volunteer_review_available веде сюди: список видно, а змінювати участь — ні
@@ -1179,3 +1185,5 @@ def test_list_is_open_to_a_reviewer_who_cannot_credit_hours(
     assert len(response.json()) == 3
     denied = confirm(client, event["project"], {"user_id": event["alice"], "hours": "2"})
     assert denied.status_code == 403
+    denied_fix = correct(client, event["project"], event["bob"], "3")
+    assert denied_fix.status_code == 403

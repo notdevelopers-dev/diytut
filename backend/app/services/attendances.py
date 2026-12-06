@@ -33,8 +33,8 @@ from app.models.experience import ExperienceLevelEnum, level_for_hours, meets_le
 from app.notifications import create_notification
 from app.schemas.attendances import AttendanceBatchCreate, AttendanceUpdate
 from app.services.organizations import (
-    get_user_membership,
     permitted_member_ids,
+    require_permission,
 )
 from app.services.project_join_requests import get_confirmed_hours, project_requests
 from app.services.projects import lock_managed_project
@@ -388,14 +388,14 @@ async def list_project_attendances(
         raise errors.project_not_found()
     # Список потрібен і тим, хто лише залишає відгуки про волонтерів: сповіщення
     # volunteer_review_available веде їх саме сюди. Змінювати участь можна лише з credit_hours
-    membership = await get_user_membership(db_session, user_id, project.organization_id)
-    if membership is None:
-        raise errors.project_not_found()
-    if not (
-        membership.role.grants(OrgPermissionEnum.credit_hours)
-        or membership.role.grants(OrgPermissionEnum.leave_reviews)
-    ):
-        raise errors.not_attendance_manager()
+    await require_permission(
+        db_session,
+        user_id,
+        project.organization_id,
+        (OrgPermissionEnum.credit_hours, OrgPermissionEnum.leave_reviews),
+        errors.not_attendance_manager,
+        not_member=errors.project_not_found,
+    )
 
     # Прапорець у тому самому запиті: сторінка показує форму відгуку лише тим, про кого
     # його ще немає, без окремого запиту на кожного волонтера

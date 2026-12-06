@@ -26,6 +26,7 @@ import {
   projectsCatalogUrl,
 } from '@/features/projects/utils'
 import { getErrorStatus } from '@/lib/errors'
+import { hasOrgPermission } from '@/types/organization'
 import type { ProjectStatus } from '@/types/project'
 
 /** Позначка для проєкту, на який заявки вже не приймаються */
@@ -130,6 +131,10 @@ export const ProjectViewPage = () => {
   const showDetails = !project.details_hidden
   const isOrganizer =
     membership?.role === 'owner' || membership?.role === 'admin'
+  // Участь і години: з правом нараховувати години або залишати відгуки про волонтерів
+  const canOpenAttendances =
+    hasOrgPermission(membership, 'credit_hours') ||
+    hasOrgPermission(membership, 'leave_reviews')
   const statusNote = STATUS_NOTES[project.status]
   const isJoinLoading =
     isAuthLoading ||
@@ -192,7 +197,7 @@ export const ProjectViewPage = () => {
             )}
           {/* Після події організатор підтверджує участь і години (SCRUM-162) */}
           {project.status === 'completed' &&
-            isOrganizer &&
+            canOpenAttendances &&
             membership?.status !== 'blocked' && (
               <>
                 {' · '}
