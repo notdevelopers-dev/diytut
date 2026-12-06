@@ -115,18 +115,23 @@ export const TablePagination = ({
   )
 }
 
-/** Рядок-стан у тілі таблиці: завантаження чи порожній список (NF-02). Займає всі колонки */
+/** Рядок-стан у тілі таблиці: завантаження, порожній список чи помилка (NF-02). Займає всі колонки */
 export const TableStateRow = ({
   colSpan,
+  tone = 'muted',
   children,
 }: {
   colSpan: number
+  tone?: 'muted' | 'error'
   children: ReactNode
 }) => (
   <tr>
     <td
       colSpan={colSpan}
-      className="px-4 py-8 text-center font-bold text-[#8B99AA]"
+      role={tone === 'error' ? 'alert' : undefined}
+      className={`px-4 py-8 text-center font-bold ${
+        tone === 'error' ? 'text-[#E14848]' : 'text-[#8B99AA]'
+      }`}
     >
       {children}
     </td>
@@ -134,53 +139,32 @@ export const TableStateRow = ({
 )
 
 /**
- * Список не завантажився: текст за кодом помилки (напр. 429 від nginx) і повтор. Якщо
- * попередні рядки є, таблиця лишається з ними, а цей текст стоїть над нею; якщо немає —
- * він займає тіло таблиці.
+ * Текст помилки завантаження списку за її кодом (напр. 429 від nginx) і кнопка повтору.
+ * Без попередніх рядків стоїть у тілі таблиці (TableStateRow), з ними — над таблицею
+ * (ListNotice), а таблиця лишається з ними.
  */
 export const ListError = ({
   error,
   fallback,
-  hasRows,
-  colSpan,
+  stale = false,
   onRetry,
 }: {
   error: unknown
   fallback: string
-  hasRows: boolean
-  colSpan: number
+  /** Таблиця показує попередні рядки */
+  stale?: boolean
   onRetry: () => void
-}) => {
-  const text = (
-    <>
-      {getApiErrorMessage(error, fallback)}
-      {hasRows && ' Показано попередні дані.'}{' '}
-      <button type="button" onClick={onRetry} className="underline">
-        Спробувати ще раз
-      </button>
-    </>
-  )
-  if (hasRows) {
-    return (
-      <p role="alert" className="mb-3 text-sm font-bold text-[#E14848]">
-        {text}
-      </p>
-    )
-  }
-  return (
-    <tr>
-      <td
-        colSpan={colSpan}
-        role="alert"
-        className="px-4 py-8 text-center font-bold text-[#E14848]"
-      >
-        {text}
-      </td>
-    </tr>
-  )
-}
+}) => (
+  <>
+    {getApiErrorMessage(error, fallback)}
+    {stale && ' Показано попередні дані.'}{' '}
+    <button type="button" onClick={onRetry} className="underline">
+      Спробувати ще раз
+    </button>
+  </>
+)
 
-/** Повідомлення над таблицею: рішення не вдалося чи вже не актуальне */
+/** Повідомлення над таблицею: рішення не вдалося чи вже не актуальне, список не оновився */
 export const ListNotice = ({ children }: { children: ReactNode }) => (
   <p role="alert" className="mb-3 text-sm font-bold text-[#E14848]">
     {children}

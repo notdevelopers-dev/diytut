@@ -60,6 +60,12 @@ export interface ModerationVariables {
   reason: string
 }
 
+/** Що секції треба від мутації рішення: запустити її й знати, що вона ще виконується */
+export interface ModerationMutation {
+  mutateAsync: (variables: ModerationVariables) => Promise<unknown>
+  isPending: boolean
+}
+
 /** Необов'язковий коментар: порожній не надсилаємо */
 const revert = (reason: string): ModerationRevert => ({
   reason: reason || null,

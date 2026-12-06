@@ -23,7 +23,7 @@ import {
   useRemoveProjectPhoto,
   useUnhideProject,
 } from '../hooks'
-import type { ModerationVariables } from '../hooks'
+import type { ModerationMutation } from '../hooks'
 import { useAdminList, useDecision } from '../listState'
 import type { DecisionConfig } from '../listState'
 import {
@@ -40,6 +40,7 @@ import type {
 
 const PAGE_SIZE = 10
 const COLUMNS = 5
+const LOAD_ERROR = 'Не вдалося завантажити проєкти.'
 
 /** Що побачать волонтери після повернення проєкту: каталог показує не кожен опублікований */
 const unhideVisibilityNote = (project: AdminProject) => {
@@ -165,13 +166,7 @@ export const ProjectsSection: React.FC = () => {
 
   const [viewing, setViewing] = useState<AdminProject | null>(null)
   const decisions = useDecision<ProjectDecision, AdminProject>()
-  const mutations: Record<
-    ProjectDecision,
-    {
-      mutateAsync: (variables: ModerationVariables) => Promise<unknown>
-      isPending: boolean
-    }
-  > = {
+  const mutations: Record<ProjectDecision, ModerationMutation> = {
     hide: useHideProject(),
     unhide: useUnhideProject(),
     photo: useRemoveProjectPhoto(),
@@ -179,8 +174,10 @@ export const ProjectsSection: React.FC = () => {
   }
   const isSaving = Object.values(mutations).some((m) => m.isPending)
 
+  const current = decisions.decision
+  const config = current ? DECISIONS[current.kind] : null
+
   const submit = async (reason: string) => {
-    const current = decisions.decision
     if (!current) return
     const { kind, item } = current
     const result = await decisions.submit(
@@ -190,9 +187,6 @@ export const ProjectsSection: React.FC = () => {
     // Перегляд, з якого відкрили рішення, показував би вже старі дані
     if (result !== 'failed') setViewing(null)
   }
-
-  const current = decisions.decision
-  const config = current ? DECISIONS[current.kind] : null
 
   return (
     <div>
@@ -233,13 +227,14 @@ export const ProjectsSection: React.FC = () => {
 
       {decisions.notice && <ListNotice>{decisions.notice}</ListNotice>}
       {isError && data && (
-        <ListError
-          error={error}
-          fallback="Не вдалося завантажити проєкти."
-          hasRows
-          colSpan={COLUMNS}
-          onRetry={() => void refetch()}
-        />
+        <ListNotice>
+          <ListError
+            error={error}
+            fallback={LOAD_ERROR}
+            stale
+            onRetry={() => void refetch()}
+          />
+        </ListNotice>
       )}
 
       <div className="overflow-x-auto rounded-lg border border-[#79B7FF] bg-white">
@@ -258,13 +253,13 @@ export const ProjectsSection: React.FC = () => {
               <TableStateRow colSpan={COLUMNS}>Завантаження...</TableStateRow>
             )}
             {isError && !data && (
-              <ListError
-                error={error}
-                fallback="Не вдалося завантажити проєкти."
-                hasRows={false}
-                colSpan={COLUMNS}
-                onRetry={() => void refetch()}
-              />
+              <TableStateRow colSpan={COLUMNS} tone="error">
+                <ListError
+                  error={error}
+                  fallback={LOAD_ERROR}
+                  onRetry={() => void refetch()}
+                />
+              </TableStateRow>
             )}
             {data && pageItems.length === 0 && (
               <TableStateRow colSpan={COLUMNS}>

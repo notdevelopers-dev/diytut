@@ -19,7 +19,7 @@ import {
   useRejectOrganization,
   useUnblockOrganization,
 } from '../hooks'
-import type { ModerationVariables } from '../hooks'
+import type { ModerationMutation } from '../hooks'
 import { useAdminList, useDecision } from '../listState'
 import type { DecisionConfig } from '../listState'
 import { ORG_STATUS_STYLES, ORG_STATUS_TABS } from '../statuses'
@@ -28,6 +28,7 @@ import type { OrganizationDecision, OrganizationRequest } from '../types'
 
 const PAGE_SIZE = 10
 const COLUMNS = 5
+const LOAD_ERROR = 'Не вдалося завантажити організації.'
 
 const BUTTON =
   'rounded-md px-3 py-1 text-xs font-bold shadow-md transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50'
@@ -137,13 +138,7 @@ export const OrganizationsSection: React.FC = () => {
   const [viewing, setViewing] = useState<OrganizationRequest | null>(null)
   const decisions = useDecision<OrganizationDecision, OrganizationRequest>()
   const approve = useApproveOrganization()
-  const mutations: Record<
-    OrganizationDecision,
-    {
-      mutateAsync: (variables: ModerationVariables) => Promise<unknown>
-      isPending: boolean
-    }
-  > = {
+  const mutations: Record<OrganizationDecision, ModerationMutation> = {
     reject: useRejectOrganization(),
     block: useBlockOrganization(),
     unblock: useUnblockOrganization(),
@@ -161,8 +156,10 @@ export const OrganizationsSection: React.FC = () => {
     }
   }
 
+  const current = decisions.decision
+  const config = current ? DECISIONS[current.kind] : null
+
   const submit = async (reason: string) => {
-    const current = decisions.decision
     if (!current) return
     const { kind, item } = current
     await decisions.submit(
@@ -173,9 +170,6 @@ export const OrganizationsSection: React.FC = () => {
       },
     )
   }
-
-  const current = decisions.decision
-  const config = current ? DECISIONS[current.kind] : null
 
   return (
     <div>
@@ -199,13 +193,14 @@ export const OrganizationsSection: React.FC = () => {
 
       {decisions.notice && <ListNotice>{decisions.notice}</ListNotice>}
       {isError && data && (
-        <ListError
-          error={error}
-          fallback="Не вдалося завантажити організації."
-          hasRows
-          colSpan={COLUMNS}
-          onRetry={() => void refetch()}
-        />
+        <ListNotice>
+          <ListError
+            error={error}
+            fallback={LOAD_ERROR}
+            stale
+            onRetry={() => void refetch()}
+          />
+        </ListNotice>
       )}
 
       <div className="overflow-x-auto rounded-lg border border-[#79B7FF] bg-white">
@@ -224,13 +219,13 @@ export const OrganizationsSection: React.FC = () => {
               <TableStateRow colSpan={COLUMNS}>Завантаження...</TableStateRow>
             )}
             {isError && !data && (
-              <ListError
-                error={error}
-                fallback="Не вдалося завантажити організації."
-                hasRows={false}
-                colSpan={COLUMNS}
-                onRetry={() => void refetch()}
-              />
+              <TableStateRow colSpan={COLUMNS} tone="error">
+                <ListError
+                  error={error}
+                  fallback={LOAD_ERROR}
+                  onRetry={() => void refetch()}
+                />
+              </TableStateRow>
             )}
             {data && pageItems.length === 0 && (
               <TableStateRow colSpan={COLUMNS}>

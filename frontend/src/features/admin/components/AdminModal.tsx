@@ -32,6 +32,9 @@ export const AdminModal = ({
   children: ReactNode
 }) => {
   const panelRef = useRef<HTMLDivElement>(null)
+  // Клік закриває вікно, лише якщо й почався на затемненні: виділення тексту у вікні,
+  // відпущене за його межами, браузер теж надсилає як клік по затемненню
+  const pressedOnBackdrop = useRef(false)
 
   useEffect(() => {
     const opener =
@@ -68,10 +71,12 @@ export const AdminModal = ({
       const first = items[0]
       const last = items[items.length - 1]
       const active = document.activeElement
-      if (e.shiftKey && (active === first || !panel.contains(active))) {
+      // Фокус на самій панелі (після кліку по тексту) — теж межа: інакше Shift+Tab виведе з вікна
+      const atEdge = active === panel || !panel.contains(active)
+      if (e.shiftKey && (active === first || atEdge)) {
         e.preventDefault()
         last.focus()
-      } else if (!e.shiftKey && (active === last || !panel.contains(active))) {
+      } else if (!e.shiftKey && (active === last || atEdge)) {
         e.preventDefault()
         first.focus()
       }
@@ -83,10 +88,14 @@ export const AdminModal = ({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      onMouseDown={(e) => {
+        pressedOnBackdrop.current = e.target === e.currentTarget
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget && canClose && closeOnBackdrop) {
-          onClose()
-        }
+        const onBackdrop =
+          pressedOnBackdrop.current && e.target === e.currentTarget
+        pressedOnBackdrop.current = false
+        if (onBackdrop && canClose && closeOnBackdrop) onClose()
       }}
     >
       <div
