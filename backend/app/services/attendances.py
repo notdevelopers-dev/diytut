@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -32,7 +32,10 @@ from app.models import (
 from app.models.experience import ExperienceLevelEnum, level_for_hours, meets_level
 from app.notifications import create_notification
 from app.schemas.attendances import AttendanceBatchCreate, AttendanceUpdate
-from app.services.organizations import permitted_member_ids, require_permission
+from app.services.organizations import (
+    get_user_membership,
+    permitted_member_ids,
+)
 from app.services.project_join_requests import get_confirmed_hours, project_requests
 from app.services.projects import lock_managed_project
 
@@ -373,8 +376,9 @@ async def update_attendance(
 
 async def list_project_attendances(
     db_session: AsyncSession, user_id: int, project_id: int, *, limit: int, offset: int
-) -> list[tuple[JoinRequest, Attendance | None]]:
-    """Схвалені учасники проєкту й підтвердження їхньої участі (None — ще не підтверджено).
+) -> list[tuple[JoinRequest, Attendance | None, bool]]:
+    """Схвалені учасники проєкту, підтвердження їхньої участі (None — ще не підтверджено)
+    і чи залишила організація відгук про волонтера за цю участь.
 
     Для організатора, який збирається підтвердити участь; давніші заявки спершу.
     """
@@ -382,18 +386,30 @@ async def list_project_attendances(
     # Чужий проєкт для користувача не існує: так не видно, які id зайняті
     if project is None:
         raise errors.project_not_found()
-    await require_permission(
-        db_session,
-        user_id,
-        project.organization_id,
-        OrgPermissionEnum.credit_hours,
-        errors.not_attendance_manager,
-        not_member=errors.project_not_found,
-    )
+    # Список потрібен і тим, хто лише залишає відгуки про волонтерів: сповіщення
+    # volunteer_review_available веде їх саме сюди. Змінювати участь можна лише з credit_hours
+    membership = await get_user_membership(db_session, user_id, project.organization_id)
+    if membership is None:
+        raise errors.project_not_found()
+    if not (
+        membership.role.grants(OrgPermissionEnum.credit_hours)
+        or membership.role.grants(OrgPermissionEnum.leave_reviews)
+    ):
+        raise errors.not_attendance_manager()
 
+    # Прапорець у тому самому запиті: сторінка показує форму відгуку лише тим, про кого
+    # його ще немає, без окремого запиту на кожного волонтера
+    has_volunteer_feedback = (
+        exists()
+        .where(
+            Feedback.attendance_id == Attendance.id,
+            Feedback.target == FeedbackTargetEnum.volunteer,
+        )
+        .correlate(Attendance)
+    )
     rows = await db_session.execute(
         project_requests()
-        .add_columns(Attendance)
+        .add_columns(Attendance, has_volunteer_feedback)
         .select_from(JoinRequest)
         .outerjoin(
             Attendance,
@@ -411,7 +427,10 @@ async def list_project_attendances(
         .limit(limit)
         .offset(offset)
     )
-    return [(join_request, attendance) for join_request, attendance in rows]
+    return [
+        (join_request, attendance, bool(has_feedback))
+        for join_request, attendance, has_feedback in rows
+    ]
 
 
 async def get_my_hours(

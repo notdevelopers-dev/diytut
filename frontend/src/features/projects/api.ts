@@ -309,3 +309,26 @@ export const updateAttendance = async (
   )
   return data
 }
+
+/** Відгук організації про волонтера (target = "volunteer"); коментар необов'язковий */
+export interface VolunteerFeedbackInput {
+  attendanceId: number
+  rating: number
+  comment: string
+}
+
+/**
+ * Залишити відгук про волонтера після нарахування годин (R-28): лише за `hours > 0` і з
+ * правом `leave_reviews`. Повторний — 409 feedback_already_exists
+ */
+export const createVolunteerFeedback = async ({
+  attendanceId,
+  rating,
+  comment,
+}: VolunteerFeedbackInput): Promise<void> => {
+  await apiClient.post(`/attendances/${attendanceId}/feedback`, {
+    target: 'volunteer',
+    rating,
+    comment: comment.trim() || null,
+  })
+}
