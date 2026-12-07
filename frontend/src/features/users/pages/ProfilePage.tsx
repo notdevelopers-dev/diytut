@@ -26,7 +26,12 @@ import {
   MyOrganizationsBlock,
 } from '../components/ProfileHistory'
 import { HoursHistoryCard, LevelCard } from '../components/ProfileLevel'
-import { cardClass, cardTitleClass } from '@/components/ui'
+import {
+  PageHeader,
+  cardClass,
+  cardTitleClass,
+  pageHeaderMutedClass,
+} from '@/components/ui'
 import { useMyProfile, useUpdateMyProfile } from '../hooks'
 import {
   changeAccount,
@@ -756,47 +761,44 @@ export const ProfilePage = () => {
 
   return (
     <div className="flex flex-col">
-      {/* Жовта смуга із заголовком сторінки (макет «volunteer info page») */}
-      <div className="border-y border-info bg-cream px-3 py-1 sm:px-8">
-        <h1 className="text-3xl font-normal text-black">Особистий кабінет</h1>
-      </div>
-
       {/*
-        Перекомпоновано для читабельності: зверху картка з ім'ям і діями, далі головне —
-        рівень та історія участі, збоку довідкові дані. Екран редагування — за макетом,
-        як і був
+        Кремова шапка: хто це і що можна зробити. Нижче головне — рівень та історія участі,
+        збоку довідкові дані
       */}
-      <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-3 py-5 sm:px-8">
-        {/* Хто це: аватар, ім'я, нікнейм і місто, роль і звання; праворуч — дії */}
-        <section
-          aria-label="Профіль волонтера"
-          className={`${cardClass} sm:flex-row sm:items-center sm:gap-6`}
-        >
-          <UserAvatar
-            userId={profile?.id ?? user?.id}
-            size={112}
-            className="size-24 sm:size-28"
-          />
-          <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <h2
-              data-testid="profile-name"
-              className="font-head text-2xl break-words text-black sm:text-3xl"
-            >
-              {fullName}
-            </h2>
-            {profile && (
-              <p className="text-sm break-words text-[#5F6F82]">
-                @{profile.nickname}
-                {cityLabel && ` · ${cityLabel}`}
+      <PageHeader label="Профіль волонтера">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
+          <div className="flex min-w-0 flex-1 items-center gap-4 sm:gap-6">
+            <UserAvatar
+              userId={profile?.id ?? user?.id}
+              size={112}
+              className="size-20 shrink-0 self-start rounded-full ring-4 ring-white sm:size-28 sm:self-center"
+            />
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <p className={`text-sm ${pageHeaderMutedClass}`}>
+                Особистий кабінет
               </p>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <Chip tone="role">{roleLabel}</Chip>
+              <h1
+                data-testid="profile-name"
+                className="font-head text-3xl break-words text-black sm:text-4xl"
+              >
+                {fullName}
+              </h1>
               {profile && (
-                <span className="inline-flex h-8 items-center rounded-full bg-info px-4 text-sm text-black">
-                  {EXPERIENCE_LABELS[profile.experience_level]}
-                </span>
+                <p className={`text-sm break-words ${pageHeaderMutedClass}`}>
+                  @{profile.nickname}
+                  {cityLabel && ` · ${cityLabel}`}
+                </p>
               )}
+              <div className="flex flex-wrap gap-2">
+                <span className="inline-flex h-8 items-center rounded-full bg-white px-4 text-sm text-black">
+                  {roleLabel}
+                </span>
+                {profile && (
+                  <span className="inline-flex h-8 items-center rounded-full bg-info px-4 text-sm text-black">
+                    {EXPERIENCE_LABELS[profile.experience_level]}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
@@ -835,22 +837,24 @@ export const ProfilePage = () => {
               <button
                 type="button"
                 onClick={() => void changeAccount()}
-                className="cursor-pointer text-[#5F6F82] underline-offset-2 hover:text-black hover:underline"
+                className={`cursor-pointer underline-offset-2 hover:text-black hover:underline ${pageHeaderMutedClass}`}
               >
                 Змінити профіль
               </button>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="flex cursor-pointer items-center gap-1.5 text-[#E14848] underline-offset-2 hover:underline"
+                className="flex cursor-pointer items-center gap-1.5 text-danger underline-offset-2 hover:underline"
               >
                 <img src={logoutIcon} alt="" width={14} height={14} />
                 Вийти
               </button>
             </div>
           </div>
-        </section>
+        </div>
+      </PageHeader>
 
+      <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-3 py-5 sm:px-8">
         {isSaved && (
           <div
             role="status"

@@ -5,19 +5,18 @@ import { Check, Pencil, X } from 'lucide-react'
 import { RetryNotice } from '@/components/feedback'
 import {
   ConfirmDialog,
+  PageHeader,
   UserAvatar,
   cardClass,
   cardListClass,
   cardTitleClass,
   chipClass,
+  pageHeaderMutedClass,
 } from '@/components/ui'
 import { useAuth } from '@/features/auth/hooks'
 import { useCities } from '@/features/cities/hooks'
 import { VolunteerFeedbackForm } from '@/features/organizations/components/VolunteerFeedbackForm'
-import {
-  EmptyState,
-  SectionTitle,
-} from '@/features/organizations/components/dashboard/shared'
+import { EmptyState } from '@/features/organizations/components/dashboard/shared'
 import { useMyOrganizations } from '@/features/organizations/hooks'
 import { PartialAttendanceError } from '@/features/projects/api'
 import {
@@ -171,6 +170,28 @@ const VolunteerInfo = ({
     </div>
   )
 }
+
+/** «Проєкти організації › Участь і години» у шапці сторінки */
+const Breadcrumbs = () => (
+  <nav aria-label="Навігаційний ланцюжок" className="text-sm">
+    <ol
+      className={`flex flex-wrap items-center gap-1.5 ${pageHeaderMutedClass}`}
+    >
+      <li>
+        <Link
+          to="/organization/dashboard"
+          className={`underline-offset-2 hover:text-black hover:underline ${pageHeaderMutedClass}`}
+        >
+          Проєкти організації
+        </Link>
+      </li>
+      <li aria-hidden="true">›</li>
+      <li aria-current="page" className="text-black">
+        Участь і години
+      </li>
+    </ol>
+  </nav>
+)
 
 const SummaryStat = ({ label, value }: { label: string; value: ReactNode }) => (
   <div className="flex flex-col gap-0.5 rounded-lg bg-[#F7FBFF] px-3 py-2">
@@ -358,8 +379,13 @@ export const ProjectAttendancesPage = () => {
     const status = getErrorStatus(projectError)
     return (
       <div className="flex flex-col">
-        <SectionTitle>Участь і години</SectionTitle>
-        <div className="mx-auto w-full max-w-[860px] px-3 py-6">
+        <PageHeader>
+          <Breadcrumbs />
+          <h1 className="font-head text-3xl text-black sm:text-4xl">
+            Участь і години
+          </h1>
+        </PageHeader>
+        <div className="mx-auto w-full max-w-[1440px] px-3 py-5 sm:px-8">
           <EmptyState
             title={
               status === 404
@@ -745,39 +771,36 @@ export const ProjectAttendancesPage = () => {
 
   return (
     <div className="flex flex-col">
-      <SectionTitle>Участь і години</SectionTitle>
+      <PageHeader>
+        <Breadcrumbs />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <h1 className="font-head text-3xl break-words text-black sm:text-4xl">
+            {project ? (
+              <Link
+                to={`/projects/${project.id}`}
+                className="text-black no-underline hover:underline"
+              >
+                {project.title}
+              </Link>
+            ) : (
+              'Завантаження…'
+            )}
+          </h1>
+          {isFinished && (
+            <span className="inline-flex h-7 items-center rounded-full bg-white px-3 text-sm text-black">
+              Подію завершено
+            </span>
+          )}
+        </div>
+        {eventMeta && (
+          <p className={`text-sm ${pageHeaderMutedClass}`}>{eventMeta}</p>
+        )}
+      </PageHeader>
 
       <section
         aria-label="Підтвердження участі"
         className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-3 py-5 sm:px-8"
       >
-        <header className="flex flex-col gap-2">
-          <Link
-            to="/organization/dashboard"
-            className="w-fit text-sm text-[#5F6F82] no-underline hover:text-black"
-          >
-            ← Проєкти організації
-          </Link>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h2 className="font-head text-2xl break-words text-black sm:text-3xl">
-              {project ? (
-                <Link
-                  to={`/projects/${project.id}`}
-                  className="text-black no-underline hover:underline"
-                >
-                  {project.title}
-                </Link>
-              ) : (
-                'Завантаження…'
-              )}
-            </h2>
-            {isFinished && (
-              <span className={chipClass.role}>Подію завершено</span>
-            )}
-          </div>
-          {eventMeta && <p className="text-sm text-[#5F6F82]">{eventMeta}</p>}
-        </header>
-
         {statusNote && (
           <p className="rounded-xl border border-info bg-[#FFF8E6] px-4 py-3 text-sm text-black">
             {statusNote}
@@ -805,12 +828,12 @@ export const ProjectAttendancesPage = () => {
                 >
                   <div className="flex flex-col gap-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3
+                      <h2
                         id="attendance-pending-title"
                         className={cardTitleClass}
                       >
                         {canEditAttendance ? 'Хто прийшов?' : 'Учасники'}
-                      </h3>
+                      </h2>
                       <span className={chipClass.plain}>
                         Без підтвердження: {pending.length}
                       </span>
@@ -837,12 +860,12 @@ export const ProjectAttendancesPage = () => {
                 >
                   <div className="flex flex-col gap-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3
+                      <h2
                         id="attendance-confirmed-title"
                         className={cardTitleClass}
                       >
                         Підтверджено
-                      </h3>
+                      </h2>
                       <span className={chipClass.plain}>
                         {confirmed.length} з {totalParticipants}
                       </span>
@@ -902,9 +925,9 @@ export const ProjectAttendancesPage = () => {
               aria-labelledby="attendance-summary-title"
               className={`${cardClass} lg:sticky lg:top-4`}
             >
-              <h3 id="attendance-summary-title" className={cardTitleClass}>
+              <h2 id="attendance-summary-title" className={cardTitleClass}>
                 Підсумок
-              </h3>
+              </h2>
               <div className="flex flex-col gap-2">
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-sm text-[#5F6F82]">
