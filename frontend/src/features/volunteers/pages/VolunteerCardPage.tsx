@@ -18,7 +18,7 @@ import { EXPERIENCE_LABELS } from '@/features/projects/utils'
 import { useActiveOrganization } from '@/features/users/profileMode'
 import { getApiErrorMessage, getErrorStatus } from '@/lib/errors'
 import {
-  usePendingJoinRequest,
+  useJoinRequest,
   useVolunteerCard,
   useVolunteerFeedbacks,
 } from '../hooks'
@@ -52,8 +52,7 @@ export const VolunteerCardPage = () => {
   const projectId = Number(searchParams.get('project')) || 0
   const isProjectRequest = requestId !== null && projectId > 0
 
-  const { organization, isLoading: isOrganizationLoading } =
-    useActiveOrganization()
+  const { organization } = useActiveOrganization()
   // Картку часто відкривають у новій вкладці: тоді «назад» в історії немає,
   // тож ведемо на явну адресу списку заявок
   const requestsHref = isProjectRequest
@@ -78,28 +77,19 @@ export const VolunteerCardPage = () => {
   const { data: card, isLoading, error, refetch } = useVolunteerCard(userId)
   const feedbacks = useVolunteerFeedbacks(userId, Boolean(card))
 
-  // Кнопки рішення — лише для заявки цього волонтера, що ще чекає на розгляд
-  const isLookupEnabled =
-    requestId !== null &&
-    (isProjectRequest || (organization !== null && !isOrganizationLoading))
-  const pendingRequest = usePendingJoinRequest(
-    {
-      requestId: requestId ?? 0,
-      projectId: isProjectRequest ? projectId : null,
-      organizationId: organization?.id,
-    },
-    isLookupEnabled,
-  )
-  const isLookupPending =
-    (isLookupEnabled && pendingRequest.isPending) ||
-    (requestId !== null && !isProjectRequest && isOrganizationLoading)
+  // Кнопки рішення — лише для заявки цього волонтера, що ще чекає на розгляд, і того
+  // ж виду, що в посиланні (заявка на проєкт — із ?project= цього проєкту)
+  const pendingRequest = useJoinRequest(requestId ?? 0, requestId !== null)
+  const isLookupPending = requestId !== null && pendingRequest.isPending
   const lookupStatus = getErrorStatus(pendingRequest.error)
-  // 403/404: заявки цієї організації чи проєкту нам не видно — повтор не допоможе
+  // 403 — немає права розглядати заявки, 404 — заявки немає чи вона чужа: повтор не допоможе
+  const isLookupForbidden = lookupStatus === 403
   const isLookupFailed =
-    pendingRequest.isError && lookupStatus !== 403 && lookupStatus !== 404
+    pendingRequest.isError && !isLookupForbidden && lookupStatus !== 404
   const canDecide =
     pendingRequest.data?.user_id === userId &&
-    pendingRequest.data.status === 'pending'
+    pendingRequest.data.status === 'pending' &&
+    pendingRequest.data.project_id === (isProjectRequest ? projectId : null)
 
   const decide = (decision: Decision) => {
     if (requestId === null) return
@@ -398,6 +388,16 @@ export const VolunteerCardPage = () => {
               aria-busy="true"
               className="h-[42px] animate-pulse rounded-[5px] bg-[#DCECFF]"
             />
+          ) : isLookupForbidden ? (
+            <p
+              data-testid="card-request-forbidden"
+              className="rounded-[5px] border border-[#DCECFF] bg-white px-4 py-3 text-sm text-black"
+            >
+              {getApiErrorMessage(
+                pendingRequest.error,
+                'Розглядати заявки можуть лише учасники організації з таким правом.',
+              )}
+            </p>
           ) : isLookupFailed ? (
             <RetryNotice
               message="Не вдалося перевірити заявку."

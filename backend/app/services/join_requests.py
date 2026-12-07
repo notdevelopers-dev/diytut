@@ -132,6 +132,29 @@ async def get_my_request(
     return join_request
 
 
+async def get_join_request(
+    db_session: AsyncSession, user_id: int, join_request_id: int
+) -> JoinRequest:
+    """Одна заявка (на вступ чи на проєкт) для тих, хто розглядає заявки її організації.
+
+    Права й відповіді — як у розгляду (review_join_request): чужа заявка для користувача
+    не існує (404), учаснику без права review_requests — 403. Без блокування: лише
+    читання, тож учасник із правом бачить заявку й заблокованої організації.
+    """
+    join_request = await db_session.get(JoinRequest, join_request_id)
+    if join_request is None:
+        raise errors.join_request_not_found()
+    await require_permission(
+        db_session,
+        user_id,
+        join_request.organization_id,
+        OrgPermissionEnum.review_requests,
+        errors.not_join_request_reviewer,
+        not_member=errors.join_request_not_found,
+    )
+    return join_request
+
+
 async def list_pending_requests(
     db_session: AsyncSession, organization_id: int, *, limit: int, offset: int
 ) -> list[JoinRequest]:
