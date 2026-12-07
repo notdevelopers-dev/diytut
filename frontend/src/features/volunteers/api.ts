@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/api-client'
+import type { JoinRequest } from '@/types/organization'
 import type { VolunteerCard, VolunteerFeedbackPage } from './types'
 
 /** Скільки відгуків про волонтера показувати за раз */
@@ -23,6 +24,19 @@ export const fetchVolunteerFeedbacks = async (
   const { data } = await apiClient.get<VolunteerFeedbackPage>(
     `/users/${userId}/feedbacks`,
     { params: { limit: VOLUNTEER_FEEDBACKS_PAGE_SIZE, offset } },
+  )
+  return data
+}
+
+/**
+ * Заявка, з якої відкрито картку (`?request=…`): GET /join-requests/{id}. Бачать її лише
+ * учасники з правом розглядати заявки організації заявки (іншим — 403, чужа — 404).
+ */
+export const fetchJoinRequest = async (
+  joinRequestId: number,
+): Promise<JoinRequest> => {
+  const { data } = await apiClient.get<JoinRequest>(
+    `/join-requests/${joinRequestId}`,
   )
   return data
 }
