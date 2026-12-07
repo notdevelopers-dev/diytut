@@ -8,7 +8,7 @@ import { ConfirmDialog } from '@/components/ui'
 import { useAuth } from '@/features/auth/hooks'
 import { CityCombobox } from '@/features/cities/components/CityCombobox'
 import { useCities } from '@/features/cities/hooks'
-import { canEditOrganization } from '@/features/organizations/utils'
+import { canManageProjects } from '@/features/organizations/utils'
 import { useActiveOrganization } from '@/features/users/profileMode'
 import { useDebounce } from '@/hooks/useDebounce'
 import {
@@ -501,7 +501,11 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
   const tagInputId = useId()
   const photoInputId = useId()
 
-  const canCreate = canEditOrganization(organization)
+  const canCreate = canManageProjects(organization)
+  // Скасувати опублікований проєкт — окреме право (бекенд: cancel_projects)
+  const canCancel = Boolean(
+    organization?.permissions?.includes('cancel_projects'),
+  )
   // Публікувати можуть лише підтверджені організації, а чернетки — будь-які
   const canPublish = organization?.status === 'approved'
   // Фото бекенд приймає теж лише від підтверджених організацій
@@ -851,14 +855,14 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
     )
   }
 
-  // Форма лише для власника чи адміністратора організації
+  // Форма лише для учасника з правом manage_projects
   if (!canCreate) {
     const action = isEdit ? 'змінювати' : 'створювати'
     const reason = !organization
       ? 'У вас ще немає організації. Створіть її, щоб публікувати проєкти.'
       : organization.status === 'blocked'
         ? `Вашу організацію заблоковано, тому ${action} проєкти не можна.`
-        : `${action[0].toUpperCase()}${action.slice(1)} проєкти можуть лише власник або адміністратор організації.`
+        : `${action[0].toUpperCase()}${action.slice(1)} проєкти можуть учасники організації з правом керувати проєктами.`
     return (
       <div className="mx-auto w-full max-w-xl p-4 text-black">
         <div
@@ -1371,17 +1375,19 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
               >
                 {isSubmitting ? 'Зберігаємо...' : 'Зберегти зміни'}
               </button>
-              <button
-                type="button"
-                data-testid="cancel-project-button"
-                onClick={() => {
-                  setCancelError(null)
-                  setIsCancelOpen(true)
-                }}
-                className="rounded-xl border border-[#E14848] bg-white px-6 py-3 text-sm font-medium text-[#E14848] shadow-md transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Скасувати проєкт
-              </button>
+              {canCancel && (
+                <button
+                  type="button"
+                  data-testid="cancel-project-button"
+                  onClick={() => {
+                    setCancelError(null)
+                    setIsCancelOpen(true)
+                  }}
+                  className="rounded-xl border border-[#E14848] bg-white px-6 py-3 text-sm font-medium text-[#E14848] shadow-md transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Скасувати проєкт
+                </button>
+              )}
             </div>
           ) : (
             <div className="flex flex-wrap gap-3">

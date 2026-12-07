@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { EXPERIENCE_LABELS } from '@/features/projects/utils'
 import type { ProjectJoinRequest } from '@/types/project'
 import { applicantName, formatDateTime } from '../dashboard/format'
@@ -57,7 +58,20 @@ export const ProjectRequestCard = ({
         <div className="flex items-center gap-2">
           <UserAvatar userId={request.user.id} size={54} />
           <div className="flex min-w-0 flex-col gap-1">
-            <InfoPill className="h-6 text-sm">{name}</InfoPill>
+            {/* Картка волонтера (SCRUM-154); для заявки на розгляді — з кнопками рішення */}
+            <Link
+              to={
+                isPending
+                  ? `/volunteers/${request.user.id}?request=${request.id}&project=${request.project_id}`
+                  : `/volunteers/${request.user.id}`
+              }
+              data-testid="project-request-view"
+              className="no-underline"
+            >
+              <InfoPill className="h-6 text-sm underline hover:text-main">
+                {name}
+              </InfoPill>
+            </Link>
             <InfoPill className="h-5 text-xs">{subtitle || '—'}</InfoPill>
           </div>
         </div>

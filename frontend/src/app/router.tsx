@@ -15,6 +15,7 @@ import {
   OrganizationDashboardPage,
   OrganizationsCatalogPage,
   OrganizationViewPage,
+  OrganizationRolesPage,
   ProjectAttendancesPage,
   ProjectJoinRequestsPage,
 } from '@/features/organizations'
@@ -28,6 +29,7 @@ import {
 import { NotificationsPage } from '@/features/notifications'
 import { StaticPage } from '@/features/static-pages'
 import { ProfilePage } from '@/features/users'
+import { VolunteerCardPage } from '@/features/volunteers'
 import { STATIC_PAGES } from '@/content/staticPages'
 
 /**
@@ -70,6 +72,14 @@ export const AppRoutes = () => (
         }
       />
       {/* Заявки на проєкт (SCRUM-164); сюди ведуть і сповіщення (notifications/paths.ts) */}
+      <Route
+        path="/organization/roles"
+        element={
+          <OrgRoute>
+            <OrganizationRolesPage />
+          </OrgRoute>
+        }
+      />
       <Route
         path="/organization/projects/:id/join-requests"
         element={
@@ -131,6 +141,14 @@ export const AppRoutes = () => (
         element={
           <ProtectedRoute>
             <MyApplicationsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/volunteers/:id"
+        element={
+          <ProtectedRoute>
+            <VolunteerCardPage />
           </ProtectedRoute>
         }
       />

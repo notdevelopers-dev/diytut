@@ -25,12 +25,12 @@ import {
   SUPPORT_EMAIL,
 } from '@/features/organizations/utils'
 import { useCategories } from '@/features/projects/hooks'
+import { hasOrgPermission } from '@/types/organization'
 import {
   useActiveOrganization,
   useOrganizationFromUrl,
 } from '@/features/users/profileMode'
 import { useDebounce } from '@/hooks/useDebounce'
-import { hasOrgPermission } from '@/types/organization'
 import type { Project, ProjectStatus } from '@/types/project'
 
 export type DashboardTab = 'projects' | 'members' | 'requests'
@@ -123,7 +123,10 @@ export const OrganizationDashboardPage = () => {
     statusFilter,
     searchQuery,
   )
-  const canReview = membership?.role === 'owner' || membership?.role === 'admin'
+  // За правами, а не за ключем ролі: права адміністратора можна змінити, а власна роль
+  // теж може розглядати заявки чи вести проєкти (SCRUM-165)
+  const canReview = hasOrgPermission(membership, 'review_requests')
+  const canManageProjects = hasOrgPermission(membership, 'manage_projects')
   const {
     data: requests = [],
     isLoading: isRequestsLoading,
@@ -149,7 +152,7 @@ export const OrganizationDashboardPage = () => {
     setSearchParams(next, { replace: true })
   }
 
-  const canEditProjects = canReview && status !== 'blocked'
+  const canEditProjects = canManageProjects && status !== 'blocked'
   // Момент відкриття кабінету: з ним порівнюється початок проєкту (чи ще можна змінити)
   const [now] = useState(() => Date.now())
   // Сторінка участі — для тих, хто нараховує години або залишає відгуки про волонтерів
@@ -236,8 +239,7 @@ export const OrganizationDashboardPage = () => {
     <div className="flex flex-col">
       {tab === 'members' && (
         <MembersSection
-          role={membership?.role}
-          roleName={membership?.role_name}
+          organizationId={orgId}
           canReview={canReview}
           requestsCount={requests.length}
         />

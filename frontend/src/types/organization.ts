@@ -26,6 +26,27 @@ export interface OrganizationDetail extends OrganizationListItem {
   volunteers_count: number
 }
 
+/**
+ * Учасник у GET /api/organizations/{id}/members (OrganizationMemberListItem): з роллю й
+ * датою вступу, без контактів
+ */
+export interface OrganizationMember {
+  user_id: number
+  joined_at: string
+  /** Ключ системної ролі (owner, admin, member); `null` для власної ролі організації */
+  role: OrgRole | null
+  role_id: number
+  role_name: string
+  permissions: OrgPermission[]
+  user: {
+    id: number
+    first_name: string | null
+    last_name: string
+    nickname: string | null
+    city_id: number | null
+  }
+}
+
 /** Відгук волонтера на сторінці організації (OrganizationFeedbackItem) */
 export interface OrganizationFeedback {
   id: number
@@ -118,6 +139,17 @@ export const hasOrgPermission = (
   membership: Pick<OrganizationMembership, 'permissions'> | null | undefined,
   permission: OrgPermission,
 ) => Boolean(membership?.permissions.includes(permission))
+
+/** Роль у GET /api/organizations/{id}/roles (OrganizationRoleRead) */
+export interface OrganizationRole {
+  id: number
+  name: string
+  /** Ключ вбудованої ролі; `null` — роль, яку створила сама організація */
+  system_key: OrgRole | null
+  /** Для власника — усі права */
+  permissions: OrgPermission[]
+  members_count: number
+}
 
 /** Волонтер у списку ігнору організації (app.schemas.join_requests.IgnoredUserRead) */
 export interface IgnoredUser {

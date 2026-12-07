@@ -1,4 +1,5 @@
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,12 +11,15 @@ from app.models import (
     City,
     JoinRequest,
     JoinRequestStatusEnum,
+    JoinRequestTargetEnum,
     Notification,
     NotificationTypeEnum,
     Organization,
     OrganizationMember,
     OrgMemberRoleEnum,
     OrgStatusEnum,
+    Project,
+    ProjectStatusEnum,
     User,
 )
 from app.notifications import create_notification
@@ -417,3 +421,157 @@ def test_role_checked_in_request_organization(client, db, make_org, make_user) -
 
     assert response.status_code == 403
     assert get_membership(db, volunteer_id, other_org) is None
+
+
+# GET /api/join-requests/{id}: одна заявка для тих, хто розглядає заявки організації
+
+
+def make_project_request(db, organization_id: int, user_id: int) -> tuple[int, int]:
+    """Опублікований проєкт організації й заявка волонтера на нього: (id проєкту, id заявки)."""
+
+    async def create(session) -> tuple[int, int]:
+        starts_at = datetime.now(UTC) + timedelta(days=7)
+        project = Project(
+            organization_id=organization_id,
+            title="Толока",
+            description="Опис",
+            is_online=True,
+            capacity=10,
+            volunteer_hours=Decimal("2"),
+            status=ProjectStatusEnum.published,
+            published_at=datetime.now(UTC),
+            starts_at=starts_at,
+            ends_at=starts_at + timedelta(hours=3),
+        )
+        session.add(project)
+        await session.flush()
+        request = JoinRequest(
+            user_id=user_id,
+            organization_id=organization_id,
+            project_id=project.id,
+            target=JoinRequestTargetEnum.project,
+        )
+        session.add(request)
+        await session.flush()
+        return project.id, request.id
+
+    return db(create)
+
+
+def test_read_organization_request(client, pending) -> None:
+    sign_in(client, pending["owner"])
+
+    response = client.get(review_url(pending["request"]))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == pending["request"]
+    assert body["user_id"] == pending["volunteer"]
+    assert body["organization_id"] == pending["org"]
+    assert body["target"] == "organization"
+    assert body["project_id"] is None
+    assert body["status"] == "pending"
+
+
+def test_read_project_request(client, db, make_user, pending) -> None:
+    volunteer_id = make_user()
+    project_id, request_id = make_project_request(db, pending["org"], volunteer_id)
+    admin_id = make_user()
+    add_member(db, pending["org"], admin_id, OrgMemberRoleEnum.admin)
+    sign_in(client, admin_id)
+
+    response = client.get(review_url(request_id))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["target"], body["project_id"], body["user_id"]) == (
+        "project",
+        project_id,
+        volunteer_id,
+    )
+
+
+def test_read_shows_reviewed_status(client, pending) -> None:
+    sign_in(client, pending["owner"])
+    assert (
+        client.patch(review_url(pending["request"]), json={"status": "rejected"}).status_code == 200
+    )
+
+    response = client.get(review_url(pending["request"]))
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "rejected"
+
+
+def test_read_requires_auth(client, pending) -> None:
+    assert client.get(review_url(pending["request"])).status_code == 401
+
+
+@pytest.mark.parametrize("request_id", ["0", "-1", str(2**63), "abc"])
+def test_read_invalid_id(client, pending, request_id) -> None:
+    sign_in(client, pending["owner"])
+
+    assert client.get(review_url(request_id)).status_code == 422
+
+
+def test_read_unknown_request(client, pending) -> None:
+    sign_in(client, pending["owner"])
+
+    response = client.get(review_url(999_999))
+
+    assert response.status_code == 404
+    assert error_type(response) == "join_request_not_found"
+
+
+def test_read_hides_other_organization_requests(client, make_org, pending) -> None:
+    _, other_owner_id = make_org()
+    sign_in(client, other_owner_id)
+
+    response = client.get(review_url(pending["request"]))
+
+    # Як для неіснуючої заявки: чужі заявки не видно
+    assert response.status_code == 404
+    assert error_type(response) == "join_request_not_found"
+
+
+def test_applicant_cannot_read_request(client, pending) -> None:
+    sign_in(client, pending["volunteer"])
+
+    assert client.get(review_url(pending["request"])).status_code == 404
+
+
+def test_member_without_permission_cannot_read(client, db, make_user, pending) -> None:
+    member_id = make_user()
+    add_member(db, pending["org"], member_id, OrgMemberRoleEnum.member)
+    sign_in(client, member_id)
+
+    response = client.get(review_url(pending["request"]))
+
+    assert response.status_code == 403
+    assert error_type(response) == "not_join_request_reviewer"
+
+
+def test_blocked_organization_can_read(client, db, make_org, make_user) -> None:
+    org_id, owner_id = make_org(status=OrgStatusEnum.blocked)
+    request_id = make_request(db, org_id, make_user())
+    sign_in(client, owner_id)
+
+    response = client.get(review_url(request_id))
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "pending"
+
+
+def test_read_checks_request_organization(client, db, make_org, make_user) -> None:
+    """Право перевіряється в організації заявки, а не в організації за замовчуванням."""
+    # Власник своєї організації (вона в нього за замовчуванням) — лише учасник іншої
+    _, owner_id = make_org()
+    other_org, _ = make_org()
+    add_member(db, other_org, owner_id, OrgMemberRoleEnum.member)
+    request_id = make_request(db, other_org, make_user())
+    sign_in(client, owner_id)
+
+    response = client.get(review_url(request_id))
+
+    assert response.status_code == 403
+    assert error_type(response) == "not_join_request_reviewer"
