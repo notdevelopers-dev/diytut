@@ -20,6 +20,10 @@ import { kyivAge } from '@/lib/kyiv-time'
 import { USER_FIELD_LABELS } from '@/features/users/utils'
 import { isValidPhone, normalizePhone } from '@/lib/phone'
 import type { Gender, VolunteerProfile } from '../api'
+import {
+  CompletedProjectsBlock,
+  MyOrganizationsBlock,
+} from '../components/ProfileHistory'
 import { useMyProfile, useUpdateMyProfile } from '../hooks'
 import {
   changeAccount,
@@ -842,6 +846,14 @@ export const ProfilePage = () => {
             >
               <img src={logoutIcon} alt="" width={18} height={18} /> Вийти
             </button>
+          </div>
+        )}
+
+        {/* Мої організації й завершені проєкти — лише в моєму профілі (SCRUM-155) */}
+        {!isEditing && (
+          <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+            <MyOrganizationsBlock />
+            <CompletedProjectsBlock />
           </div>
         )}
 
