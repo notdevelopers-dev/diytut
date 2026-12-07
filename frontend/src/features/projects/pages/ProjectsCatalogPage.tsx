@@ -1,9 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import {
-  useLocation,
-  useNavigationType,
-  useSearchParams,
-} from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { inputClass, selectClass } from '@/components/ui/formStyles'
 import { CityCombobox } from '@/features/cities/components/CityCombobox'
 import { useCities } from '@/features/cities/hooks'
@@ -28,6 +24,10 @@ import {
 } from '@/features/projects/hooks'
 import { EXPERIENCE_LABELS } from '@/features/projects/utils'
 import { useDebounce } from '@/hooks/useDebounce'
+import {
+  OWN_FILTERS_UPDATE,
+  useFiltersRemountKey,
+} from '@/hooks/useFiltersRemountKey'
 import { kyivToIso } from '@/lib/kyiv-time'
 import type { ExperienceLevel, ProjectCategory } from '@/types/project'
 
@@ -50,12 +50,6 @@ const AGE_OPTIONS = [
 ] as const
 
 const EXPERIENCE_LEVELS = Object.keys(EXPERIENCE_LABELS) as ExperienceLevel[]
-
-/** Позначка переходів, якими каталог сам переписує фільтри в адресі сторінки */
-const OWN_FILTERS_UPDATE = { catalogFilters: true } as const
-
-const isOwnFiltersUpdate = (state: unknown) =>
-  (state as { catalogFilters?: boolean } | null)?.catalogFilters === true
 
 /** Одна межа проміжку: дата й час; час можна обрати лише разом із датою */
 const PeriodEdgeInput = ({
@@ -95,24 +89,12 @@ const PeriodEdgeInput = ({
 )
 
 /**
- * Каталог тримає фільтри у своєму стані й сам дописує їх в адресу сторінки. Перехід
- * ззовні (пошук у шапці, посилання «Проєкти», хештег з іншої сторінки) і «Назад» чи
- * «Вперед» у браузері заново читають фільтри з адреси: каталог із новим key починає з
- * них. Без цього «Назад» на запис, який каталог раніше сам переписав (позначка в state
- * лишається в історії), повернув би туди поточні фільтри замість тих, що були.
+ * Каталог тримає фільтри у своєму стані й сам дописує їх в адресу сторінки; перехід
+ * ззовні чи «Назад» дає новий ключ, і каталог заново читає фільтри з адреси
+ * (useFiltersRemountKey).
  */
 export const ProjectsCatalogPage = () => {
-  const location = useLocation()
-  const navigationType = useNavigationType()
-  const [seenKey, setSeenKey] = useState(location.key)
-  const [catalogKey, setCatalogKey] = useState(location.key)
-  // Оновлення стану під час рендеру, без ефекту
-  if (location.key !== seenKey) {
-    setSeenKey(location.key)
-    if (navigationType === 'POP' || !isOwnFiltersUpdate(location.state)) {
-      setCatalogKey(location.key)
-    }
-  }
+  const catalogKey = useFiltersRemountKey()
   return <ProjectsCatalog key={catalogKey} />
 }
 

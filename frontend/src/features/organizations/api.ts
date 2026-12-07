@@ -16,13 +16,18 @@ import type {
   OrganizationMembership,
 } from '@/types/organization'
 
+/** Найдовший запит пошуку, який приймає бекенд (Query max_length) */
+export const SEARCH_MAX_LENGTH = 200
+
 export interface FetchOrganizationsParams {
   city_id?: number | null
+  /** Пошук за назвою й описом (без урахування регістру) */
+  search?: string
   limit?: number
   offset?: number
 }
 
-/** Каталог: схвалені організації, нові першими, і їх кількість під фільтром. */
+/** Каталог: схвалені організації, нові першими, і їх кількість під фільтрами. */
 export const fetchOrganizations = async (
   params?: FetchOrganizationsParams,
 ): Promise<Page<OrganizationListItem>> => {
@@ -31,6 +36,7 @@ export const fetchOrganizations = async (
     {
       params: {
         ...(params?.city_id ? { city_id: params.city_id } : {}),
+        ...(params?.search ? { search: params.search } : {}),
         ...(params?.limit ? { limit: params.limit } : {}),
         ...(params?.offset ? { offset: params.offset } : {}),
       },

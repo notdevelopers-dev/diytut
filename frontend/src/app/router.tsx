@@ -27,6 +27,7 @@ import {
   ProjectViewPage,
 } from '@/features/projects'
 import { NotificationsPage } from '@/features/notifications'
+import { SearchPage } from '@/features/search'
 import { StaticPage } from '@/features/static-pages'
 import { ProfilePage } from '@/features/users'
 import { VolunteerCardPage } from '@/features/volunteers'
@@ -102,6 +103,7 @@ export const AppRoutes = () => (
       <Route path="/organizations/:id" element={<OrganizationViewPage />} />
       <Route path="/projects" element={<ProjectsCatalogPage />} />
       <Route path="/projects/:id" element={<ProjectViewPage />} />
+      <Route path="/search" element={<SearchPage />} />
       <Route
         path="/organization/projects/create"
         element={
