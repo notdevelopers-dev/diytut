@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { getApiErrorMessage, getErrorStatus } from '@/lib/errors'
+import { getApiErrorMessage } from '@/lib/errors'
 
 /** Ліміт бекенду (app.schemas.join_requests.JoinRequestMessage) */
 const MAX_MESSAGE_LENGTH = 1000
@@ -19,21 +19,9 @@ interface JoinRequestModalProps {
   onClose: () => void
 }
 
-/** Тексти для відповідей бекенду на заявку на вступ, які користувач може побачити */
-const organizationErrorText = (error: unknown) => {
-  switch (getErrorStatus(error)) {
-    case 409:
-      return getApiErrorMessage(error, '').includes('member')
-        ? 'Ви вже учасник цієї організації.'
-        : 'Ви вже надіслали запит до цієї організації.'
-    case 401:
-      return 'Сесія завершилась. Увійдіть знову.'
-    case 404:
-      return 'Організацію не знайдено.'
-    default:
-      return 'Не вдалося надіслати запит. Спробуйте ще раз.'
-  }
-}
+/** Текст помилки запиту на вступ до організації (POST /organizations/{id}/join-requests) */
+const organizationErrorText = (error: unknown) =>
+  getApiErrorMessage(error, 'Не вдалося надіслати запит. Спробуйте ще раз.')
 
 /** Модальне вікно «Запит на приєднання» за макетом Figma: до ГО чи на проєкт. */
 export const JoinRequestModal = ({

@@ -66,9 +66,9 @@ async def _resolve_period(
     if date_from is None:
         date_from = date_to - timedelta(days=DEFAULT_STATS_DAYS - 1)
     if date_from > date_to:
-        raise errors.invalid_period("date_from must not be later than date_to")
+        raise errors.invalid_period()
     if (date_to - date_from).days + 1 > MAX_STATS_DAYS:
-        raise errors.invalid_period(f"Period must not exceed {MAX_STATS_DAYS} days")
+        raise errors.period_too_long(MAX_STATS_DAYS)
     return date_from, date_to
 
 

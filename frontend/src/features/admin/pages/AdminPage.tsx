@@ -1,8 +1,9 @@
 import React, { useState } from 'react'
 import {
+  Building2,
   ChevronsLeft,
   ChevronsRight,
-  FileText,
+  FolderKanban,
   MessageSquare,
   Settings,
   TrendingUp,
@@ -11,14 +12,16 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '@/features/auth/hooks'
 import { LoginStatsSection } from './LoginStatsSection'
-import { OrgRequestsSection } from './OrgRequestsSection'
+import { OrganizationsSection } from './OrganizationsSection'
+import { ProjectsSection } from './ProjectsSection'
 import { SupportChatSection } from './SupportChatSection'
 
-type SectionKey = 'stats' | 'requests' | 'chat' | 'settings'
+type SectionKey = 'stats' | 'organizations' | 'projects' | 'chat' | 'settings'
 
 const NAV_ITEMS: { key: SectionKey; label: string; icon: LucideIcon }[] = [
   { key: 'stats', label: 'Статистика входів', icon: TrendingUp },
-  { key: 'requests', label: 'Запити організацій', icon: FileText },
+  { key: 'organizations', label: 'Організації', icon: Building2 },
+  { key: 'projects', label: 'Проєкти', icon: FolderKanban },
   { key: 'chat', label: 'Чат підтримки', icon: MessageSquare },
   { key: 'settings', label: 'Налаштування', icon: Settings },
 ]
@@ -115,7 +118,8 @@ export const AdminPage: React.FC = () => {
       {/* Вміст розділу */}
       <main className="min-w-0 flex-1">
         {section === 'stats' && <LoginStatsSection />}
-        {section === 'requests' && <OrgRequestsSection />}
+        {section === 'organizations' && <OrganizationsSection />}
+        {section === 'projects' && <ProjectsSection />}
         {section === 'chat' && <SupportChatSection />}
         {section === 'settings' && (
           <div>
