@@ -28,6 +28,7 @@ import {
 import { NotificationsPage } from '@/features/notifications'
 import { StaticPage } from '@/features/static-pages'
 import { ProfilePage } from '@/features/users'
+import { VolunteerCardPage } from '@/features/volunteers'
 import { STATIC_PAGES } from '@/content/staticPages'
 
 /**
@@ -130,6 +131,14 @@ export const AppRoutes = () => (
         element={
           <ProtectedRoute>
             <MyApplicationsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/volunteers/:id"
+        element={
+          <ProtectedRoute>
+            <VolunteerCardPage />
           </ProtectedRoute>
         }
       />

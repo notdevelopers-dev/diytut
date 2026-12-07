@@ -9,6 +9,7 @@ import type {
   OrganizationDetail,
   OrganizationFeedbackPage,
   OrganizationListItem,
+  OrganizationMember,
   OrganizationJoinRequest,
   OrganizationMembership,
 } from '@/types/organization'
@@ -122,6 +123,31 @@ export const fetchOrganization = async (
 ): Promise<OrganizationDetail> => {
   const { data } = await apiClient.get<OrganizationDetail>(
     `/organizations/${organizationId}`,
+  )
+  return data
+}
+
+/** Скільки учасників організації за раз (ліміт бекенду — 100) */
+export const ORGANIZATION_MEMBERS_PAGE_SIZE = 20
+
+/**
+ * Учасники організації для будь-якого її учасника: давніші першими, з роллю й датою
+ * вступу, без контактів; search шукає за ім'ям, прізвищем і нікнеймом
+ */
+export const fetchOrganizationMembers = async (
+  organizationId: number,
+  search: string,
+  offset: number,
+): Promise<Page<OrganizationMember>> => {
+  const { data } = await apiClient.get<Page<OrganizationMember>>(
+    `/organizations/${organizationId}/members`,
+    {
+      params: {
+        ...(search ? { search } : {}),
+        limit: ORGANIZATION_MEMBERS_PAGE_SIZE,
+        offset,
+      },
+    },
   )
   return data
 }

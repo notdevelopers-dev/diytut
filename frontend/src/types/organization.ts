@@ -26,6 +26,27 @@ export interface OrganizationDetail extends OrganizationListItem {
   volunteers_count: number
 }
 
+/**
+ * Учасник у GET /api/organizations/{id}/members (OrganizationMemberListItem): з роллю й
+ * датою вступу, без контактів
+ */
+export interface OrganizationMember {
+  user_id: number
+  joined_at: string
+  /** Ключ системної ролі (owner, admin, member); `null` для власної ролі організації */
+  role: OrgRole | null
+  role_id: number
+  role_name: string
+  permissions: string[]
+  user: {
+    id: number
+    first_name: string | null
+    last_name: string
+    nickname: string | null
+    city_id: number | null
+  }
+}
+
 /** Відгук волонтера на сторінці організації (OrganizationFeedbackItem) */
 export interface OrganizationFeedback {
   id: number

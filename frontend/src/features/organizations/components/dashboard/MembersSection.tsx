@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import circlePlusIcon from '@/assets/icons/organization/circle-plus.svg'
 import facePlusIcon from '@/assets/icons/organization/face-plus.svg'
 import meatballIcon from '@/assets/icons/organization/meatball.svg'
-import { useMyProfile } from '@/features/users/hooks'
-import { getMembershipRoleLabel } from '@/features/organizations/utils'
+import { useCities } from '@/features/cities/hooks'
+import { useOrganizationMembers } from '@/features/organizations/hooks'
+import { useDebounce } from '@/hooks/useDebounce'
 import type { OrgRole } from '@/types/common'
+import type { OrganizationMember } from '@/types/organization'
 import { InfoPill, SearchField, SectionTitle, SoonButton } from './shared'
 import { UserAvatar } from '@/components/ui/UserAvatar'
 
@@ -16,100 +18,120 @@ const ROLE_TONE: Record<OrgRole, string> = {
   member: 'bg-main',
 }
 
-interface MemberCardData {
-  userId: number
-  name: string
-  phone: string | null
-  email: string | null
-  /** Ключ вбудованої ролі; null — власна роль організації */
-  role: OrgRole | null
-  role_name: string
-  /** Дата вступу; бекенд її ще не віддає */
-  joinedAt: string | null
+const joinedDate = new Intl.DateTimeFormat('uk-UA', {
+  timeZone: 'Europe/Kyiv',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+})
+
+/** Картка учасника за макетом Figma («Учасники організації»); контактів бекенд не віддає */
+const MemberCard = ({
+  member,
+  cityName,
+  canViewCard,
+}: {
+  member: OrganizationMember
+  cityName?: string
+  canViewCard: boolean
+}) => {
+  const name =
+    [member.user.first_name, member.user.last_name].filter(Boolean).join(' ') ||
+    'Учасник'
+  const subtitle = [
+    member.user.nickname ? `@${member.user.nickname}` : null,
+    cityName,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  return (
+    <li
+      data-testid="member-card"
+      className="relative flex flex-col gap-3 rounded-[5px] border-2 border-[#DCECFF] bg-white p-3 sm:flex-row sm:items-center sm:gap-6"
+    >
+      <div className="flex min-w-0 items-center gap-2 sm:w-[260px] sm:shrink-0">
+        <UserAvatar userId={member.user.id} size={54} />
+        <div className="flex min-w-0 flex-col gap-1">
+          <InfoPill className="h-6 text-sm font-medium">{name}</InfoPill>
+          <InfoPill className="h-5 text-xs">{subtitle || '—'}</InfoPill>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <span
+          className={`flex h-8 w-[165px] items-center justify-center truncate rounded-[5px] px-2 text-base text-black ${
+            member.role ? ROLE_TONE[member.role] : 'bg-[#DCECFF]'
+          }`}
+        >
+          {member.role_name}
+        </span>
+        <span className="flex items-center gap-2 text-xs text-black">
+          Приєднався
+          <InfoPill className="h-5 text-[13px]">
+            {joinedDate.format(new Date(member.joined_at))}
+          </InfoPill>
+        </span>
+      </div>
+
+      {/* Картку волонтера бачать ті, хто розглядає заявки (SCRUM-154) */}
+      {canViewCard && (
+        <Link
+          to={`/volunteers/${member.user.id}`}
+          data-testid="member-view"
+          className="flex h-7 w-fit shrink-0 items-center rounded-[5px] border border-main bg-white px-3 text-sm text-black no-underline hover:bg-[#DCECFF] sm:ml-auto"
+        >
+          Переглянути
+        </Link>
+      )}
+
+      {/* Керування учасником (роль, видалення) — задача SCRUM-165 */}
+      <button
+        type="button"
+        disabled
+        title="Керування учасником — незабаром"
+        aria-label="Дії з учасником"
+        className={`absolute top-3 right-3 flex size-10 shrink-0 cursor-not-allowed items-center justify-center rounded-full opacity-60 sm:static ${
+          canViewCard ? '' : 'sm:ml-auto'
+        }`}
+      >
+        <img src={meatballIcon} alt="" width={34} height={6} />
+      </button>
+    </li>
+  )
 }
 
-/** Картка учасника за макетом Figma («Учасники організації») */
-const MemberCard = ({ member }: { member: MemberCardData }) => (
-  <li className="relative flex flex-col gap-3 rounded-[5px] border-2 border-[#DCECFF] bg-white p-3 sm:flex-row sm:items-center sm:gap-6">
-    <div className="flex min-w-0 items-center gap-2 sm:w-[260px] sm:shrink-0">
-      <UserAvatar userId={member.userId} size={54} />
-      <div className="flex min-w-0 flex-col gap-1">
-        <InfoPill className="h-6 text-sm font-medium">{member.name}</InfoPill>
-        <InfoPill className="h-5 text-xs">{member.phone ?? '—'}</InfoPill>
-        <InfoPill className="h-5 text-xs">{member.email ?? '—'}</InfoPill>
-      </div>
-    </div>
-
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-      <span
-        className={`flex h-8 w-[165px] items-center justify-center rounded-[5px] text-base text-black ${member.role ? ROLE_TONE[member.role] : 'bg-main'}`}
-      >
-        {getMembershipRoleLabel(member)}
-      </span>
-      <span className="flex items-center gap-2 text-xs text-black">
-        Приєднався
-        <InfoPill
-          className="h-5 text-[13px]"
-          // Дату вступу бекенд почне віддавати разом зі списком учасників
-        >
-          {member.joinedAt ?? '—'}
-        </InfoPill>
-      </span>
-    </div>
-
-    {/* Керування учасником (роль, видалення) — разом із бекендом учасників */}
-    <button
-      type="button"
-      disabled
-      title="Керування учасником — незабаром"
-      aria-label="Дії з учасником"
-      className="absolute top-3 right-3 flex size-10 cursor-not-allowed items-center justify-center rounded-full opacity-60 sm:static sm:ml-auto"
-    >
-      <img src={meatballIcon} alt="" width={34} height={6} />
-    </button>
-  </li>
-)
-
 /**
- * Учасники організації за макетом Figma. Списку учасників бекенд поки не віддає
- * (задача наступного спринту), тож показуємо лише картку поточного користувача.
+ * Учасники організації за макетом Figma: список з GET /organizations/{id}/members з
+ * пошуком (на бекенді) і «Показати ще». Ті, хто розглядає заявки, відкривають картку
+ * учасника (SCRUM-154); керування ролями й видалення — SCRUM-165.
  */
 export const MembersSection = ({
-  role,
-  roleName,
+  organizationId,
   canReview,
   requestsCount,
 }: {
-  role: OrgRole | null | undefined
-  roleName: string | undefined
+  organizationId: number | undefined
   canReview: boolean
   requestsCount: number
 }) => {
   const [search, setSearch] = useState('')
-  const { data: profile } = useMyProfile()
-
-  const me: MemberCardData | null =
-    profile && (role || roleName)
-      ? {
-          userId: profile.id,
-          name: `${profile.first_name} ${profile.last_name}`.trim(),
-          phone: profile.phone,
-          email: profile.email,
-          role: role ?? null,
-          role_name: roleName ?? '',
-          joinedAt: null,
-        }
-      : null
-
-  const query = search.trim().toLowerCase()
-  const visible =
-    me &&
-    (!query ||
-      [me.name, me.phone ?? '', me.email ?? ''].some((v) =>
-        v.toLowerCase().includes(query),
-      ))
-      ? [me]
-      : []
+  const query = useDebounce(search.trim(), 400)
+  const {
+    data,
+    isLoading,
+    isError,
+    refetch,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    isPlaceholderData,
+  } = useOrganizationMembers(organizationId, query)
+  const { cities } = useCities()
+  const cityNames = useMemo(
+    () => new Map(cities.map((c) => [c.id, c.name])),
+    [cities],
+  )
+  const members = data?.items ?? []
 
   return (
     <section aria-label="Учасники організації" className="flex flex-col">
@@ -139,19 +161,59 @@ export const MembersSection = ({
           )}
         </div>
 
-        <ul className="flex flex-col gap-5">
-          {visible.map((member) => (
-            <MemberCard key={member.email ?? member.name} member={member} />
-          ))}
-        </ul>
-        {me && visible.length === 0 && (
-          <p className="text-center text-sm text-[#8B99AA]">
-            Нікого не знайдено
+        {isLoading ? (
+          <ul className="flex animate-pulse flex-col gap-5" aria-busy="true">
+            {[0, 1, 2].map((i) => (
+              <li key={i} className="h-[84px] rounded-[5px] bg-[#DCECFF]" />
+            ))}
+          </ul>
+        ) : isError ? (
+          <div className="rounded-[5px] border border-red-300 bg-red-50 p-4 text-center">
+            <p className="mb-2 text-sm text-black">
+              Не вдалося завантажити учасників
+            </p>
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              className="cursor-pointer rounded-[5px] bg-main px-4 py-1.5 text-sm text-black hover:bg-main-hover"
+            >
+              Спробувати знову
+            </button>
+          </div>
+        ) : members.length === 0 ? (
+          <p className="py-6 text-center text-sm text-[#8B99AA]">
+            {query ? 'Нікого не знайдено' : 'Учасників поки немає'}
           </p>
+        ) : (
+          <>
+            <ul
+              className={`flex flex-col gap-5 ${isPlaceholderData ? 'opacity-60' : ''}`}
+            >
+              {members.map((member) => (
+                <MemberCard
+                  key={member.user_id}
+                  member={member}
+                  canViewCard={canReview}
+                  cityName={
+                    member.user.city_id !== null
+                      ? cityNames.get(member.user.city_id)
+                      : undefined
+                  }
+                />
+              ))}
+            </ul>
+            {hasNextPage && (
+              <button
+                type="button"
+                onClick={() => void fetchNextPage()}
+                disabled={isFetchingNextPage}
+                className="mx-auto h-8 cursor-pointer rounded-[5px] bg-main px-6 text-sm text-black hover:bg-main-hover disabled:cursor-wait disabled:opacity-60"
+              >
+                {isFetchingNextPage ? 'Завантаження…' : 'Показати ще'}
+              </button>
+            )}
+          </>
         )}
-        <p className="rounded-[5px] border-2 border-dashed border-[#DCECFF] bg-white px-4 py-3 text-center text-sm text-[#5F6F82]">
-          Інші учасники з’являться тут незабаром.
-        </p>
 
         <div className="flex justify-end">
           <SoonButton iconSrc={circlePlusIcon}>Запросити учасників</SoonButton>
