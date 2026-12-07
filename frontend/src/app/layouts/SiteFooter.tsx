@@ -54,7 +54,6 @@ export const SiteFooter = () => (
         >
           {SUPPORT_EMAIL}
         </a>
-        <p className="text-sm text-[#5F6F82]">Чат підтримки — у розробці</p>
         <p className="text-sm text-[#5F6F82]">© {CURRENT_YEAR} ДійТут</p>
       </div>
     </div>
