@@ -1,7 +1,9 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Star } from 'lucide-react'
 import { useToast } from '@/components/feedback'
-import { getApiErrorMessage, getErrorStatus } from '@/lib/errors'
+import { getApiErrorMessage, hasApiError } from '@/lib/errors'
+import type { ApiErrorMessages } from '@/lib/errors'
 import {
   FEEDBACK_COMMENT_MAX,
   useCreateProjectFeedback,
@@ -9,20 +11,38 @@ import {
 
 const RATING_HINTS = ['', 'Погано', 'Так собі', 'Нормально', 'Добре', 'Чудово']
 
-/** Пояснення відмов бекенду (POST /attendances/{id}/feedback) */
-const feedbackErrorText = (error: unknown) => {
-  switch (getErrorStatus(error)) {
-    case 409:
-      return 'Ви вже залишили відгук про цей проєкт.'
-    case 403:
-      return 'Залишити відгук можна лише після того, як організатор нарахує вам години.'
-    case 404:
-      return 'Запис про участь не знайдено.'
-    default:
-      return getApiErrorMessage(
-        error,
-        'Не вдалося надіслати відгук. Спробуйте ще раз.',
-      )
+/**
+ * Пояснення відмов бекенду (POST /attendances/{id}/feedback) за кодом помилки: 403 буває
+ * і feedback_requires_hours, і not_project_feedback_author, і organization_blocked —
+ * для решти кодів беремо загальні тексти з api-error-messages.ts
+ */
+const FEEDBACK_ERROR_MESSAGES: ApiErrorMessages = {
+  feedback_already_exists: 'Ви вже залишили відгук про цей проєкт.',
+  feedback_requires_hours:
+    'Залишити відгук можна лише після того, як організатор нарахує вам години.',
+  attendance_not_found: 'Запис про участь не знайдено.',
+}
+
+const feedbackErrorText = (error: unknown) =>
+  getApiErrorMessage(error, 'Не вдалося надіслати відгук. Спробуйте ще раз.', {
+    messages: FEEDBACK_ERROR_MESSAGES,
+  })
+
+/** Tab і Shift+Tab ходять по колу всередині вікна, а не по сторінці під затемненням */
+const trapFocus = (e: ReactKeyboardEvent<HTMLElement>) => {
+  if (e.key !== 'Tab') return
+  const focusable = e.currentTarget.querySelectorAll<HTMLElement>(
+    'button:not(:disabled), textarea:not(:disabled)',
+  )
+  const first = focusable[0]
+  const last = focusable[focusable.length - 1]
+  if (!first || !last) return
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault()
+    last.focus()
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault()
+    first.focus()
   }
 }
 
@@ -47,6 +67,18 @@ export const ProjectReviewForm = ({
   const [showRatingError, setShowRatingError] = useState(false)
   const create = useCreateProjectFeedback()
   const shown = hovered || rating
+  const firstStarRef = useRef<HTMLButtonElement>(null)
+
+  // Фокус одразу у вікні (на першій зірці), а після закриття — знову на кнопці, що
+  // відкрила форму, як у ConfirmDialog
+  useEffect(() => {
+    const opener =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
+    firstStarRef.current?.focus()
+    return () => opener?.focus()
+  }, [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -70,7 +102,7 @@ export const ProjectReviewForm = ({
         },
         onError: (error) => {
           // Відгук уже є — закриваємо: картка покаже «Відгук залишено»
-          if (getErrorStatus(error) === 409) {
+          if (hasApiError(error, 'feedback_already_exists')) {
             showToast(feedbackErrorText(error), 'error')
             onClose()
           }
@@ -91,6 +123,7 @@ export const ProjectReviewForm = ({
         aria-modal="true"
         aria-labelledby={`${id}-title`}
         data-testid="review-form"
+        onKeyDown={trapFocus}
         onSubmit={(e) => {
           e.preventDefault()
           submit()
@@ -117,6 +150,7 @@ export const ProjectReviewForm = ({
                 aria-label={`${value} з 5`}
                 aria-pressed={rating === value}
                 data-testid={`review-star-${value}`}
+                ref={value === 1 ? firstStarRef : undefined}
                 onClick={() => {
                   setRating(value)
                   setShowRatingError(false)
@@ -163,11 +197,12 @@ export const ProjectReviewForm = ({
           </span>
         </label>
 
-        {create.isError && getErrorStatus(create.error) !== 409 && (
-          <p role="alert" className="text-sm text-[#E14848]">
-            {feedbackErrorText(create.error)}
-          </p>
-        )}
+        {create.isError &&
+          !hasApiError(create.error, 'feedback_already_exists') && (
+            <p role="alert" className="text-sm text-[#E14848]">
+              {feedbackErrorText(create.error)}
+            </p>
+          )}
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button

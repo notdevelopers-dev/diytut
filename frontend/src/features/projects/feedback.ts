@@ -5,7 +5,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { apiClient } from '@/lib/api-client'
-import { getErrorStatus } from '@/lib/errors'
+import { hasApiError } from '@/lib/errors'
 import { USER_SCOPED_META } from '@/lib/query-client'
 
 /** Відгук волонтера про проєкт (ProjectFeedbackItem) */
@@ -120,7 +120,7 @@ export const useCreateProjectFeedback = () => {
       })
     },
     onError: (error, { attendanceId }) => {
-      if (getErrorStatus(error) === 409) markLeft(attendanceId)
+      if (hasApiError(error, 'feedback_already_exists')) markLeft(attendanceId)
     },
   })
 }
