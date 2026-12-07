@@ -1,5 +1,8 @@
-import { Link } from 'react-router-dom'
+import { useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { RetryNotice } from '@/components/feedback'
+import { ProjectReviewForm } from '@/features/projects/components/ProjectReviewForm'
+import { useLeftFeedbacks } from '@/features/projects/feedback'
 import { EXPERIENCE_LABELS } from '@/features/projects/utils'
 import type { VolunteerProfile } from '../api'
 import { useMyHoursHistory } from '../hooks'
@@ -52,6 +55,43 @@ export const LevelBlock = ({ profile }: { profile: VolunteerProfile }) => {
     LEVEL_STEPS.find((step) => step.level === profile.experience_level)?.to ??
     500
   const history = useMyHoursHistory()
+  // Сюди повертаємо фокус після відгуку: кнопки «Залишити відгук» тоді вже немає
+  const historyTitleRef = useRef<HTMLHeadingElement>(null)
+  const { data: leftFeedbacks = [] } = useLeftFeedbacks()
+  const [reviewing, setReviewing] = useState<{
+    attendanceId: number
+    title: string
+  } | null>(null)
+
+  // Зі сторінки проєкту чи сповіщення (?review=<id проєкту>): відкриваємо форму для
+  // цієї участі, якщо вона є серед завантаженої історії й за неї нараховано години
+  const [searchParams, setSearchParams] = useSearchParams()
+  const reviewProjectId = Number(searchParams.get('review')) || 0
+  const paramItem = reviewProjectId
+    ? history.data?.items.find(
+        (entry) =>
+          entry.project.id === reviewProjectId &&
+          Number(entry.hours) > 0 &&
+          !leftFeedbacks.includes(entry.id),
+      )
+    : undefined
+  const activeReview =
+    reviewing ??
+    (paramItem
+      ? { attendanceId: paramItem.id, title: paramItem.project.title }
+      : null)
+  const closeReview = () => {
+    setReviewing(null)
+    if (reviewProjectId) {
+      setSearchParams(
+        (params) => {
+          params.delete('review')
+          return params
+        },
+        { replace: true },
+      )
+    }
+  }
 
   return (
     <section
@@ -122,7 +162,13 @@ export const LevelBlock = ({ profile }: { profile: VolunteerProfile }) => {
 
       {/* Історія участі */}
       <div className="flex flex-col gap-2">
-        <h3 className="text-base font-medium text-black">Історія участі</h3>
+        <h3
+          ref={historyTitleRef}
+          tabIndex={-1}
+          className="text-base font-medium text-black"
+        >
+          Історія участі
+        </h3>
         {history.isLoading ? (
           <div className="flex animate-pulse flex-col gap-2" aria-busy="true">
             <div className="h-10 rounded-[5px] bg-[#DCECFF]" />
@@ -173,6 +219,36 @@ export const LevelBlock = ({ profile }: { profile: VolunteerProfile }) => {
                         ? 'Не взяли участь'
                         : `+${formatHoursValue(item.hours)}`}
                     </span>
+                    {/* Відгук — лише за участь із годинами понад 0 (R-28, SCRUM-151) */}
+                    {isNoShow ? (
+                      <span
+                        className="text-xs text-[#8B99AA]"
+                        title="Відгук можна залишити лише після нарахування годин"
+                      >
+                        Відгук недоступний
+                      </span>
+                    ) : leftFeedbacks.includes(item.id) ? (
+                      <span
+                        data-testid="review-left"
+                        className="inline-flex h-6 items-center rounded-full border border-[#DCECFF] px-3 text-xs text-[#5F6F82]"
+                      >
+                        Відгук залишено
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid="review-open"
+                        onClick={() =>
+                          setReviewing({
+                            attendanceId: item.id,
+                            title: item.project.title,
+                          })
+                        }
+                        className="h-7 cursor-pointer rounded-[5px] border border-main bg-white px-3 text-xs text-black hover:bg-[#DCECFF]"
+                      >
+                        Залишити відгук
+                      </button>
+                    )}
                   </li>
                 )
               })}
@@ -198,6 +274,15 @@ export const LevelBlock = ({ profile }: { profile: VolunteerProfile }) => {
           </>
         )}
       </div>
+
+      {activeReview && (
+        <ProjectReviewForm
+          attendanceId={activeReview.attendanceId}
+          projectTitle={activeReview.title}
+          onClose={closeReview}
+          fallbackFocusRef={historyTitleRef}
+        />
+      )}
     </section>
   )
 }
