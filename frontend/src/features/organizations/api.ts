@@ -1,6 +1,7 @@
 import { apiClient } from '@/lib/api-client'
 import { getErrorStatus } from '@/lib/errors'
 import type { Page } from '@/types/common'
+import type { Project, ProjectStatus } from '@/types/project'
 import type {
   JoinRequest,
   IgnoredUser,
@@ -44,14 +45,24 @@ export interface OrganizationPayload {
   city_id: number
   description: string
   edrpou: string | null
+  /** Сайт і соцмережі допомагають адміністратору перевірити організацію (до 5 посилань) */
+  website: string | null
+  social_links: string[]
 }
 
-/** Тіло PATCH /organizations/me: назву й ЄДРПОУ змінювати не можна */
+/**
+ * Тіло PATCH /organizations/me. Назву й ЄДРПОУ перевіряє адміністратор: змінити їх можна
+ * лише у відхиленої організації, перед повторною подачею (інакше 422 field_locked)
+ */
 export interface OrganizationUpdatePayload {
+  name?: string
+  edrpou?: string | null
   email: string
   phone: string
   city_id: number
   description: string | null
+  website: string | null
+  social_links: string[]
 }
 
 /** Профіль власної організації з GET /organizations/me */
@@ -63,8 +74,14 @@ export interface MyOrganization {
   city_id: number
   description: string | null
   edrpou: string | null
+  website: string | null
+  social_links: string[]
   status: string
   role: string
+  /** Причина блокування адміністратором; `null`, якщо не заблоковано */
+  blocked_reason: string | null
+  /** Причина відхилення заявки; лише поки організацію відхилено */
+  rejection_reason: string | null
 }
 
 /**
@@ -248,4 +265,47 @@ export const unignoreUser = async (
   await apiClient.delete(`/organizations/me/ignored-users/${userId}`, {
     params: { organization_id: organizationId },
   })
+}
+
+/** Скільки проєктів кабінету за раз (ліміт бекенду — 100) */
+export const ORGANIZATION_PROJECTS_PAGE_SIZE = 20
+
+/**
+ * Усі проєкти організації для кабінету: чернетки, опубліковані, завершені, скасовані й
+ * приховані, нові першими за часом створення. status звужує до одного статусу. Доступно
+ * будь-якому учаснику організації, і для несхваленої теж (чернетки)
+ */
+export const fetchMyOrganizationProjects = async (
+  organizationId: number,
+  status: ProjectStatus | null,
+  search: string,
+  offset: number,
+): Promise<Page<Project>> => {
+  const { data } = await apiClient.get<Page<Project>>(
+    '/organizations/me/projects',
+    {
+      params: {
+        organization_id: organizationId,
+        ...(status ? { status } : {}),
+        // Пошук за назвою — у SQL: список довантажується сторінками
+        ...(search ? { search } : {}),
+        limit: ORGANIZATION_PROJECTS_PAGE_SIZE,
+        offset,
+      },
+    },
+  )
+  return data
+}
+
+/**
+ * Повторно подати відхилену організацію на перевірку: rejected → pending. Лише власник
+ * (інакше 403 not_organization_owner) і лише відхилену (інакше 409)
+ */
+export const resubmitOrganization = async (
+  organizationId: number,
+): Promise<MyOrganization> => {
+  const { data } = await apiClient.post<MyOrganization>(
+    `/organizations/${organizationId}/resubmit`,
+  )
+  return data
 }

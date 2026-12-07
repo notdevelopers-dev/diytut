@@ -22,7 +22,7 @@ from app.models import (
     User,
 )
 from app.notifications import create_notification
-from tests.conftest import add_org_member, org_member
+from tests.conftest import add_org_member, error_type, org_member
 
 
 def sign_in(client: TestClient, user_id: int) -> None:
@@ -285,9 +285,7 @@ def test_admin_cannot_remove_members_by_default(client: TestClient, db, org) -> 
     response = client.delete(member_url(org["id"], org["member"]))
 
     assert response.status_code == 403
-    assert response.json() == {
-        "detail": "You do not have permission to manage members of this organization"
-    }
+    assert error_type(response) == "not_member_manager"
     assert membership(db, org["id"], org["member"]) is not None
 
 
@@ -300,7 +298,7 @@ def test_owner_cannot_be_removed(client: TestClient, db, org, make_user) -> None
     response = client.delete(member_url(org["id"], org["owner"]))
 
     assert response.status_code == 403
-    assert response.json() == {"detail": "The owner cannot be removed from the organization"}
+    assert error_type(response) == "owner_cannot_be_removed"
 
 
 def test_cannot_remove_member_with_more_permissions(client: TestClient, db, org, make_user) -> None:
@@ -364,7 +362,7 @@ def test_owner_cannot_leave(client: TestClient, db, org) -> None:
     response = client.post(leave_url(org["id"]))
 
     assert response.status_code == 403
-    assert response.json() == {"detail": "The owner cannot leave the organization"}
+    assert error_type(response) == "owner_cannot_leave"
     assert membership(db, org["id"], org["owner"]) is not None
 
 
@@ -518,9 +516,7 @@ def test_accept_cannot_give_role_above_reviewer(
     response = review(client, join_request["id"], role_id=admin_role)
 
     assert response.status_code == 403
-    assert response.json() == {
-        "detail": "You cannot manage a role with permissions you do not have"
-    }
+    assert error_type(response) == "role_above_actor"
 
 
 def test_accept_with_owner_or_unknown_role(client: TestClient, db, org, join_request) -> None:

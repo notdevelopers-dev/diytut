@@ -237,6 +237,16 @@ class Project(Base):
             return ProjectStatusEnum.completed
         return self.status
 
+    @property
+    def is_hideable(self) -> bool:
+        """Чи може адміністратор приховати проєкт (задача 510): лише опублікований у БД.
+
+        Перевіряє колонку status, а не current_status: опублікований проєкт, подія якого вже
+        минула, API віддає як completed, але його публічна сторінка відкривається, тож
+        приховати його можна.
+        """
+        return self.status == ProjectStatusEnum.published
+
     @classmethod
     def has_current_status(cls, status: ProjectStatusEnum) -> ColumnElement[bool]:
         """Умова SQL «current_status дорівнює status»."""

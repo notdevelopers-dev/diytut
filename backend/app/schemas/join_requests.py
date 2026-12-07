@@ -13,6 +13,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.errors import ErrorCode, invalid_value
 from app.models import (
     JoinRequest,
     JoinRequestStatusEnum,
@@ -50,9 +51,15 @@ class JoinRequestReview(BaseModel):
     @model_validator(mode="after")
     def ignore_only_with_rejection(self) -> JoinRequestReview:
         if self.ignore and self.status != JoinRequestStatusEnum.rejected:
-            raise ValueError("A volunteer can be ignored only together with a rejection")
+            raise invalid_value(
+                ErrorCode.IGNORE_REQUIRES_REJECTION,
+                "A volunteer can be ignored only together with a rejection",
+            )
         if self.role_id is not None and self.status != JoinRequestStatusEnum.accepted:
-            raise ValueError("A role can be chosen only together with an acceptance")
+            raise invalid_value(
+                ErrorCode.ROLE_REQUIRES_ACCEPTANCE,
+                "A role can be chosen only together with an acceptance",
+            )
         return self
 
 
