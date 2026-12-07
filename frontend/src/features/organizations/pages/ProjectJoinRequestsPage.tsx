@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import avatarIcon from '@/assets/icons/menu/avatar.svg'
 import { useCities } from '@/features/cities/hooks'
 import { ConfirmRejectDialog } from '@/features/organizations/components/dashboard/ConfirmRejectDialog'
 import {
@@ -34,6 +33,7 @@ import {
 } from '@/features/projects/hooks'
 import { getErrorStatus } from '@/lib/errors'
 import type { ProjectJoinRequest } from '@/types/project'
+import { UserAvatar } from '@/components/ui/UserAvatar'
 
 type Feedback = { tone: 'success' | 'error'; text: string }
 
@@ -298,7 +298,7 @@ export const ProjectJoinRequestsPage = () => {
                     className="flex flex-col gap-2 rounded-[5px] border border-[#DCECFF] bg-[#F7FBFF] p-3 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="flex min-w-0 items-center gap-2">
-                      <img src={avatarIcon} alt="" width={40} height={40} />
+                      <UserAvatar userId={item.user.id} size={40} />
                       <div className="flex min-w-0 flex-col gap-1">
                         <InfoPill className="h-6 text-sm">{name}</InfoPill>
                         <span className="px-1 text-xs text-[#5F6F82]">
