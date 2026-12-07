@@ -30,6 +30,7 @@ import {
   useOrganizationFromUrl,
 } from '@/features/users/profileMode'
 import { useDebounce } from '@/hooks/useDebounce'
+import { hasOrgPermission } from '@/types/organization'
 import type { Project, ProjectStatus } from '@/types/project'
 
 export type DashboardTab = 'projects' | 'members' | 'requests'
@@ -149,6 +150,11 @@ export const OrganizationDashboardPage = () => {
   }
 
   const canEditProjects = canReview && status !== 'blocked'
+  // Сторінка участі — для тих, хто нараховує години або залишає відгуки про волонтерів
+  const canOpenAttendances =
+    (hasOrgPermission(membership, 'credit_hours') ||
+      hasOrgPermission(membership, 'leave_reviews')) &&
+    status !== 'blocked'
 
   /** Дія на картці: чернетку редагують, на опублікований розглядають заявки */
   const projectAction = (project: Project) => {
@@ -177,10 +183,19 @@ export const OrganizationDashboardPage = () => {
         <span />
       )
     }
-    if (
-      canReview &&
-      (project.status === 'published' || project.status === 'completed')
-    ) {
+    if (canOpenAttendances && project.status === 'completed') {
+      // Після події — підтвердження участі й години (SCRUM-162); заблокованій
+      // організації бекенд змінювати участь не дає
+      return (
+        <Link
+          to={`/organization/projects/${project.id}/attendances`}
+          className="flex h-7 items-center justify-center rounded-[5px] bg-main text-sm text-black no-underline hover:brightness-95"
+        >
+          Участь і години
+        </Link>
+      )
+    }
+    if (canReview && project.status === 'published') {
       // Організатор не подає заявок на свій проєкт, а розглядає їх
       return (
         <Link

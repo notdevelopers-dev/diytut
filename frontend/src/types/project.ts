@@ -143,3 +143,33 @@ export interface ProjectCancelWindow {
   /** Лише для схваленої: до якого часу (ISO); для заявки на розгляді — null (R-22) */
   cancel_deadline: string | null
 }
+
+/** Запис про підтверджену участь (app.schemas.attendances.AttendanceRead) */
+export interface Attendance {
+  id: number
+  project_id: number
+  user_id: number | null
+  /** Decimal на бекенді приходить рядком, напр. "2.50"; "0.00" — волонтер не прийшов */
+  hours: string
+  confirmed_by: number | null
+  confirmed_at: string
+  updated_at: string
+}
+
+/**
+ * Схвалений учасник проєкту й стан його участі
+ * (GET /api/projects/{id}/attendances, ProjectParticipantAttendanceRead)
+ */
+export interface ProjectParticipantAttendance {
+  user: {
+    id: number
+    first_name: string | null
+    last_name: string
+    nickname: string | null
+    city_id: number | null
+  }
+  /** null — участь ще не підтверджено */
+  attendance: Attendance | null
+  /** Чи залишила організація відгук про волонтера за цю участь */
+  has_volunteer_feedback: boolean
+}

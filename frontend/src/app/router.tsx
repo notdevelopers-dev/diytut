@@ -15,6 +15,7 @@ import {
   OrganizationDashboardPage,
   OrganizationsCatalogPage,
   OrganizationViewPage,
+  ProjectAttendancesPage,
   ProjectJoinRequestsPage,
 } from '@/features/organizations'
 import {
@@ -74,6 +75,15 @@ export const AppRoutes = () => (
         element={
           <OrgRoute>
             <ProjectJoinRequestsPage />
+          </OrgRoute>
+        }
+      />
+      {/* Підтвердження участі й години (SCRUM-162); сюди ведуть і сповіщення */}
+      <Route
+        path="/organization/projects/:id/attendances"
+        element={
+          <OrgRoute>
+            <ProjectAttendancesPage />
           </OrgRoute>
         }
       />
