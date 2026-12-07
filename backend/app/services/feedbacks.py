@@ -28,6 +28,16 @@ from app.services.volunteer_visibility import can_view_volunteer
 UNIQUE_FEEDBACK_CONSTRAINT = "uq_feedbacks_attendance_id_target"
 
 
+async def _volunteer_deleted(db_session: AsyncSession, attendance: Attendance) -> bool:
+    """Чи видалив волонтер цієї участі акаунт: відгук про нього вже нікому не потрібен."""
+    if attendance.user_id is None:
+        return True
+    deleted_at = await db_session.scalar(
+        select(User.deleted_at).where(User.id == attendance.user_id)
+    )
+    return deleted_at is not None
+
+
 async def create_feedback(
     db_session: AsyncSession, user_id: int, attendance_id: int, data: FeedbackCreate
 ) -> Feedback:
@@ -66,7 +76,7 @@ async def create_feedback(
             raise errors.not_volunteer_feedback_author()
         if membership.organization.status == OrgStatusEnum.blocked:
             raise errors.organization_blocked()
-        if attendance.user_id is None:
+        if await _volunteer_deleted(db_session, attendance):
             raise errors.attendance_volunteer_deleted()
         # Прихований адміністратором проєкт заморожено для організації (задача 510). Проєкт
         # блокується між організацією й участю — у тому ж порядку, що й у lock_managed_project
@@ -87,7 +97,9 @@ async def create_feedback(
         raise errors.attendance_not_found()
     if data.target == FeedbackTargetEnum.project and attendance.user_id != user_id:
         raise errors.not_project_feedback_author()
-    if data.target == FeedbackTargetEnum.volunteer and attendance.user_id is None:
+    if data.target == FeedbackTargetEnum.volunteer and await _volunteer_deleted(
+        db_session, attendance
+    ):
         raise errors.attendance_volunteer_deleted()
     if attendance.hours <= 0:
         raise errors.feedback_requires_hours()
@@ -200,7 +212,8 @@ async def list_volunteer_feedbacks(
     if not await can_view_volunteer(db_session, caller_id, target_user_id):
         raise errors.not_volunteer_feedback_viewer()
 
-    if await db_session.scalar(select(User.id).where(User.id == target_user_id)) is None:
+    target = select(User.id).where(User.id == target_user_id, User.deleted_at.is_(None))
+    if await db_session.scalar(target) is None:
         raise errors.user_not_found()
 
     return await feedback_summary_and_items(

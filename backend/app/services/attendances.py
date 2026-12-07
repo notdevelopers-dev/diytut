@@ -291,6 +291,10 @@ async def confirm_attendances(
                 confirmed_by=user_id,
             )
         )
+        # Видалений акаунт: години лишаються в історії проєкту, але сповіщати нікого, а
+        # відгук про нього залишити не можна (attendance_volunteer_deleted)
+        if volunteers[volunteer_id].deleted_at is not None:
+            continue
         _notify_hours(db_session, project, volunteer_id, hours, corrected=False)
         _notify_level_up(
             db_session, volunteer_id, totals[volunteer_id], totals[volunteer_id] + hours
@@ -347,6 +351,11 @@ async def update_attendance(
     old_hours = attendance.hours
     new_total = total - old_hours + data.hours
     attendance.hours = data.hours
+    # Видаленому акаунту, як і в confirm_attendances, лише виправлення годин без сповіщень
+    if volunteers[volunteer_id].deleted_at is not None:
+        await db_session.commit()
+        await db_session.refresh(attendance)
+        return attendance
     _notify_hours(db_session, project, volunteer_id, data.hours, corrected=True)
     _notify_level_up(db_session, volunteer_id, total, new_total)
     if old_hours == 0 and data.hours > 0:

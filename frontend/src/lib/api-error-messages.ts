@@ -287,6 +287,10 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
   // волонтера бекенд відповідає так само, тож текст не каже, чи він існує
   not_volunteer_card_viewer: 'Картка цього волонтера вам недоступна',
   not_volunteer_feedback_viewer: 'Відгуки про цього волонтера вам недоступні',
+
+  // Видалення акаунта
+  account_deletion_not_confirmed: 'Пошта не збігається з поштою акаунта',
+  owner_cannot_delete_account: 'Власник організації не може видалити акаунт',
 }
 
 /**

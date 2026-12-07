@@ -5,9 +5,13 @@ from typing import Annotated, Any
 import jwt
 from authlib.integrations.starlette_client import OAuth
 from fastapi import Cookie, Depends, Request, Response
+from sqlalchemy import exists, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import errors
 from app.config import settings
+from app.db import DbSessionDep
+from app.models import User
 
 SESSION_COOKIE = "session"
 REGISTRATION_COOKIE = "registration"
@@ -128,11 +132,22 @@ def read_registration_identity(token: str | None) -> GoogleIdentity | None:
     return GoogleIdentity.from_claims({**claims, "email_verified": True})
 
 
+async def is_active_user(db_session: AsyncSession, user_id: int) -> bool:
+    """Чи є такий користувач і чи не видалив він акаунт.
+
+    Токен сесії живе SESSION_TTL і після видалення акаунта лишається на інших пристроях,
+    тож кожен запит з сесією звіряється з БД (один запит за первинним ключем).
+    """
+    active = exists().where(User.id == user_id, User.deleted_at.is_(None))
+    return bool(await db_session.scalar(select(active)))
+
+
 async def get_current_user_id(
+    db_session: DbSessionDep,
     session_token: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
 ) -> int:
     user_id = read_session_user_id(session_token)
-    if user_id is None:
+    if user_id is None or not await is_active_user(db_session, user_id):
         raise errors.not_authenticated()
     return user_id
 
@@ -141,14 +156,18 @@ CurrentUserId = Annotated[int, Depends(get_current_user_id)]
 
 
 async def get_optional_user_id(
+    db_session: DbSessionDep,
     session_token: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
 ) -> int | None:
     """id користувача, що увійшов, або None для гостя.
 
-    Для відкритих усім ендпоінтів, що показують учасникам більше: недійсна сесія тут не
-    дає 401, бо фронтенд перенаправив би гостя на вхід.
+    Для відкритих усім ендпоінтів, що показують учасникам більше: недійсна сесія (зокрема
+    видаленого акаунта) тут не дає 401, бо фронтенд перенаправив би гостя на вхід.
     """
-    return read_session_user_id(session_token)
+    user_id = read_session_user_id(session_token)
+    if user_id is None or not await is_active_user(db_session, user_id):
+        return None
+    return user_id
 
 
 OptionalUserId = Annotated[int | None, Depends(get_optional_user_id)]

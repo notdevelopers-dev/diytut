@@ -19,7 +19,8 @@ async def get_volunteer_card(
     if not await can_view_volunteer(db_session, viewer_id, volunteer_id):
         raise errors.not_volunteer_card_viewer()
     user = await get_user_with_details(db_session, volunteer_id)
-    if user is None:
+    # Картки видаленого акаунта немає: у списках лишилося лише знеособлене ім'я
+    if user is None or user.deleted_at is not None:
         raise errors.user_not_found()
 
     hours = (await get_confirmed_hours(db_session, [user.id]))[user.id].quantize(HOURS_STEP)

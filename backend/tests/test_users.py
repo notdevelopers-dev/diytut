@@ -98,9 +98,10 @@ def test_get_profile_success(client: TestClient, make_user) -> None:
 
 
 def test_get_profile_nonexistent_user(client: TestClient) -> None:
+    # Сесія користувача, якого немає (чи який видалив акаунт), недійсна: 401, як і /auth/me
     sign_in(client, 999999)
     response = client.get("/api/users/me")
-    assert response.status_code == 404
+    assert response.status_code == 401
 
 
 # --- PATCH /api/users/me ---

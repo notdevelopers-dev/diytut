@@ -341,7 +341,7 @@ async def unignore_user(db_session: AsyncSession, organization_id: int, user_id:
     await db_session.commit()
 
 
-async def _notify_organizers(
+async def notify_organizers(
     db_session: AsyncSession,
     project: Project,
     join_request: JoinRequest,
@@ -416,11 +416,11 @@ async def create_project_join_request(
         message=data.message,
     )
     db_session.add(join_request)
-    # Заявка записується явно тут, а не автоматично під час запиту в _notify_organizers: інакше
+    # Заявка записується явно тут, а не автоматично під час запиту в notify_organizers: інакше
     # порушення обмежень вилетіло б поза try. Сповіщення зберігається разом із заявкою
     try:
         await db_session.flush()
-        await _notify_organizers(
+        await notify_organizers(
             db_session,
             project,
             join_request,
@@ -538,7 +538,7 @@ async def cancel_my_project_request(
         raise errors.participation_cancel_closed()
 
     join_request.status = JoinRequestStatusEnum.cancelled
-    await _notify_organizers(
+    await notify_organizers(
         db_session,
         project,
         join_request,

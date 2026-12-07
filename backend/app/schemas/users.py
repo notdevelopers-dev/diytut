@@ -218,6 +218,14 @@ class UserUpdate(BaseModel):
         return value
 
 
+class AccountDeletion(BaseModel):
+    """Підтвердження видалення акаунта: користувач вводить пошту свого акаунта."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=320)]
+
+
 class UserRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

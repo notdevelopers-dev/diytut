@@ -122,7 +122,11 @@ class AdminProjectPage(BaseModel):
 
 
 class AdminBrief(BaseModel):
-    """Хто з адміністраторів виконав дію; None, якщо його акаунт уже видалено."""
+    """Хто з адміністраторів виконав дію.
+
+    Видалений акаунт лишається зі знеособленими іменем і поштою; None — лише якщо рядок
+    користувача видалили фізично (застосунок цього не робить).
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -197,9 +201,9 @@ class LoginEventRead(BaseModel):
     id: int
     created_at: datetime
     method: LoginMethodEnum
-    # Порожній у записах до появи цього поля
+    # Порожній у записах до появи цього поля й після видалення акаунта
     ip: IPv4Address | IPv6Address | None
-    # None, якщо акаунт уже видалено
+    # Видалений акаунт — зі знеособленими даними; None, лише якщо рядок видалили фізично
     user: LoginUser | None
 
 

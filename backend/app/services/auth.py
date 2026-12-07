@@ -15,9 +15,9 @@ async def get_auth_status(
     db_session: AsyncSession, session_token: str | None, registration_token: str | None
 ) -> Authenticated | RegistrationRequired:
     user_id = read_session_user_id(session_token)
-    # Користувача могли видалити, поки його токен сесії ще дійсний
+    # Користувач міг видалити акаунт, поки його токен сесії ще дійсний
     user = await db_session.get(User, user_id) if user_id is not None else None
-    if user is not None:
+    if user is not None and user.deleted_at is None:
         membership = await get_user_membership(db_session, user.id)
         organization = OrganizationMembership.from_membership(membership) if membership else None
         hours = (await get_confirmed_hours(db_session, [user.id]))[user.id]

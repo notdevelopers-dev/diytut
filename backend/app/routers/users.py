@@ -1,9 +1,9 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Path, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import CurrentUserId
+from app.auth import CurrentUserId, end_session
 from app.db import DbSessionDep
 from app.models import User
 from app.schemas.attendances import MyHoursRead
@@ -18,11 +18,13 @@ from app.schemas.projects import SHOW_DETAILS
 from app.schemas.users import (
     MAX_BIGINT,
     MAX_INT32,
+    AccountDeletion,
     HoursBalance,
     UserProfileRead,
     UserUpdate,
     VolunteerCardRead,
 )
+from app.services.account import delete_account
 from app.services.attendances import get_my_hours
 from app.services.feedbacks import list_volunteer_feedbacks
 from app.services.organizations import get_user_memberships
@@ -53,6 +55,15 @@ async def update_my_profile(
     data: UserUpdate, db_session: DbSessionDep, user_id: CurrentUserId
 ) -> UserProfileRead:
     return await _profile_response(db_session, await update_profile(db_session, user_id, data))
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_my_account(
+    data: AccountDeletion, response: Response, db_session: DbSessionDep, user_id: CurrentUserId
+) -> None:
+    """Видалення акаунта з підтвердженням поштою; сесія завершується в тій самій відповіді."""
+    await delete_account(db_session, user_id, data.email)
+    end_session(response)
 
 
 @router.get("/me/organizations")

@@ -36,7 +36,7 @@ async def _fetch_public_stats(db_session: AsyncSession) -> PlatformStatsRead:
     row = (
         await db_session.execute(
             select(
-                _count(User).scalar_subquery().label("volunteers_count"),
+                _count(User, User.deleted_at.is_(None)).scalar_subquery().label("volunteers_count"),
                 _count(Organization, Organization.status == OrgStatusEnum.approved)
                 .scalar_subquery()
                 .label("organizations_count"),
@@ -114,7 +114,7 @@ async def _project_stats(db_session: AsyncSession) -> ProjectStats:
 async def get_admin_stats(db_session: AsyncSession) -> AdminStatsRead:
     """Показники для адмін-панелі: завжди свіжі, без кешу."""
     return AdminStatsRead(
-        users_count=await db_session.scalar(_count(User)),
+        users_count=await db_session.scalar(_count(User, User.deleted_at.is_(None))),
         organizations=await _organization_stats(db_session),
         projects=await _project_stats(db_session),
         total_hours=await db_session.scalar(select(_total_hours())),

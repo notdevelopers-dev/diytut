@@ -127,6 +127,8 @@ export const API_ERROR_CODES = [
   'attendance_volunteer_deleted',
   'not_volunteer_feedback_viewer',
   'not_volunteer_card_viewer',
+  'account_deletion_not_confirmed',
+  'owner_cannot_delete_account',
 ] as const
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]

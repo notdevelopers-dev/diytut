@@ -162,6 +162,10 @@ class ErrorCode(StrEnum):
     NOT_VOLUNTEER_FEEDBACK_VIEWER = "not_volunteer_feedback_viewer"
     NOT_VOLUNTEER_CARD_VIEWER = "not_volunteer_card_viewer"
 
+    # Видалення акаунта
+    ACCOUNT_DELETION_NOT_CONFIRMED = "account_deletion_not_confirmed"
+    OWNER_CANNOT_DELETE_ACCOUNT = "owner_cannot_delete_account"
+
 
 def api_error(
     status_code: int,
@@ -1038,4 +1042,21 @@ def not_volunteer_card_viewer() -> HTTPException:
         status.HTTP_403_FORBIDDEN,
         ErrorCode.NOT_VOLUNTEER_CARD_VIEWER,
         "You do not have permission to view this volunteer",
+    )
+
+
+def account_deletion_not_confirmed() -> HTTPException:
+    return field_error(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "email",
+        ErrorCode.ACCOUNT_DELETION_NOT_CONFIRMED,
+        "Email does not match the account",
+    )
+
+
+def owner_cannot_delete_account() -> HTTPException:
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.OWNER_CANNOT_DELETE_ACCOUNT,
+        "The owner of an organization cannot delete the account",
     )
