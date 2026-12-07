@@ -1,21 +1,10 @@
 import React, { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { KYIV_TIME_ZONE } from '@/lib/kyiv-time'
+import { formatDateTime } from '../format'
 import { useRecentLogins } from '../hooks'
 import type { LoginEvent } from '../types'
 
 const PAGE_SIZE = 10
-
-// Дні статистики бекенд рахує за київським часом, тож і час входу показуємо за ним
-const formatDateTime = (iso: string) =>
-  new Date(iso).toLocaleString('uk-UA', {
-    timeZone: KYIV_TIME_ZONE,
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
 
 const userName = (user: NonNullable<LoginEvent['user']>) =>
   [user.first_name, user.last_name].filter(Boolean).join(' ')

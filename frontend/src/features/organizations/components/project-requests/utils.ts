@@ -1,4 +1,4 @@
-import { getApiErrorMessage, getErrorStatus } from '@/lib/errors'
+import { getApiErrorMessage } from '@/lib/errors'
 import type { JoinRequestStatus } from '@/types/organization'
 import { EXPERIENCE_LABELS } from '@/features/projects/utils'
 import type {
@@ -47,29 +47,30 @@ export const acceptBlockReason = (project: ProjectDetail): string | null => {
   return null
 }
 
-/** Зрозумілі пояснення відмов бекенду (PATCH /api/join-requests/{id}) */
-export const reviewErrorText = (err: unknown): string => {
-  const detail = getApiErrorMessage(err, '')
-  if (detail.includes('no free places'))
-    return 'Вільних місць немає: заявку не прийнято. Список і місця оновлено.'
-  if (detail.includes('not open for applications'))
-    return 'Проєкт уже не приймає учасників (почався, скасований або ще чернетка).'
-  if (detail.includes('under 18'))
-    return 'Волонтерові на день проєкту ще не буде 18 років, а проєкт лише для повнолітніх.'
-  if (detail.includes('level is too low'))
-    return 'Рівень досвіду волонтера нижчий, ніж вимагає проєкт.'
-  if (detail.includes('cancelled by the volunteer'))
-    return 'Волонтер уже скасував цю заявку. Список оновлено.'
-  if (detail.includes('already been reviewed'))
-    return 'Цю заявку вже розглянув інший адміністратор. Список оновлено.'
-  if (detail.includes('blocked'))
-    return 'Організацію заблоковано, розглядати заявки не можна.'
-  const status = getErrorStatus(err)
-  if (status === 403)
-    return 'Розглядати заявки можуть лише власник і адміністратори.'
-  if (status === 404) return 'Заявку не знайдено. Список оновлено.'
-  return 'Не вдалося зберегти рішення. Спробуйте ще раз.'
-}
+/**
+ * Пояснення відмов бекенду на рішення щодо заявки на проєкт (PATCH /api/join-requests/{id}):
+ * після помилки сторінка оновлює список, тож тексти кажуть і про це.
+ */
+export const reviewErrorText = (err: unknown): string =>
+  getApiErrorMessage(err, 'Не вдалося зберегти рішення. Спробуйте ще раз.', {
+    messages: {
+      project_full:
+        'Вільних місць немає: заявку не прийнято. Список і місця оновлено.',
+      project_not_open:
+        'Проєкт уже не приймає учасників (почався, скасований або ще чернетка).',
+      applicant_not_adult:
+        'Волонтерові на день проєкту ще не буде 18 років, а проєкт лише для повнолітніх.',
+      join_request_cancelled:
+        'Волонтер уже скасував цю заявку. Список оновлено.',
+      join_request_already_reviewed:
+        'Цю заявку вже розглянув інший адміністратор. Список оновлено.',
+      organization_blocked:
+        'Організацію заблоковано, розглядати заявки не можна.',
+      not_join_request_reviewer:
+        'Розглядати заявки можуть лише учасники організації з таким правом.',
+      join_request_not_found: 'Заявку не знайдено. Список оновлено.',
+    },
+  })
 
 const LEVEL_ORDER: ExperienceLevel[] = [
   'novice',

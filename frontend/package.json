@@ -11,7 +11,9 @@
     "typecheck": "tsc -b",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check:notification-types": "node scripts/check-notification-types.mjs"
+    "check:error-codes": "node scripts/check-error-codes.mjs",
+    "check:notification-types": "node scripts/check-notification-types.mjs",
+    "check:support-constants": "node scripts/check-support-constants.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",

@@ -43,6 +43,14 @@ services:
   cloudflared:
     profiles: ["prod"]
 
+  # Локально копії не робляться; перевірити: docker compose run --rm backup once
+  backup:
+    profiles: ["backup"]
+    environment:
+      PGDATABASE: ${POSTGRES_DB:-diytut}
+      PGUSER: ${POSTGRES_USER:-diytut}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-diytut}
+
   web:
     build:
       context: ./frontend

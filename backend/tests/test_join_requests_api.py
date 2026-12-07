@@ -16,7 +16,7 @@ from app.models import (
     OrgStatusEnum,
     User,
 )
-from tests.conftest import add_org_member, org_member
+from tests.conftest import add_org_member, error_type, org_member
 
 
 def sign_in(client: TestClient, user_id: int) -> None:
@@ -193,7 +193,7 @@ def test_cannot_join_unapproved_organization(client, make_org, make_user, db, st
     response = client.post(join_url(org_id), json={})
 
     assert response.status_code == 404
-    assert response.json() == {"detail": "Organization not found"}
+    assert error_type(response) == "organization_not_found"
     assert count_requests(db) == 0
 
 
@@ -218,7 +218,7 @@ def test_duplicate_pending_request_conflicts(client, make_org, make_user, db) ->
     response = client.post(join_url(org_id), json={"message": "Ще раз"})
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "Join request to this organization is already pending"}
+    assert error_type(response) == "join_request_already_pending"
     assert count_requests(db) == 1
 
 
@@ -248,7 +248,7 @@ def test_member_cannot_join_own_organization(client, make_org, db) -> None:
     response = client.post(join_url(org_id), json={})
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "User is already a member of this organization"}
+    assert error_type(response) == "already_organization_member"
     assert count_requests(db) == 0
 
 
@@ -274,7 +274,7 @@ def test_member_of_this_organization_among_several_cannot_join(client, make_org,
     response = client.post(join_url(org_id), json={})
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "User is already a member of this organization"}
+    assert error_type(response) == "already_organization_member"
     assert count_requests(db) == 0
 
 
@@ -362,7 +362,7 @@ def test_my_request_status_without_request(client, make_org, make_user) -> None:
     response = client.get(status_url(org_id))
 
     assert response.status_code == 404
-    assert response.json() == {"detail": "Join request not found"}
+    assert error_type(response) == "join_request_not_found"
 
 
 def test_my_request_status_ignores_other_users(client, make_org, make_user) -> None:
@@ -461,7 +461,7 @@ def test_dashboard_forbidden_for_member(client, make_org, make_user, db) -> None
     response = client.get(DASHBOARD_URL)
 
     assert response.status_code == 403
-    assert response.json() == {"detail": "Only the owner or an admin can manage join requests"}
+    assert error_type(response) == "not_join_request_reviewer"
 
 
 def test_dashboard_selects_organization(client, make_org, make_user, db) -> None:
@@ -501,7 +501,7 @@ def test_dashboard_foreign_organization(client, make_org) -> None:
     response = client.get(DASHBOARD_URL, params={"organization_id": other_org})
 
     assert response.status_code == 404
-    assert response.json() == {"detail": "User does not belong to this organization"}
+    assert error_type(response) == "not_organization_member"
 
 
 def test_dashboard_without_organization(client, make_user) -> None:

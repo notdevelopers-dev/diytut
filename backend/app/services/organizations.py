@@ -248,13 +248,16 @@ async def require_permission(
     db_session: AsyncSession,
     user_id: int,
     organization_id: int | None,
-    permission: OrgPermissionEnum,
+    permission: OrgPermissionEnum | tuple[OrgPermissionEnum, ...],
     not_permitted: Callable[[], HTTPException],
     *,
     lock: bool = False,
     not_member: Callable[[], HTTPException] | None = None,
 ) -> OrganizationMember:
     """Членство користувача з правом permission в організації: єдина перевірка прав.
+
+    Кортеж прав — досить будь-якого з них (напр. список учасників для тих, хто нараховує
+    години, і тих, хто лише залишає відгуки).
 
     Без organization_id — в організації за замовчуванням. Не учасник — not_member(), а без
     нього 404, як і для неіснуючої організації; без права — not_permitted() (403).
@@ -267,7 +270,8 @@ async def require_permission(
     membership = await get_user_membership(db_session, user_id, organization_id, lock=lock)
     if membership is None:
         raise not_member() if not_member else errors.membership_not_found(organization_id)
-    if not membership.role.grants(permission):
+    permissions = (permission,) if isinstance(permission, OrgPermissionEnum) else permission
+    if not any(membership.role.grants(item) for item in permissions):
         raise not_permitted()
     if lock and membership.organization.status == OrgStatusEnum.blocked:
         raise errors.organization_blocked()

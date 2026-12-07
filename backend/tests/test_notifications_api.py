@@ -16,7 +16,7 @@ from app.models import (
     User,
 )
 from app.notifications import create_notification
-from tests.conftest import org_member
+from tests.conftest import error_type, org_member
 
 URL = "/api/notifications"
 NOW = datetime(2026, 11, 14, 12, 0, tzinfo=UTC)
@@ -330,7 +330,7 @@ def test_cannot_mark_others_notification(client, db, user_id, other_user_id) -> 
 
     # Як для неіснуючого: чужі сповіщення не видно
     assert response.status_code == 404
-    assert response.json() == {"detail": "Notification not found"}
+    assert error_type(response) == "notification_not_found"
     assert is_read(db, notification_id) is False
 
 
