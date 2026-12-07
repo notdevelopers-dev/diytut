@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import errors
+from app.db import escape_like
 from app.models import NotificationTypeEnum, OrganizationMember, OrgPermissionEnum, User
 from app.notifications import create_notification, delete_organization_notifications
 from app.services.organization_roles import check_within_actor, lock_member
@@ -18,7 +19,6 @@ from app.services.organizations import (
     require_membership,
     require_permission,
 )
-from app.services.projects import _escape_like
 
 
 def _members_query(organization_id: int, search: str | None) -> Select[tuple[OrganizationMember]]:
@@ -28,7 +28,7 @@ def _members_query(organization_id: int, search: str | None) -> Select[tuple[Org
         .where(OrganizationMember.organization_id == organization_id)
     )
     if search and search.strip():
-        pattern = f"%{_escape_like(search.strip())}%"
+        pattern = f"%{escape_like(search.strip())}%"
         query = query.where(
             or_(
                 User.first_name.ilike(pattern),

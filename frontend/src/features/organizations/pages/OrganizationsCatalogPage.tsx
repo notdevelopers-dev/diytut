@@ -57,6 +57,7 @@ const OrganizationsCatalog = () => {
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,
+    isPlaceholderData,
   } = useOrganizations({ cityId, search: query })
 
   const organizations = data?.items ?? []
@@ -181,7 +182,13 @@ const OrganizationsCatalog = () => {
         </div>
       ) : (
         <>
-          <ul className="grid grid-cols-2 gap-4 md:grid-cols-3">
+          {/* Поки йде запит за новими фільтрами, попередні картки притлумлені */}
+          <ul
+            aria-busy={isPlaceholderData}
+            className={`grid grid-cols-2 gap-4 transition-opacity md:grid-cols-3 ${
+              isPlaceholderData ? 'opacity-50' : ''
+            }`}
+          >
             {isLoading
               ? Array.from({ length: ORGANIZATIONS_PAGE_SIZE }, (_, i) => (
                   <li key={i}>

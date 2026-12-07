@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import errors, storage
+from app.db import escape_like
 from app.models import (
     AdminActionEnum,
     Attendance,
@@ -30,7 +31,6 @@ from app.services.admin import get_organization_request, lock_organization
 from app.services.admin_actions import log_organization_action, log_project_action
 from app.services.organizations import owner_ids, permitted_member_ids
 from app.services.project_join_requests import lock_project
-from app.services.projects import _escape_like
 
 # Кінець сповіщення про рішення, яке організація може оскаржити
 _QUESTIONS = f"Питання: {SUPPORT_EMAIL}."
@@ -132,7 +132,7 @@ async def list_projects(
     if organization_id is not None:
         filters.append(Project.organization_id == organization_id)
     if search and search.strip():
-        filters.append(Project.title.ilike(f"%{_escape_like(search.strip())}%"))
+        filters.append(Project.title.ilike(f"%{escape_like(search.strip())}%"))
     total = await db_session.scalar(select(func.count()).select_from(Project).where(*filters))
     projects = await db_session.scalars(
         select(Project)

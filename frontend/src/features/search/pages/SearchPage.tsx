@@ -91,12 +91,15 @@ const ErrorNotice = ({
 )
 
 const ProjectResults = ({ query }: { query: string }) => {
-  const { data, isLoading, isError, refetch } = useProjects(
+  const { data, isLoading, isPlaceholderData, isError, refetch } = useProjects(
     { query, cityId: null, categories: [] },
     PREVIEW_SIZE,
   )
-  const projects = data?.items ?? []
-  const total = isLoading || isError ? undefined : (data?.total ?? 0)
+  // Новий запит із шапки на цій самій сторінці: поки він іде, хук показує результати
+  // попереднього (keepPreviousData), а видавати їх за нові не можна
+  const isPending = isLoading || isPlaceholderData
+  const projects = isPending ? [] : (data?.items ?? [])
+  const total = isPending || isError ? undefined : (data?.total ?? 0)
 
   const { cities } = useCities()
   const cityNames = useMemo(
@@ -129,11 +132,11 @@ const ProjectResults = ({ query }: { query: string }) => {
     >
       {isError ? (
         <ErrorNotice what="проєкти" onRetry={() => void refetch()} />
-      ) : !isLoading && projects.length === 0 ? (
+      ) : !isPending && projects.length === 0 ? (
         <Notice>Проєктів за цим запитом не знайдено.</Notice>
       ) : (
         <ul className={gridClass}>
-          {isLoading
+          {isPending
             ? Array.from({ length: 3 }, (_, i) => (
                 <li key={i}>
                   <ProjectCardSkeleton />
@@ -164,12 +167,12 @@ const ProjectResults = ({ query }: { query: string }) => {
 }
 
 const OrganizationResults = ({ search }: { search: string }) => {
-  const { data, isLoading, isError, refetch } = useOrganizations(
-    { cityId: null, search },
-    PREVIEW_SIZE,
-  )
-  const organizations = data?.items ?? []
-  const total = isLoading || isError ? undefined : (data?.total ?? 0)
+  const { data, isLoading, isPlaceholderData, isError, refetch } =
+    useOrganizations({ cityId: null, search }, PREVIEW_SIZE)
+  // Як і в проєктах: результатів попереднього запиту не показуємо
+  const isPending = isLoading || isPlaceholderData
+  const organizations = isPending ? [] : (data?.items ?? [])
+  const total = isPending || isError ? undefined : (data?.total ?? 0)
 
   const { cities } = useCities()
   const cityNames = useMemo(
@@ -193,11 +196,11 @@ const OrganizationResults = ({ search }: { search: string }) => {
     >
       {isError ? (
         <ErrorNotice what="організації" onRetry={() => void refetch()} />
-      ) : !isLoading && organizations.length === 0 ? (
+      ) : !isPending && organizations.length === 0 ? (
         <Notice>Організацій за цим запитом не знайдено.</Notice>
       ) : (
         <ul className={gridClass}>
-          {isLoading
+          {isPending
             ? Array.from({ length: 3 }, (_, i) => (
                 <li key={i}>
                   <OrganizationCardSkeleton />
