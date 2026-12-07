@@ -8,7 +8,7 @@ import { ConfirmDialog } from '@/components/ui'
 import { useAuth } from '@/features/auth/hooks'
 import { CityCombobox } from '@/features/cities/components/CityCombobox'
 import { useCities } from '@/features/cities/hooks'
-import { canEditOrganization } from '@/features/organizations/utils'
+import { canManageProjects } from '@/features/organizations/utils'
 import { useActiveOrganization } from '@/features/users/profileMode'
 import { useDebounce } from '@/hooks/useDebounce'
 import {
@@ -482,7 +482,7 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
   const tagInputId = useId()
   const photoInputId = useId()
 
-  const canCreate = canEditOrganization(organization)
+  const canCreate = canManageProjects(organization)
   // Публікувати можуть лише підтверджені організації, а чернетки — будь-які
   const canPublish = organization?.status === 'approved'
   // Фото бекенд приймає теж лише від підтверджених організацій
@@ -780,14 +780,14 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
     )
   }
 
-  // Форма лише для власника чи адміністратора організації
+  // Форма лише для учасника з правом manage_projects
   if (!canCreate) {
     const action = isEdit ? 'змінювати' : 'створювати'
     const reason = !organization
       ? 'У вас ще немає організації. Створіть її, щоб публікувати проєкти.'
       : organization.status === 'blocked'
         ? `Вашу організацію заблоковано, тому ${action} проєкти не можна.`
-        : `${action[0].toUpperCase()}${action.slice(1)} проєкти можуть лише власник або адміністратор організації.`
+        : `${action[0].toUpperCase()}${action.slice(1)} проєкти можуть учасники організації з правом керувати проєктами.`
     return (
       <div className="mx-auto w-full max-w-xl p-4 text-black">
         <div

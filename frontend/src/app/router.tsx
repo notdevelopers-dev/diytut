@@ -15,6 +15,7 @@ import {
   OrganizationDashboardPage,
   OrganizationsCatalogPage,
   OrganizationViewPage,
+  OrganizationRolesPage,
   ProjectAttendancesPage,
   ProjectJoinRequestsPage,
 } from '@/features/organizations'
@@ -71,6 +72,14 @@ export const AppRoutes = () => (
         }
       />
       {/* Заявки на проєкт (SCRUM-164); сюди ведуть і сповіщення (notifications/paths.ts) */}
+      <Route
+        path="/organization/roles"
+        element={
+          <OrgRoute>
+            <OrganizationRolesPage />
+          </OrgRoute>
+        }
+      />
       <Route
         path="/organization/projects/:id/join-requests"
         element={
