@@ -2,6 +2,7 @@ import { apiClient } from '@/lib/api-client'
 import type { Page } from '@/types/common'
 import type { JoinRequest, JoinRequestStatus } from '@/types/organization'
 import type {
+  Attendance,
   CategoryItem,
   ExperienceLevel,
   MyProjectJoinRequest,
@@ -10,6 +11,8 @@ import type {
   ProjectDetail,
   ProjectJoinRequest,
   ProjectJoinRequestStatus,
+  ProjectParticipantAttendance,
+  TagSuggestion,
 } from '@/types/project'
 
 export interface FetchProjectsParams {
@@ -178,4 +181,183 @@ export const createProject = async (
 ): Promise<Project> => {
   const { data } = await apiClient.post<Project>('/projects', payload)
   return data
+}
+
+/**
+ * Підказки хештегів за початком q (без «#»; порожній — найпопулярніші). Лише хештеги
+ * проєктів каталогу, популярні першими
+ */
+export const fetchTagSuggestions = async (
+  q: string,
+  limit = 8,
+): Promise<TagSuggestion[]> => {
+  const { data } = await apiClient.get<TagSuggestion[]>('/projects/tags', {
+    params: { ...(q ? { q } : {}), limit },
+  })
+  return data
+}
+
+/** Додати або замінити обкладинку проєкту: JPEG, PNG чи WebP до 10 МБ, від 800×400 px */
+export const uploadProjectPhoto = async (
+  projectId: number,
+  file: File,
+): Promise<ProjectDetail> => {
+  const body = new FormData()
+  body.append('file', file)
+  // Явний multipart: інакше типовий для apiClient application/json змусив би axios
+  // перетворити FormData на JSON. Межу (boundary) браузер допише сам
+  const { data } = await apiClient.post<ProjectDetail>(
+    `/projects/${projectId}/photo`,
+    body,
+    { headers: { 'Content-Type': 'multipart/form-data' } },
+  )
+  return data
+}
+
+/**
+ * Зміна проєкту (PATCH /projects/{id}): лише передані поля. null стирає поле, яке в
+ * чернетці може бути порожнім (description, starts_at, ends_at, city_id, address,
+ * capacity, volunteer_hours)
+ */
+export type ProjectPatch = {
+  [K in keyof Omit<ProjectPayload, 'organization_id' | 'status'>]?:
+    ProjectPayload[K] | null
+}
+
+export const updateProject = async (
+  projectId: number,
+  patch: ProjectPatch,
+): Promise<ProjectDetail> => {
+  const { data } = await apiClient.patch<ProjectDetail>(
+    `/projects/${projectId}`,
+    patch,
+  )
+  return data
+}
+
+/**
+ * Опублікувати чернетку: повна перевірка полів, як під час створення опублікованого
+ * проєкту. Бракує полів — 422 з помилками полів, і чернетка лишається чернеткою
+ */
+export const publishProject = async (
+  projectId: number,
+): Promise<ProjectDetail> => {
+  const { data } = await apiClient.post<ProjectDetail>(
+    `/projects/${projectId}/publish`,
+  )
+  return data
+}
+
+/** Прибрати обкладинку; проєкт без фото — не помилка */
+export const deleteProjectPhoto = async (
+  projectId: number,
+): Promise<ProjectDetail> => {
+  const { data } = await apiClient.delete<ProjectDetail>(
+    `/projects/${projectId}/photo`,
+  )
+  return data
+}
+
+/** Скільки учасників на сторінці підтвердження за раз */
+export const ATTENDANCES_PAGE_SIZE = 100
+
+/** Найбільший пакет підтвердження, який приймає бекенд (MAX_ATTENDANCE_BATCH) */
+export const MAX_ATTENDANCE_BATCH = 100
+
+/**
+ * Схвалені учасники проєкту зі станом участі, давніші заявки спершу. Лише з правом
+ * credit_hours; загальної кількості бекенд не віддає
+ */
+export const fetchProjectAttendances = async (
+  projectId: number,
+  offset: number,
+): Promise<ProjectParticipantAttendance[]> => {
+  const { data } = await apiClient.get<ProjectParticipantAttendance[]>(
+    `/projects/${projectId}/attendances`,
+    { params: { limit: ATTENDANCES_PAGE_SIZE, offset } },
+  )
+  return data
+}
+
+/** Години як їх приймає бекенд: рядок з крапкою, напр. "2.5"; "0" — не прийшов */
+export interface AttendanceEntry {
+  user_id: number
+  hours: string
+}
+
+/**
+ * Частину пакетів збережено, а наступний бекенд відхилив: `saved` уже підтверджено,
+ * `failure` — помилка запиту, що не пройшов
+ */
+export class PartialAttendanceError extends Error {
+  readonly saved: Attendance[]
+  readonly failure: unknown
+
+  constructor(saved: Attendance[], failure: unknown) {
+    super('Attendance batch partially saved')
+    this.saved = saved
+    this.failure = failure
+  }
+}
+
+/**
+ * Підтвердити участь після завершення події. Бекенд приймає пакет з 1–100 волонтерів і
+ * зберігає його повністю або ніяк (уже підтверджений хоч один — 409
+ * attendance_already_confirmed), тож більший список надсилається частинами по 100. Якщо
+ * впала не перша частина — PartialAttendanceError зі збереженими записами
+ */
+export const confirmAttendances = async (
+  projectId: number,
+  entries: AttendanceEntry[],
+): Promise<Attendance[]> => {
+  const saved: Attendance[] = []
+  for (let start = 0; start < entries.length; start += MAX_ATTENDANCE_BATCH) {
+    try {
+      const { data } = await apiClient.post<Attendance[]>(
+        `/projects/${projectId}/attendances`,
+        { entries: entries.slice(start, start + MAX_ATTENDANCE_BATCH) },
+      )
+      saved.push(...data)
+    } catch (error) {
+      if (saved.length === 0) throw error
+      throw new PartialAttendanceError(saved, error)
+    }
+  }
+  return saved
+}
+
+/** Виправити години вже підтвердженої участі (зокрема 0 → прийшов) */
+export const updateAttendance = async (
+  projectId: number,
+  userId: number,
+  hours: string,
+): Promise<Attendance> => {
+  const { data } = await apiClient.patch<Attendance>(
+    `/projects/${projectId}/attendances/${userId}`,
+    { hours },
+  )
+  return data
+}
+
+/** Відгук організації про волонтера (target = "volunteer"); коментар необов'язковий */
+export interface VolunteerFeedbackInput {
+  attendanceId: number
+  rating: number
+  comment: string
+}
+
+/**
+ * Залишити відгук про волонтера після нарахування годин (R-28): лише за `hours > 0` і з
+ * правом `leave_reviews`. Повторний — 409 feedback_already_exists
+ */
+export const createVolunteerFeedback = async ({
+  attendanceId,
+  rating,
+  comment,
+}: VolunteerFeedbackInput): Promise<void> => {
+  await apiClient.post(`/attendances/${attendanceId}/feedback`, {
+    target: 'volunteer',
+    rating,
+    comment: comment.trim() || null,
+  })
 }

@@ -1120,3 +1120,70 @@ def test_review_available_skips_organizer_about_own_attendance(
         db, NotificationTypeEnum.volunteer_review_available, event["admin"]
     )
     assert "«Прибирання парку»: 2." in admin_notif.message
+
+
+def test_list_marks_participants_with_volunteer_feedback(client: TestClient, event) -> None:
+    sign_in(client, event["owner"])
+    created = confirm(
+        client,
+        event["project"],
+        {"user_id": event["alice"], "hours": "2"},
+        {"user_id": event["bob"], "hours": "2"},
+    ).json()
+    attendance_ids = {row["user_id"]: row["id"] for row in created}
+    url = f"/api/projects/{event['project']}/attendances"
+    feedback = {"target": "volunteer", "rating": 5}
+    response = client.post(
+        f"/api/attendances/{attendance_ids[event['alice']]}/feedback", json=feedback
+    )
+    assert response.status_code == 201
+    # Відгук волонтера про проєкт — інша сторона: прапорець не про нього
+    sign_in(client, event["bob"])
+    project_feedback = {"target": "project", "rating": 4}
+    response = client.post(
+        f"/api/attendances/{attendance_ids[event['bob']]}/feedback", json=project_feedback
+    )
+    assert response.status_code == 201
+
+    sign_in(client, event["owner"])
+    rows = {row["user"]["id"]: row for row in client.get(url).json()}
+
+    assert rows[event["alice"]]["has_volunteer_feedback"] is True
+    assert rows[event["bob"]]["has_volunteer_feedback"] is False
+    assert rows[event["carol"]]["has_volunteer_feedback"] is False
+
+
+def test_list_is_open_to_a_reviewer_who_cannot_credit_hours(
+    client: TestClient, db, event, make_user
+) -> None:
+    reviewer_id = make_user()
+
+    async def add_reviewer(session) -> None:
+        role = OrganizationRole(
+            organization_id=event["org"],
+            name="Рецензент",
+            permissions=[OrgPermissionEnum.leave_reviews.value],
+        )
+        session.add(role)
+        await session.flush()
+        session.add(
+            OrganizationMember(organization_id=event["org"], user_id=reviewer_id, role_id=role.id)
+        )
+
+    db(add_reviewer)
+    # Участь Боба вже підтвердив власник: рецензент не має виправляти й години
+    sign_in(client, event["owner"])
+    assert (
+        confirm(client, event["project"], {"user_id": event["bob"], "hours": "2"}).status_code
+        == 201
+    )
+    sign_in(client, reviewer_id)
+
+    # Сповіщення volunteer_review_available веде сюди: список видно, а змінювати участь — ні
+    response = client.get(f"/api/projects/{event['project']}/attendances")
+    assert response.status_code == 200
+    assert len(response.json()) == 3
+    denied = confirm(client, event["project"], {"user_id": event["alice"], "hours": "2"})
+    assert denied.status_code == 403
+    denied_fix = correct(client, event["project"], event["bob"], "3")
+    assert denied_fix.status_code == 403

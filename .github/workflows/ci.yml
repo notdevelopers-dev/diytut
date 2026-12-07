@@ -79,6 +79,8 @@ jobs:
       - run: npm run check:notification-types
       # Коди помилок фронтенду збігаються з ErrorCode бекенду
       - run: npm run check:error-codes
+      # Пошта підтримки й строк перевірки збігаються з app/notifications.py
+      - run: npm run check:support-constants
       - run: npm run build
 
   docker:

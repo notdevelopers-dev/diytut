@@ -1,9 +1,9 @@
-import avatarIcon from '@/assets/icons/menu/avatar.svg'
 import { EXPERIENCE_LABELS } from '@/features/projects/utils'
 import type { ProjectJoinRequest } from '@/types/project'
 import { applicantName, formatDateTime } from '../dashboard/format'
 import { InfoPill } from '../dashboard/shared'
 import { formatHours, REQUEST_STATUS_META } from './utils'
+import { UserAvatar } from '@/components/ui/UserAvatar'
 
 export type PendingAction = 'accept' | 'reject' | 'ignore' | null
 
@@ -55,13 +55,7 @@ export const ProjectRequestCard = ({
       {/* Волонтер: аватар і «пігулки», як у макеті */}
       <div className="flex min-w-0 flex-col gap-1.5 md:w-[250px] md:shrink-0">
         <div className="flex items-center gap-2">
-          <img
-            src={avatarIcon}
-            alt=""
-            width={54}
-            height={54}
-            className="shrink-0"
-          />
+          <UserAvatar userId={request.user.id} size={54} />
           <div className="flex min-w-0 flex-col gap-1">
             <InfoPill className="h-6 text-sm">{name}</InfoPill>
             <InfoPill className="h-5 text-xs">{subtitle || '—'}</InfoPill>

@@ -249,6 +249,9 @@ export const HomePage = () => {
           Часті запитання
         </h2>
         <Accordion items={FAQ_ITEMS} />
+        <Link to="/faq" className="w-fit text-main underline">
+          Усі запитання
+        </Link>
       </Section>
     </div>
   )

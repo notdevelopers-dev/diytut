@@ -132,11 +132,18 @@ async def list_my_organization_projects(
     membership: CurrentMembership,
     # Без статусу — усі: чернетки, опубліковані, завершені й скасовані
     status: ProjectStatusEnum | None = None,
+    # Пошук за підрядком назви
+    search: Annotated[str | None, Query(max_length=200)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> ProjectPage:
     projects, total = await projects_service.list_organization_projects(
-        db_session, membership.organization_id, status=status, limit=limit, offset=offset
+        db_session,
+        membership.organization_id,
+        status=status,
+        search=search,
+        limit=limit,
+        offset=offset,
     )
     # Кабінет бачать лише учасники організації, тож точні час і місце показуємо (R-22)
     return ProjectPage(

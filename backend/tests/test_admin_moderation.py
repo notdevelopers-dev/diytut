@@ -791,6 +791,32 @@ def test_admin_lists_all_projects(
     assert (paged["total"], [i["id"] for i in paged["items"]]) == (3, [published_id])
 
 
+def test_admin_sees_which_projects_can_be_hidden(
+    client: TestClient, make_project, admin_id: int
+) -> None:
+    # Подія минула, але в БД проєкт опублікований: API віддає completed, а приховати його можна
+    ended_id = make_project(starts_at=datetime.now(UTC) - timedelta(days=2))
+    published_id = make_project()
+    completed_id = make_project(
+        status=ProjectStatusEnum.completed, starts_at=datetime.now(UTC) - timedelta(days=5)
+    )
+    hidden_id = make_project(status=ProjectStatusEnum.hidden)
+    draft_id = make_project(status=ProjectStatusEnum.draft)
+
+    items = client.get("/api/admin/projects").json()["items"]
+
+    assert {item["id"]: (item["status"], item["can_hide"]) for item in items} == {
+        ended_id: ("completed", True),
+        published_id: ("published", True),
+        completed_id: ("completed", False),
+        hidden_id: ("hidden", False),
+        draft_id: ("draft", False),
+    }
+    response = hide(client, ended_id)
+    assert response.status_code == 200
+    assert (response.json()["status"], response.json()["can_hide"]) == ("hidden", False)
+
+
 def test_admin_filters_projects_by_organization(
     client: TestClient, db, city_id: int, org, make_project, admin_id: int
 ) -> None:

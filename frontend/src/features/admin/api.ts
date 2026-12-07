@@ -1,8 +1,13 @@
 import { apiClient } from '@/lib/api-client'
 import type { OrgStatus } from '@/types/common'
 import type {
+  AdminProject,
+  AdminProjectPage,
+  AdminProjectStatus,
   LoginEventPage,
   LoginStats,
+  ModerationRequest,
+  ModerationRevert,
   OrganizationRequest,
   OrganizationRequestPage,
   OrganizationReview,
@@ -34,6 +39,94 @@ export const reviewOrganizationRequest = async (
   const { data } = await apiClient.post<OrganizationRequest>(
     `/admin/organizations/${id}/review`,
     review,
+  )
+  return data
+}
+
+/** approved → blocked: проєкти організації зникають із каталогу, власник отримує причину */
+export const blockOrganization = async (
+  id: number,
+  body: ModerationRequest,
+): Promise<OrganizationRequest> => {
+  const { data } = await apiClient.post<OrganizationRequest>(
+    `/admin/organizations/${id}/block`,
+    body,
+  )
+  return data
+}
+
+/** blocked → approved; коментар необов'язковий */
+export const unblockOrganization = async (
+  id: number,
+  body: ModerationRevert,
+): Promise<OrganizationRequest> => {
+  const { data } = await apiClient.post<OrganizationRequest>(
+    `/admin/organizations/${id}/unblock`,
+    body,
+  )
+  return data
+}
+
+export interface FetchAdminProjectsParams {
+  /** Без статусу — проєкти з будь-яким статусом, зокрема чернетки й приховані */
+  status?: AdminProjectStatus
+  organization_id?: number
+  /** Частина назви; порожній рядок бекенд ігнорує */
+  search?: string
+  limit?: number
+  offset?: number
+}
+
+/** Усі проєкти платформи, нові першими */
+export const fetchAdminProjects = async (
+  params: FetchAdminProjectsParams = {},
+): Promise<AdminProjectPage> => {
+  const { data } = await apiClient.get<AdminProjectPage>('/admin/projects', {
+    params,
+  })
+  return data
+}
+
+/** published → hidden: проєкт зникає з публічних місць, організація не може його змінювати */
+export const hideProject = async (
+  id: number,
+  body: ModerationRequest,
+): Promise<AdminProject> => {
+  const { data } = await apiClient.post<AdminProject>(
+    `/admin/projects/${id}/hide`,
+    body,
+  )
+  return data
+}
+
+/** hidden → published; коментар необов'язковий */
+export const unhideProject = async (
+  id: number,
+  body: ModerationRevert,
+): Promise<AdminProject> => {
+  const { data } = await apiClient.post<AdminProject>(
+    `/admin/projects/${id}/unhide`,
+    body,
+  )
+  return data
+}
+
+/** Видаляє проєкт назавжди разом із заявками, участю й відгуками; причина — у тілі DELETE */
+export const deleteProject = async (
+  id: number,
+  body: ModerationRequest,
+): Promise<void> => {
+  await apiClient.delete(`/admin/projects/${id}`, { data: body })
+}
+
+/** Прибирає обкладинку проєкту; причина — у тілі DELETE */
+export const removeProjectPhoto = async (
+  id: number,
+  body: ModerationRequest,
+): Promise<AdminProject> => {
+  const { data } = await apiClient.delete<AdminProject>(
+    `/admin/projects/${id}/photo`,
+    { data: body },
   )
   return data
 }

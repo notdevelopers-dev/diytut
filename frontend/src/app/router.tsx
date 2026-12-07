@@ -15,15 +15,16 @@ import {
   OrganizationDashboardPage,
   OrganizationsCatalogPage,
   OrganizationViewPage,
+  ProjectAttendancesPage,
   ProjectJoinRequestsPage,
 } from '@/features/organizations'
 import {
   CreateProjectPage,
+  EditProjectPage,
   MyApplicationsPage,
   ProjectsCatalogPage,
   ProjectViewPage,
 } from '@/features/projects'
-import { EditProjectPage } from '@/features/projects/pages/EditProjectPage'
 import { NotificationsPage } from '@/features/notifications'
 import { StaticPage } from '@/features/static-pages'
 import { ProfilePage } from '@/features/users'
@@ -77,12 +78,12 @@ export const AppRoutes = () => (
           </OrgRoute>
         }
       />
-      {/* Редагування й скасування проєкту (форма FE-202 у режимі редагування) */}
+      {/* Підтвердження участі й години (SCRUM-162); сюди ведуть і сповіщення */}
       <Route
-        path="/organization/projects/:id/edit"
+        path="/organization/projects/:id/attendances"
         element={
           <OrgRoute>
-            <EditProjectPage />
+            <ProjectAttendancesPage />
           </OrgRoute>
         }
       />
@@ -96,6 +97,16 @@ export const AppRoutes = () => (
         element={
           <ProtectedRoute>
             <CreateProjectPage />
+          </ProtectedRoute>
+        }
+      />
+      {/* Редагування чернетки з публікацією (SCRUM-160), опублікованого проєкту й його
+          скасування (SCRUM-161) */}
+      <Route
+        path="/organization/projects/:id/edit"
+        element={
+          <ProtectedRoute>
+            <EditProjectPage />
           </ProtectedRoute>
         }
       />

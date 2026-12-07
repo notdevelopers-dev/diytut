@@ -4,7 +4,6 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { SiteFooter } from '@/app/layouts/SiteFooter'
 import clockIcon from '@/assets/icons/clock.svg'
 import addOrganizationIcon from '@/assets/icons/menu/add-organization.svg'
-import avatarIcon from '@/assets/icons/menu/avatar.svg'
 import closeIcon from '@/assets/icons/menu/close.svg'
 import logoutIcon from '@/assets/icons/menu/logout.svg'
 import organizationIcon from '@/assets/icons/menu/organization.svg'
@@ -16,7 +15,7 @@ import { NotificationBell } from '@/features/notifications'
 import { useAuth } from '@/features/auth/hooks'
 import {
   canEditOrganization,
-  getOrgRoleLabel,
+  getMembershipRoleLabel,
   getOrgStatusLabel,
 } from '@/features/organizations/utils'
 import {
@@ -26,6 +25,7 @@ import {
   useActiveOrganization,
   useProfileMode,
 } from '@/features/users/profileMode'
+import { UserAvatar } from '@/components/ui/UserAvatar'
 
 /** Пункт меню: широка кнопка з іконкою в блакитному квадратику й стрілкою праворуч */
 const MenuItem = ({
@@ -209,13 +209,24 @@ export const RootLayout = () => {
                   title={isOrgMode ? 'Кабінет організації' : 'Мій профіль'}
                   className="flex shrink-0 rounded-full transition-transform hover:scale-105 active:scale-95"
                 >
-                  <img
-                    src={avatarIcon}
-                    alt=""
-                    width={54}
-                    height={54}
-                    className="size-11 sm:size-[54px]"
-                  />
+                  {/* У режимі організації — її іконка, як у картці меню, а не особистий аватар */}
+                  {isOrgMode ? (
+                    <span className="flex size-11 items-center justify-center rounded-full bg-main sm:size-[54px]">
+                      <img
+                        src={organizationIcon}
+                        alt=""
+                        width={30}
+                        height={30}
+                        className="size-6 brightness-0 invert sm:size-[30px]"
+                      />
+                    </span>
+                  ) : (
+                    <UserAvatar
+                      userId={user?.id}
+                      size={54}
+                      className="size-11 sm:size-[54px]"
+                    />
+                  )}
                 </Link>
                 {/* Жовта кнопка трьох рисочок (☰) */}
                 <button
@@ -363,7 +374,7 @@ export const RootLayout = () => {
                       {org.name}
                     </span>
                     <span className="truncate text-sm text-ink-muted">
-                      {getOrgRoleLabel(org.role)}
+                      {getMembershipRoleLabel(org)}
                       {getOrgStatusLabel(org.status) &&
                         ` · ${getOrgStatusLabel(org.status)}`}
                     </span>
@@ -397,7 +408,7 @@ export const RootLayout = () => {
                       key={o.id}
                       icon={organizationIcon}
                       label={o.name}
-                      note={`Переключитися · ${getOrgRoleLabel(o.role)}`}
+                      note={`Переключитися · ${getMembershipRoleLabel(o)}`}
                       onClick={() => openOrganization(o.id)}
                     />
                   ))}
@@ -439,13 +450,7 @@ export const RootLayout = () => {
               <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 py-6">
                 {/* Картка користувача */}
                 <div className="flex items-center gap-4 rounded-2xl border-2 border-[#DCECFF] bg-white p-4">
-                  <img
-                    src={avatarIcon}
-                    alt=""
-                    width={56}
-                    height={56}
-                    className="shrink-0"
-                  />
+                  <UserAvatar userId={user?.id} size={56} />
                   <div className="flex min-w-0 flex-col gap-1">
                     <span className="truncate text-lg font-semibold text-black">
                       {user?.name ?? 'Користувач'}
@@ -500,7 +505,7 @@ export const RootLayout = () => {
                         }
                         note={
                           organizations.length > 1
-                            ? `Переключитися · ${getOrgRoleLabel(o.role)}`
+                            ? `Переключитися · ${getMembershipRoleLabel(o)}`
                             : o.name
                         }
                         onClick={() => openOrganization(o.id)}
