@@ -75,6 +75,7 @@ export const ProjectReviewForm = ({
   const create = useCreateProjectFeedback()
   const shown = hovered || rating
   const firstStarRef = useRef<HTMLButtonElement>(null)
+  const formRef = useRef<HTMLFormElement>(null)
 
   // Фокус одразу у вікні (на першій зірці), а після закриття — знову на кнопці, що
   // відкрила форму, як у ConfirmDialog. Якщо її вже немає — на запасний елемент, щоб
@@ -85,12 +86,25 @@ export const ProjectReviewForm = ({
         ? document.activeElement
         : null
     const fallback = fallbackFocusRef?.current ?? null
+    const form = formRef.current
     firstStarRef.current?.focus()
     return () => {
+      // Фокус уже перенесли свідомо кудись поза форму (після відгуку — leaveForm):
+      // не чіпаємо. Фокус у формі чи на <body> (форму прибрано) — повертаємо
+      const current = document.activeElement
+      if (current && current !== document.body && !form?.contains(current))
+        return
       if (opener?.isConnected) opener.focus()
       else if (fallback?.isConnected) fallback.focus()
     }
   }, [fallbackFocusRef])
+
+  // Відгук залишено: кнопка, що відкрила форму, зараз зникне (одразу чи після
+  // перечитування участі), тож фокус — одразу на запасний елемент
+  const leaveForm = () => {
+    fallbackFocusRef?.current?.focus()
+    onClose()
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -110,13 +124,13 @@ export const ProjectReviewForm = ({
       {
         onSuccess: () => {
           showToast('Дякуємо за відгук!')
-          onClose()
+          leaveForm()
         },
         onError: (error) => {
           // Відгук уже є — закриваємо: картка покаже «Відгук залишено»
           if (hasApiError(error, 'feedback_already_exists')) {
             showToast(feedbackErrorText(error), 'error')
-            onClose()
+            leaveForm()
           }
         },
       },
@@ -131,6 +145,7 @@ export const ProjectReviewForm = ({
       }}
     >
       <form
+        ref={formRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
