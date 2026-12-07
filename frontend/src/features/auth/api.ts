@@ -46,6 +46,11 @@ export interface RegistrationPayload {
   gender: 'prefer_not_to_say' | 'female' | 'male'
   city_id: number
   bio: string | null
+  /** Згода батьків чи опікунів: обов'язкова для 14–17 років (R-06) */
+  parental_consent: boolean
+  /** Згоди з умовами користування й на обробку персональних даних: обов'язкові (R-05) */
+  terms_consent: boolean
+  personal_data_consent: boolean
 }
 
 export const fetchMe = async (): Promise<MeResponse> => {
