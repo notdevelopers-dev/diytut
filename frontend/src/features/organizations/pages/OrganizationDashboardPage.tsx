@@ -152,6 +152,19 @@ export const OrganizationDashboardPage = () => {
 
   /** Дія на картці: чернетку редагують, на опублікований розглядають заявки */
   const projectAction = (project: Project) => {
+    // Прихований проєкт змінювати не можна: на картці лише причина від адміністратора
+    if (project.status === 'hidden') {
+      return project.hidden_reason ? (
+        <p
+          data-testid="project-hidden-reason"
+          className="rounded-[5px] bg-[#F7FBFF] px-2 py-1 text-[11px] break-words whitespace-pre-line text-black"
+        >
+          Причина: {project.hidden_reason}
+        </p>
+      ) : (
+        <span />
+      )
+    }
     if (project.status === 'draft') {
       return canEditProjects ? (
         <Link
