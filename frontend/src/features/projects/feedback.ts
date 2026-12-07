@@ -121,6 +121,12 @@ export const useCreateProjectFeedback = () => {
     },
     onError: (error, { attendanceId }) => {
       if (hasApiError(error, 'feedback_already_exists')) markLeft(attendanceId)
+      // Години тим часом виправили на 0: перечитуємо історію, і кнопка зникне
+      if (hasApiError(error, 'feedback_requires_hours')) {
+        void queryClient.invalidateQueries({
+          queryKey: ['users', 'me', 'hours'],
+        })
+      }
     },
   })
 }
