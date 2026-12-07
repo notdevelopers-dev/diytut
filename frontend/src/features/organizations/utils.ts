@@ -35,13 +35,21 @@ type MembershipRights =
   { permissions?: OrgPermission[]; status?: OrgStatus } | null | undefined
 
 /**
- * Чи можна редагувати профіль організації (PATCH /organizations/me). Повторює перевірку
- * бекенду: право edit_organization і не заблокована організація. Права — за permissions,
- * а не за ключем ролі: власна роль може мати право, а в адміністратора його можуть забрати
+ * Чи можна в організації дію з правом permission. Повторює перевірку бекенду
+ * (require_permission з lock): є право і організацію не заблоковано. Права — за
+ * permissions, а не за ключем ролі: власна роль може мати право, а в адміністратора
+ * його можуть забрати
  */
+const canChange = (org: MembershipRights, permission: OrgPermission) =>
+  Boolean(org?.permissions?.includes(permission)) && org?.status !== 'blocked'
+
+/** Чи можна редагувати профіль організації (PATCH /organizations/me) */
 export const canEditOrganization = (org: MembershipRights): boolean =>
-  Boolean(org?.permissions?.includes('edit_organization')) &&
-  org?.status !== 'blocked'
+  canChange(org, 'edit_organization')
+
+/** Чи можна створювати й редагувати проєкти організації */
+export const canManageProjects = (org: MembershipRights): boolean =>
+  canChange(org, 'manage_projects')
 
 /** Назви полів форми організації для помилок бекенду поза полем (getApiErrorMessage) */
 export const ORGANIZATION_FIELD_LABELS: Partial<Record<string, string>> = {

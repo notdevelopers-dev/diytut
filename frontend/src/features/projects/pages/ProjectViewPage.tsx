@@ -132,8 +132,8 @@ export const ProjectViewPage = () => {
   // Точні час і місце (R-22) бекенд віддає лише учасникам організації й прийнятим
   // волонтерам; решті — null і details_hidden
   const showDetails = !project.details_hidden
-  const isOrganizer =
-    membership?.role === 'owner' || membership?.role === 'admin'
+  // Хто розглядає заявки, той не подає їх сам (бекенд: organizer_cannot_apply)
+  const isOrganizer = hasOrgPermission(membership, 'review_requests')
   // Участь і години: з правом нараховувати години або залишати відгуки про волонтерів
   const canOpenAttendances =
     hasOrgPermission(membership, 'credit_hours') ||
