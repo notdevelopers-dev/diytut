@@ -6,11 +6,12 @@ import {
   getOrgStatusLabel,
 } from '@/features/organizations/utils'
 import { useMyCompletedProjects } from '../hooks'
-
-const blockClass =
-  'flex flex-col gap-3 rounded-lg border border-[#DCECFF] bg-[#F7FBFF] p-4'
-const chipClass =
-  'inline-flex h-6 items-center rounded-full border border-[#DCECFF] bg-white px-3 text-xs text-black'
+import {
+  profileCard,
+  profileCardTitle,
+  profileChip,
+  profileList,
+} from './profileStyles'
 
 /** "2026-12-01" → "01.12.2026" (день уже за київським часом) */
 const formatDay = (day: string | null) => {
@@ -24,8 +25,8 @@ const formatHours = (hours: string) =>
 
 const BlockSkeleton = () => (
   <div className="flex animate-pulse flex-col gap-2" aria-busy="true">
-    <div className="h-11 rounded-[5px] bg-[#DCECFF]" />
-    <div className="h-11 rounded-[5px] bg-[#DCECFF]" />
+    <div className="h-10 rounded-[5px] bg-[#DCECFF]" />
+    <div className="h-10 rounded-[5px] bg-[#DCECFF]" />
   </div>
 )
 
@@ -37,8 +38,8 @@ export const MyOrganizationsBlock = () => {
   const { data, isLoading, isFetching, refetch } = useMyOrganizations(true)
 
   return (
-    <section aria-labelledby="my-organizations-title" className={blockClass}>
-      <h2 id="my-organizations-title" className="text-lg font-bold text-black">
+    <section aria-labelledby="my-organizations-title" className={profileCard}>
+      <h2 id="my-organizations-title" className={profileCardTitle}>
         Мої організації
       </h2>
       {isLoading ? (
@@ -61,32 +62,32 @@ export const MyOrganizationsBlock = () => {
           </Link>
         </p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className={`-my-2 ${profileList}`}>
           {data.map((org) => {
             const statusLabel = getOrgStatusLabel(org.status)
             return (
               <li
                 key={org.id}
                 data-testid="my-organization"
-                className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[5px] border border-[#DCECFF] bg-white px-3 py-2"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5"
               >
                 {org.status === 'approved' ? (
                   <Link
                     to={`/organizations/${org.id}`}
-                    className="min-w-0 font-medium break-words text-black underline hover:text-main"
+                    className="min-w-0 flex-1 font-medium break-words text-black no-underline hover:text-main hover:underline"
                   >
                     {org.name}
                   </Link>
                 ) : (
-                  <span className="min-w-0 font-medium break-words text-black">
+                  <span className="min-w-0 flex-1 font-medium break-words text-black">
                     {org.name}
                   </span>
                 )}
-                <span className={`${chipClass} bg-[#DCECFF]`}>
+                <span className={profileChip.role}>
                   {org.role_name ?? getOrgRoleLabel(org.role)}
                 </span>
                 {org.status !== 'approved' && statusLabel && (
-                  <span className={chipClass}>{statusLabel}</span>
+                  <span className={profileChip.plain}>{statusLabel}</span>
                 )}
               </li>
             )
@@ -114,11 +115,8 @@ export const CompletedProjectsBlock = () => {
   } = useMyCompletedProjects()
 
   return (
-    <section aria-labelledby="completed-projects-title" className={blockClass}>
-      <h2
-        id="completed-projects-title"
-        className="text-lg font-bold text-black"
-      >
+    <section aria-labelledby="completed-projects-title" className={profileCard}>
+      <h2 id="completed-projects-title" className={profileCardTitle}>
         Завершені проєкти
       </h2>
       {isLoading ? (
@@ -143,7 +141,7 @@ export const CompletedProjectsBlock = () => {
         </p>
       ) : (
         <>
-          <ul className="flex flex-col gap-2">
+          <ul className={`-my-2 ${profileList}`}>
             {data.map(({ project, hours }) => {
               const start = formatDay(project.starts_on)
               const end = formatDay(project.ends_on)
@@ -151,36 +149,38 @@ export const CompletedProjectsBlock = () => {
                 <li
                   key={project.id}
                   data-testid="completed-project"
-                  className="flex flex-col gap-1.5 rounded-[5px] border border-[#DCECFF] bg-white px-3 py-2 sm:flex-row sm:items-center sm:gap-4"
+                  className="flex items-start gap-3 py-2.5"
                 >
-                  <div className="flex min-w-0 flex-1 flex-col">
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <Link
                       to={`/projects/${project.id}`}
-                      className="font-medium break-words text-black underline hover:text-main"
+                      className="font-medium break-words text-black no-underline hover:text-main hover:underline"
                     >
                       {project.title}
                     </Link>
-                    <Link
-                      to={`/organizations/${project.organization.id}`}
-                      className="w-fit text-xs break-words text-[#5F6F82] no-underline hover:underline"
-                    >
-                      {project.organization.name}
-                    </Link>
-                  </div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    {start && (
-                      <span className={chipClass}>
-                        {end && end !== start ? `${start} – ${end}` : start}
-                      </span>
-                    )}
-                    <span
-                      className={`${chipClass} ${hours !== null ? 'bg-[#B5F291]' : 'text-[#5F6F82]'}`}
-                    >
-                      {hours !== null
-                        ? formatHours(hours)
-                        : 'Години ще не підтверджено'}
+                    <span className="text-xs break-words text-[#5F6F82]">
+                      <Link
+                        to={`/organizations/${project.organization.id}`}
+                        className="text-[#5F6F82] no-underline hover:underline"
+                      >
+                        {project.organization.name}
+                      </Link>
+                      {start &&
+                        ` · ${end && end !== start ? `${start} – ${end}` : start}`}
                     </span>
                   </div>
+                  <span
+                    className={
+                      hours !== null ? profileChip.hours : profileChip.muted
+                    }
+                    title={
+                      hours === null
+                        ? 'Години з’являться, коли організатор підтвердить участь'
+                        : undefined
+                    }
+                  >
+                    {hours !== null ? formatHours(hours) : 'Години очікують'}
+                  </span>
                 </li>
               )
             })}

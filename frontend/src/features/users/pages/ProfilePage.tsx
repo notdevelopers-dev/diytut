@@ -3,6 +3,7 @@ import type { ChangeEvent, FormEvent, ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/features/auth/hooks'
 import { useCities } from '@/features/cities'
+import { EXPERIENCE_LABELS } from '@/features/projects/utils'
 import { useMyOrganization } from '@/features/organizations/hooks'
 import {
   canEditOrganization,
@@ -24,7 +25,8 @@ import {
   CompletedProjectsBlock,
   MyOrganizationsBlock,
 } from '../components/ProfileHistory'
-import { LevelBlock, LevelSummary } from '../components/ProfileLevel'
+import { HoursHistoryCard, LevelCard } from '../components/ProfileLevel'
+import { profileCard, profileCardTitle } from '../components/profileStyles'
 import { useMyProfile, useUpdateMyProfile } from '../hooks'
 import {
   changeAccount,
@@ -206,6 +208,10 @@ const EditField = ({
     )}
   </div>
 )
+
+/** Друга за важливістю дія в картці профілю: світла кнопка з рамкою */
+const secondaryActionClass =
+  'flex h-10 cursor-pointer items-center gap-2 rounded-full border border-main/40 bg-[#DCECFF] px-4 text-sm font-medium text-black transition-colors hover:bg-[#cde2fe]'
 
 /** Аватар, згенерований з id користувача: фото профілю бекенд не зберігає (R-02) */
 const ProfileAvatar = ({ userId }: { userId: number | string | undefined }) => (
@@ -738,167 +744,184 @@ export const ProfilePage = () => {
     )
   }
 
+  const fullName =
+    [profile?.first_name, profile?.last_name].filter(Boolean).join(' ') ||
+    user?.name ||
+    'Користувач'
+  const cityLabel = profile?.city
+    ? profile.city.region && profile.city.region !== profile.city.name
+      ? `${profile.city.name} (${profile.city.region})`
+      : profile.city.name
+    : null
+
   return (
     <div className="flex flex-col">
       {/* Жовта смуга із заголовком сторінки (макет «volunteer info page») */}
-      <div className="border-y border-info bg-cream px-3 py-1">
+      <div className="border-y border-info bg-cream px-3 py-1 sm:px-8">
         <h1 className="text-3xl font-normal text-black">Особистий кабінет</h1>
       </div>
 
-      {/* Макет: увесь вміст притиснутий до лівого краю (відступ ~13px) */}
-      <div className="flex w-full flex-col gap-5 px-3 py-4">
-        {/* Аватар, ім’я, пошта й роль */}
-        <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
-          <ProfileAvatar userId={profile?.id ?? user?.id} />
-          <div className="flex flex-col items-start gap-3">
-            <Chip>{user?.name ?? 'Користувач'}</Chip>
-            <Chip>{user?.email}</Chip>
-            <Chip tone="role">{roleLabel}</Chip>
+      {/*
+        Перекомпоновано для читабельності: зверху картка з ім'ям і діями, далі головне —
+        рівень та історія участі, збоку довідкові дані. Екран редагування — за макетом,
+        як і був
+      */}
+      <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-3 py-5 sm:px-8">
+        {/* Хто це: аватар, ім'я, нікнейм і місто, роль і звання; праворуч — дії */}
+        <section
+          aria-label="Профіль волонтера"
+          className={`${profileCard} sm:flex-row sm:items-center sm:gap-6`}
+        >
+          <UserAvatar
+            userId={profile?.id ?? user?.id}
+            size={112}
+            className="size-24 sm:size-28"
+          />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <h2
+              data-testid="profile-name"
+              className="font-head text-2xl break-words text-black sm:text-3xl"
+            >
+              {fullName}
+            </h2>
+            {profile && (
+              <p className="text-sm break-words text-[#5F6F82]">
+                @{profile.nickname}
+                {cityLabel && ` · ${cityLabel}`}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Chip tone="role">{roleLabel}</Chip>
+              {profile && (
+                <span className="inline-flex h-8 items-center rounded-full bg-info px-4 text-sm text-black">
+                  {EXPERIENCE_LABELS[profile.experience_level]}
+                </span>
+              )}
+            </div>
           </div>
-          {/* Рівень і години праворуч від аватара, як у макеті (SCRUM-150) */}
-          {profile && <LevelSummary profile={profile} />}
-        </div>
 
-        <div className="h-0.5 w-full bg-[#DCECFF]" />
+          {/* Дії профілю; ті самі є й у меню ☰ */}
+          <div className="flex flex-col gap-3 sm:items-end">
+            <div className="flex flex-wrap gap-2 sm:justify-end">
+              <button
+                type="button"
+                onClick={startEditing}
+                disabled={isProfileLoading || !profile}
+                className="flex h-10 cursor-pointer items-center gap-2 rounded-full bg-main px-5 text-sm font-medium text-black transition hover:bg-main-hover disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Редагувати профіль
+              </button>
+              {/* Нову організацію можна створити завжди, навіть якщо вже є (SCRUM-158) */}
+              <button
+                type="button"
+                onClick={() => void navigate('/organization/create')}
+                className={secondaryActionClass}
+              >
+                <img src={addOrganizationIcon} alt="" width={18} height={18} />
+                Створити організацію
+              </button>
+              {activeOrg && (
+                <button
+                  type="button"
+                  onClick={() => switchMode('organization')}
+                  className={secondaryActionClass}
+                >
+                  <img src={organizationIcon} alt="" width={18} height={18} />
+                  Переключити на організацію
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm sm:justify-end">
+              <button
+                type="button"
+                onClick={() => void changeAccount()}
+                className="cursor-pointer text-[#5F6F82] underline-offset-2 hover:text-black hover:underline"
+              >
+                Змінити профіль
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex cursor-pointer items-center gap-1.5 text-[#E14848] underline-offset-2 hover:underline"
+              >
+                <img src={logoutIcon} alt="" width={14} height={14} />
+                Вийти
+              </button>
+            </div>
+          </div>
+        </section>
 
-        {isSaved && !isEditing && (
-          <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-center text-sm font-medium text-green-700">
+        {isSaved && (
+          <div
+            role="status"
+            className="rounded-lg border border-green-200 bg-green-50 p-3 text-center text-sm font-medium text-green-700"
+          >
             Дані профілю збережено!
           </div>
         )}
 
         {isProfileLoading ? (
-          <div className="text-sm text-ink-muted">
-            Завантаження даних профілю...
+          <div
+            className="grid animate-pulse gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]"
+            aria-busy="true"
+          >
+            <div className="h-56 rounded-xl bg-[#DCECFF]" />
+            <div className="h-56 rounded-xl bg-[#DCECFF]" />
           </div>
-        ) : profileError ? (
+        ) : profileError || !profile ? (
           <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-center text-sm font-medium text-red-700">
-            {profileError}
+            {profileError ??
+              'Не вдалося завантажити дані профілю. Оновіть сторінку.'}
           </div>
-        ) : profile ? (
-          <div className="flex flex-col gap-3">
-            <FieldRow label="Електронна пошта">
-              <ValuePill>{profile.email}</ValuePill>
-            </FieldRow>
-            <FieldRow label="Ім’я">
-              <ValuePill>{profile.first_name}</ValuePill>
-            </FieldRow>
-            <FieldRow label="Прізвище">
-              <ValuePill>{profile.last_name}</ValuePill>
-            </FieldRow>
-            <FieldRow label="Нікнейм">
-              <ValuePill>{profile.nickname}</ValuePill>
-            </FieldRow>
-            <FieldRow label="Дата народження">
-              <ValuePill>{formatDate(profile.birth_date)}</ValuePill>
-            </FieldRow>
-            <FieldRow label="Стать">
-              <ValuePill>{GENDER_LABELS[profile.gender]}</ValuePill>
-            </FieldRow>
-            <FieldRow label="Телефон">
-              <ValuePill>{profile.phone}</ValuePill>
-            </FieldRow>
-            <FieldRow label="Місто">
-              <ValuePill>
-                {profile.city
-                  ? `${profile.city.name} (${profile.city.region})`
-                  : 'Не вказано'}
-              </ValuePill>
-            </FieldRow>
-            <FieldRow label="Біографія">
-              <ValuePill multiline>{profile.bio || 'Не вказано'}</ValuePill>
-            </FieldRow>
-          </div>
-        ) : null}
-
-        {/* Кнопки дій: редагувати, організація, вийти */}
-        {!isEditing && (
-          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
-            <ActionButton
-              onClick={startEditing}
-              disabled={isProfileLoading || !profile}
-              iconSrc={settingsIcon}
-            >
-              Редагувати профіль
-            </ActionButton>
-            {/* Нову організацію можна створити завжди, навіть якщо вже є (SCRUM-158) */}
-            <ActionButton
-              onClick={() => void navigate('/organization/create')}
-              iconSrc={addOrganizationIcon}
-            >
-              Створити організацію
-            </ActionButton>
-            {activeOrg && (
-              <ActionButton
-                onClick={() => switchMode('organization')}
-                iconSrc={profileIcon}
-              >
-                Переключити на організацію
-              </ActionButton>
-            )}
-            <ActionButton
-              onClick={() => void changeAccount()}
-              iconSrc={profileIcon}
-            >
-              Змінити профіль
-            </ActionButton>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="flex h-11 cursor-pointer items-center gap-2 rounded-full border-2 border-[#E14848] bg-white px-5 text-sm font-medium text-[#E14848] transition-colors hover:bg-red-50"
-            >
-              <img src={logoutIcon} alt="" width={18} height={18} /> Вийти
-            </button>
-          </div>
-        )}
-
-        {/* Рівень, прогрес і історія годин (SCRUM-150) */}
-        {profile && !isEditing && <LevelBlock profile={profile} />}
-
-        {/* Мої організації й завершені проєкти — лише в моєму профілі (SCRUM-155) */}
-        {!isEditing && (
-          <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
-            <MyOrganizationsBlock />
-            <CompletedProjectsBlock />
-          </div>
-        )}
-
-        {/* Дані організації, якщо вона є */}
-        {activeOrg && !isEditing && (
-          <div className="flex flex-col gap-3 rounded-lg border border-[#DCECFF] bg-[#F7FBFF] p-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-lg font-bold">
-                {orgData?.name ?? activeOrg.name}
-              </span>
-              <Chip tone="role">Роль: {getMembershipRoleLabel(activeOrg)}</Chip>
-              {getOrgStatusLabel(activeOrg.status) && (
-                <Chip>{getOrgStatusLabel(activeOrg.status)}</Chip>
-              )}
+        ) : (
+          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]">
+            {/* Головне: рівень, прогрес і за що нараховано години (SCRUM-150) */}
+            <div className="flex min-w-0 flex-col gap-5">
+              <LevelCard profile={profile} />
+              <HoursHistoryCard />
             </div>
-            {isOrgLoading ? (
-              <div className="text-sm text-ink-muted">
-                Завантаження даних організації...
-              </div>
-            ) : orgError ? (
-              <div className="text-sm text-red-700">{orgError}</div>
-            ) : (
-              <>
-                <FieldRow label="Електронна пошта">
-                  <ValuePill>{orgData?.email ?? '—'}</ValuePill>
-                </FieldRow>
-                <FieldRow label="Телефон">
-                  <ValuePill>{orgData?.phone ?? '—'}</ValuePill>
-                </FieldRow>
-                <FieldRow label="Код ЄДРПОУ">
-                  <ValuePill>{orgData?.edrpou || 'Не вказано'}</ValuePill>
-                </FieldRow>
-                <FieldRow label="Опис">
-                  <ValuePill multiline>
-                    {orgData?.description || 'Опис відсутній'}
-                  </ValuePill>
-                </FieldRow>
-              </>
-            )}
+
+            {/* Довідкове: анкета, організації й завершені проєкти (SCRUM-155) */}
+            <div className="flex min-w-0 flex-col gap-5">
+              <section
+                aria-labelledby="personal-data-title"
+                data-testid="personal-data"
+                className={profileCard}
+              >
+                <h2 id="personal-data-title" className={profileCardTitle}>
+                  Особисті дані
+                </h2>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                  {(
+                    [
+                      ['Пошта', profile.email, true],
+                      ['Телефон', profile.phone],
+                      ['Дата народження', formatDate(profile.birth_date)],
+                      ['Стать', GENDER_LABELS[profile.gender]],
+                      ['Місто', cityLabel ?? 'Не вказано'],
+                    ] as const
+                  ).map(([label, value, wide]) => (
+                    <div
+                      key={label}
+                      className={`flex min-w-0 flex-col gap-0.5 ${wide ? 'col-span-2' : ''}`}
+                    >
+                      <dt className="text-xs text-[#5F6F82]">{label}</dt>
+                      <dd className="break-words text-black">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <div className="flex flex-col gap-1 border-t border-[#DCECFF] pt-3">
+                  <h3 className="text-xs font-normal text-[#5F6F82]">
+                    Про себе
+                  </h3>
+                  <p className="text-sm break-words whitespace-pre-wrap text-black">
+                    {profile.bio || 'Ще нічого не написано.'}
+                  </p>
+                </div>
+              </section>
+              <MyOrganizationsBlock />
+              <CompletedProjectsBlock />
+            </div>
           </div>
         )}
       </div>
