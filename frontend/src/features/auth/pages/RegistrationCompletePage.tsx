@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import type { FormEvent, ChangeEvent } from 'react'
+import { useId, useState } from 'react'
+import type { FormEvent, ChangeEvent, ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import type { RegistrationPayload } from '@/features/auth/api'
 import { useAuth, useRegister } from '@/features/auth/hooks'
@@ -56,6 +56,50 @@ const isRegistrationField = (
 
 const REGISTRATION_ERROR_FALLBACK =
   'Не вдалося завершити реєстрацію. Спробуйте ще раз.'
+
+/**
+ * Обов'язкова згода. Помилка стоїть поза `label`, щоб не ставати частиною назви
+ * чекбокса, і прив'язана до нього через `aria-describedby`
+ */
+const ConsentCheckbox = ({
+  checked,
+  onChange,
+  error,
+  children,
+}: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  error?: string
+  children: ReactNode
+}) => {
+  const id = useId()
+  const errorId = `${id}-error`
+  return (
+    <div className="flex items-start gap-2 text-xs text-black">
+      <input
+        id={id}
+        type="checkbox"
+        required
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? errorId : undefined}
+        className="mt-0.5"
+      />
+      <div>
+        <label htmlFor={id}>
+          {children}
+          <RequiredMark />
+        </label>
+        {error && (
+          <FieldError id={errorId} className="block">
+            {error}
+          </FieldError>
+        )}
+      </div>
+    </div>
+  )
+}
 
 export const RegistrationCompletePage = () => {
   const { user } = useAuth()
@@ -398,84 +442,48 @@ export const RegistrationCompletePage = () => {
           {/* Згоди (R-05, R-06). Макета для них поки немає: зроблено в стилі форми */}
           <fieldset className="mt-6 flex w-full flex-col gap-2">
             <legend className="sr-only">Згоди</legend>
-            <label className="flex items-start gap-2 text-xs text-black">
-              <input
-                type="checkbox"
-                required
-                checked={termsConsent}
-                onChange={(e) => {
-                  setTermsConsent(e.target.checked)
-                  clearFieldError('terms_consent')
-                }}
-                aria-invalid={Boolean(fieldErrors.terms_consent)}
-                className="mt-0.5"
-              />
-              <span>
-                Я погоджуюся з{' '}
-                {/* У новій вкладці, щоб не загубити заповнену форму */}
-                <Link
-                  to="/terms"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline hover:text-main"
-                >
-                  умовами користування
-                </Link>
-                <RequiredMark />
-                {fieldErrors.terms_consent && (
-                  <FieldError className="block">
-                    {fieldErrors.terms_consent}
-                  </FieldError>
-                )}
-              </span>
-            </label>
-            <label className="flex items-start gap-2 text-xs text-black">
-              <input
-                type="checkbox"
-                required
-                checked={personalDataConsent}
-                onChange={(e) => {
-                  setPersonalDataConsent(e.target.checked)
-                  clearFieldError('personal_data_consent')
-                }}
-                aria-invalid={Boolean(fieldErrors.personal_data_consent)}
-                className="mt-0.5"
-              />
-              <span>
-                Я даю згоду на обробку моїх персональних даних
-                <RequiredMark />
-                {fieldErrors.personal_data_consent && (
-                  <FieldError className="block">
-                    {fieldErrors.personal_data_consent}
-                  </FieldError>
-                )}
-              </span>
-            </label>
+            <ConsentCheckbox
+              checked={termsConsent}
+              onChange={(checked) => {
+                setTermsConsent(checked)
+                clearFieldError('terms_consent')
+              }}
+              error={fieldErrors.terms_consent}
+            >
+              Я погоджуюся з{' '}
+              {/* У новій вкладці, щоб не загубити заповнену форму */}
+              <Link
+                to="/terms"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:text-main"
+              >
+                умовами користування
+              </Link>
+            </ConsentCheckbox>
+            <ConsentCheckbox
+              checked={personalDataConsent}
+              onChange={(checked) => {
+                setPersonalDataConsent(checked)
+                clearFieldError('personal_data_consent')
+              }}
+              error={fieldErrors.personal_data_consent}
+            >
+              Я даю згоду на обробку моїх персональних даних
+            </ConsentCheckbox>
             {/* Лише для 14–17 років; документи не потрібні, достатньо відмітки */}
             {isMinor && (
-              <label className="flex items-start gap-2 text-xs text-black">
-                <input
-                  type="checkbox"
-                  required
-                  checked={parentalConsent}
-                  onChange={(e) => {
-                    setParentalConsent(e.target.checked)
-                    clearFieldError('parental_consent')
-                  }}
-                  aria-invalid={Boolean(fieldErrors.parental_consent)}
-                  className="mt-0.5"
-                />
-                <span>
-                  Я розумію, що мені ще немає {ADULT_AGE} років, і мої батьки
-                  або опікуни згодні з моєю участю у волонтерських проєктах
-                  <RequiredMark />
-                  {fieldErrors.parental_consent && (
-                    <FieldError className="block">
-                      {fieldErrors.parental_consent}
-                    </FieldError>
-                  )}
-                </span>
-              </label>
+              <ConsentCheckbox
+                checked={parentalConsent}
+                onChange={(checked) => {
+                  setParentalConsent(checked)
+                  clearFieldError('parental_consent')
+                }}
+                error={fieldErrors.parental_consent}
+              >
+                Я розумію, що мені ще немає {ADULT_AGE} років, і мої батьки або
+                опікуни згодні з моєю участю у волонтерських проєктах
+              </ConsentCheckbox>
             )}
           </fieldset>
 
