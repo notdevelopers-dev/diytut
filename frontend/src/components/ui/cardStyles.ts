@@ -17,3 +17,11 @@ export const chipClass = {
 
 /** Рядки списку всередині картки: розділені тонкою лінією, без окремих рамок */
 export const cardListClass = 'flex flex-col divide-y divide-[#DCECFF]'
+
+/** Головна й другорядна дії в шапці сторінки чи картці */
+export const actionButtonClass = {
+  primary:
+    'flex h-10 cursor-pointer items-center gap-2 rounded-full bg-main px-5 text-sm font-medium text-black no-underline transition hover:bg-main-hover disabled:cursor-not-allowed disabled:opacity-50',
+  secondary:
+    'flex h-10 cursor-pointer items-center gap-2 rounded-full border border-main/40 bg-[#DCECFF] px-4 text-sm font-medium text-black no-underline transition-colors hover:bg-[#cde2fe]',
+}

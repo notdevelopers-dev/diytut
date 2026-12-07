@@ -5,17 +5,10 @@ import { useAuth } from '@/features/auth/hooks'
 import { useCities } from '@/features/cities'
 import { EXPERIENCE_LABELS } from '@/features/projects/utils'
 import { useMyOrganization } from '@/features/organizations/hooks'
-import {
-  canEditOrganization,
-  getMembershipRoleLabel,
-  getOrgStatusLabel,
-} from '@/features/organizations/utils'
 import addOrganizationIcon from '@/assets/icons/menu/add-organization.svg'
 import closeIcon from '@/assets/icons/menu/close.svg'
 import logoutIcon from '@/assets/icons/menu/logout.svg'
 import organizationIcon from '@/assets/icons/menu/organization.svg'
-import profileIcon from '@/assets/icons/menu/profile.svg'
-import settingsIcon from '@/assets/icons/menu/settings.svg'
 import { getApiErrorMessage, getApiFieldErrors } from '@/lib/errors'
 import { kyivAge } from '@/lib/kyiv-time'
 import { USER_FIELD_LABELS } from '@/features/users/utils'
@@ -26,8 +19,10 @@ import {
   MyOrganizationsBlock,
 } from '../components/ProfileHistory'
 import { HoursHistoryCard, LevelCard } from '../components/ProfileLevel'
+import { OrganizationCabinet } from '../components/OrganizationCabinet'
 import {
   PageHeader,
+  actionButtonClass,
   cardClass,
   cardTitleClass,
   pageHeaderMutedClass,
@@ -104,81 +99,6 @@ const toForm = (profile: VolunteerProfile): ProfileForm => ({
   bio: profile.bio ?? '',
 })
 
-/** Заокруглена «пігулка» із макета: ім’я, пошта, роль. */
-const Chip = ({
-  children,
-  tone = 'plain',
-}: {
-  children: ReactNode
-  tone?: 'plain' | 'role'
-}) => (
-  <span
-    className={`inline-flex h-8 items-center rounded-full border px-4 text-sm ${
-      tone === 'role'
-        ? 'border-main bg-[#DCECFF] text-main'
-        : 'border-[#DCECFF] bg-white text-black'
-    }`}
-  >
-    {children}
-  </span>
-)
-
-/** Значення поля у режимі перегляду: «пігулка» фіксованої ширини, як у макеті (трохи більша). */
-const ValuePill = ({
-  children,
-  multiline = false,
-}: {
-  children: ReactNode
-  multiline?: boolean
-}) => (
-  <div
-    className={`w-full max-w-[440px] border border-[#DCECFF] bg-white px-5 text-sm text-gray-700 ${
-      multiline
-        ? 'min-h-10 rounded-[20px] whitespace-pre-wrap py-2.5'
-        : 'flex min-h-10 items-center rounded-full py-1.5'
-    }`}
-  >
-    {children}
-  </div>
-)
-
-/** Підпис ліворуч, значення або поле праворуч (на вузькому екрані — стовпчиком). */
-const FieldRow = ({
-  label,
-  htmlFor,
-  required = false,
-  hint,
-  hintIsError = false,
-  children,
-}: {
-  label: string
-  htmlFor?: string
-  required?: boolean
-  hint?: string
-  hintIsError?: boolean
-  children: ReactNode
-}) => (
-  <div className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-6">
-    <label
-      htmlFor={htmlFor}
-      className="flex shrink-0 items-center text-base font-bold whitespace-nowrap text-black sm:h-10 sm:w-48"
-    >
-      {label}
-      {required && <span className="ml-1 text-red-500">*</span>}
-    </label>
-    <div className="flex w-full flex-col gap-1">
-      {children}
-      {hint && (
-        <span
-          className={`text-xs ${hintIsError ? 'text-red-500' : 'text-ink-muted'}`}
-        >
-          {hint}
-        </span>
-      )}
-    </div>
-  </div>
-)
-
 /** Поле форми редагування (макет «profile edit page», трохи збільшене): блакитне поле 40px висотою. */
 const editFieldClass = (invalid = false) =>
   `w-full rounded-[7px] border bg-[#DCECFF] px-4 text-sm text-black focus:ring-2 focus:ring-main/40 focus:outline-none ${
@@ -214,45 +134,9 @@ const EditField = ({
   </div>
 )
 
-/** Друга за важливістю дія в картці профілю: світла кнопка з рамкою */
-const secondaryActionClass =
-  'flex h-10 cursor-pointer items-center gap-2 rounded-full border border-main/40 bg-[#DCECFF] px-4 text-sm font-medium text-black transition-colors hover:bg-[#cde2fe]'
-
 /** Аватар, згенерований з id користувача: фото профілю бекенд не зберігає (R-02) */
 const ProfileAvatar = ({ userId }: { userId: number | string | undefined }) => (
   <UserAvatar userId={userId} size={128} className="size-32" />
-)
-
-/** Блакитна кнопка дії з макета. */
-const ActionButton = ({
-  children,
-  icon,
-  iconSrc,
-  type = 'button',
-  onClick,
-  disabled = false,
-}: {
-  children: ReactNode
-  icon?: string
-  iconSrc?: string
-  type?: 'button' | 'submit'
-  onClick?: () => void
-  disabled?: boolean
-}) => (
-  <button
-    type={type}
-    onClick={onClick}
-    disabled={disabled}
-    className="flex h-11 min-w-[220px] cursor-pointer items-center gap-3 rounded-full border border-main/40 bg-[#DCECFF] px-5 text-sm font-medium text-black transition-colors hover:bg-[#cde2fe] disabled:cursor-not-allowed disabled:opacity-50"
-  >
-    {iconSrc && <img src={iconSrc} alt="" width={20} height={20} />}
-    {icon && (
-      <span aria-hidden="true" className="text-main">
-        {icon}
-      </span>
-    )}
-    {children}
-  </button>
 )
 
 export const ProfilePage = () => {
@@ -637,115 +521,26 @@ export const ProfilePage = () => {
     )
   }
 
-  // Режим організації: та сама розмітка, але з даними організації з GET /organizations/me.
-  // Списки проєктів і учасників — окрема задача (SCRUM-131)
+  // Режим організації: дані з GET /organizations/me, цифри — з публічної сторінки
   if (isOrgMode && activeOrg) {
-    const org = activeOrg
     const city = cities.find((c) => c.id === orgData?.city_id)
     return (
-      <div className="flex flex-col">
-        <div className="border-y border-info bg-cream px-3 py-1">
-          <h1 className="text-3xl font-normal text-black">
-            Кабінет організації
-          </h1>
-        </div>
-
-        <div className="flex w-full flex-col gap-5 px-3 py-4">
-          <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
-            <div className="flex size-32 shrink-0 items-center justify-center rounded-full bg-main">
-              <img
-                src={organizationIcon}
-                alt=""
-                width={72}
-                height={72}
-                className="brightness-0 invert"
-              />
-            </div>
-            <div className="flex flex-col items-start gap-3">
-              <Chip>{orgData?.name ?? org.name}</Chip>
-              {orgData?.email && <Chip>{orgData.email}</Chip>}
-              <Chip tone="role">Організація</Chip>
-            </div>
-          </div>
-
-          <div className="h-0.5 w-full bg-[#DCECFF]" />
-
-          {isOrgLoading ? (
-            <div className="text-sm text-ink-muted">
-              Завантаження даних організації...
-            </div>
-          ) : orgError ? (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-center text-sm font-medium text-red-700">
-              {orgError}
-            </div>
-          ) : (
-            <div className="flex flex-col gap-3">
-              <FieldRow label="Назва">
-                <ValuePill>{orgData?.name ?? org.name}</ValuePill>
-              </FieldRow>
-              <FieldRow label="Електронна пошта">
-                <ValuePill>{orgData?.email ?? '—'}</ValuePill>
-              </FieldRow>
-              <FieldRow label="Телефон">
-                <ValuePill>{orgData?.phone ?? '—'}</ValuePill>
-              </FieldRow>
-              <FieldRow label="Місто">
-                <ValuePill>
-                  {city
-                    ? `${city.name}${city.region ? ` (${city.region})` : ''}`
-                    : 'Не вказано'}
-                </ValuePill>
-              </FieldRow>
-              <FieldRow label="Код ЄДРПОУ">
-                <ValuePill>{orgData?.edrpou || 'Не вказано'}</ValuePill>
-              </FieldRow>
-              <FieldRow label="Статус">
-                <ValuePill>
-                  {getOrgStatusLabel(org.status) ?? 'Невідомий'}
-                </ValuePill>
-              </FieldRow>
-              <FieldRow label="Ваша роль">
-                <ValuePill>{getMembershipRoleLabel(org)}</ValuePill>
-              </FieldRow>
-              <FieldRow label="Опис">
-                <ValuePill multiline>
-                  {orgData?.description || 'Опис відсутній'}
-                </ValuePill>
-              </FieldRow>
-            </div>
-          )}
-
-          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
-            {canEditOrganization(org) && (
-              <ActionButton
-                onClick={() => void navigate('/organization/edit')}
-                iconSrc={settingsIcon}
-              >
-                Редагувати організацію
-              </ActionButton>
-            )}
-            <ActionButton
-              onClick={() => switchMode('volunteer')}
-              iconSrc={profileIcon}
-            >
-              Переключити на волонтера
-            </ActionButton>
-            <ActionButton
-              onClick={() => void changeAccount()}
-              iconSrc={profileIcon}
-            >
-              Змінити профіль
-            </ActionButton>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="flex h-11 cursor-pointer items-center gap-2 rounded-full border-2 border-[#E14848] bg-white px-5 text-sm font-medium text-[#E14848] transition-colors hover:bg-red-50"
-            >
-              <img src={logoutIcon} alt="" width={18} height={18} /> Вийти
-            </button>
-          </div>
-        </div>
-      </div>
+      <OrganizationCabinet
+        org={activeOrg}
+        orgData={orgData}
+        cityLabel={
+          city
+            ? city.region && city.region !== city.name
+              ? `${city.name} (${city.region})`
+              : city.name
+            : null
+        }
+        isLoading={isOrgLoading}
+        error={orgError}
+        onSwitchToVolunteer={() => switchMode('volunteer')}
+        onChangeAccount={() => void changeAccount()}
+        onLogout={handleLogout}
+      />
     )
   }
 
@@ -817,7 +612,7 @@ export const ProfilePage = () => {
               <button
                 type="button"
                 onClick={() => void navigate('/organization/create')}
-                className={secondaryActionClass}
+                className={actionButtonClass.secondary}
               >
                 <img src={addOrganizationIcon} alt="" width={18} height={18} />
                 Створити організацію
@@ -826,7 +621,7 @@ export const ProfilePage = () => {
                 <button
                   type="button"
                   onClick={() => switchMode('organization')}
-                  className={secondaryActionClass}
+                  className={actionButtonClass.secondary}
                 >
                   <img src={organizationIcon} alt="" width={18} height={18} />
                   Переключити на організацію

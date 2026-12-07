@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
-import type { KeyboardEvent, ReactNode } from 'react'
+import type { KeyboardEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Check, Pencil, X } from 'lucide-react'
 import { RetryNotice } from '@/components/feedback'
 import {
   ConfirmDialog,
   PageHeader,
+  StatTile,
   UserAvatar,
   cardClass,
   cardListClass,
@@ -191,13 +192,6 @@ const Breadcrumbs = () => (
       </li>
     </ol>
   </nav>
-)
-
-const SummaryStat = ({ label, value }: { label: string; value: ReactNode }) => (
-  <div className="flex flex-col gap-0.5 rounded-lg bg-[#F7FBFF] px-3 py-2">
-    <dt className="text-xs text-[#5F6F82]">{label}</dt>
-    <dd className="text-lg font-bold text-black">{value}</dd>
-  </div>
 )
 
 /**
@@ -962,11 +956,11 @@ export const ProjectAttendancesPage = () => {
                 )}
               </div>
               <dl className="grid grid-cols-2 gap-2">
-                <SummaryStat
+                <StatTile
                   label="Нараховано"
                   value={`${formatHours(String(creditedHours))} ${hoursWord(creditedHours)}`}
                 />
-                <SummaryStat
+                <StatTile
                   label="Відгуків"
                   value={
                     attended.length
