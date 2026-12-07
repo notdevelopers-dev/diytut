@@ -8,10 +8,29 @@ import { AUTH_ME_QUERY_KEY } from '@/features/auth/hooks'
 import { USER_SCOPED_META } from '@/lib/query-client'
 import {
   fetchMyCompletedProjects,
+  fetchMyHours,
   getMyProfile,
+  MY_HOURS_PAGE_SIZE,
   MY_PROJECTS_PAGE_SIZE,
   updateMyProfile,
 } from './api'
+
+/** Історія участі (години за проєкти) з «Показати ще» */
+export const useMyHoursHistory = () =>
+  useInfiniteQuery({
+    queryKey: ['users', 'me', 'hours'],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => fetchMyHours(pageParam),
+    getNextPageParam: (lastPage, _pages, lastOffset) =>
+      lastOffset + MY_HOURS_PAGE_SIZE < lastPage.total
+        ? lastOffset + MY_HOURS_PAGE_SIZE
+        : undefined,
+    meta: USER_SCOPED_META,
+    select: (data) => ({
+      items: data.pages.flatMap((page) => page.items),
+      total: data.pages.at(-1)?.total ?? 0,
+    }),
+  })
 
 /** Завершені проєкти волонтера в профілі з «Показати ще» */
 export const useMyCompletedProjects = () =>
