@@ -43,6 +43,8 @@ export interface MyAttendance {
   confirmed_at: string
   updated_at: string
   project: { id: number; organization_id: number; title: string }
+  /** Чи залишив волонтер відгук про проєкт за цю участь */
+  has_project_feedback: boolean
 }
 
 /** GET /api/users/me/hours (MyHoursRead): баланс, рівень і сторінка історії */
@@ -64,6 +66,19 @@ export const fetchMyHours = async (offset: number): Promise<MyHours> => {
     params: { limit: MY_HOURS_PAGE_SIZE, offset },
   })
   return data
+}
+
+/**
+ * Участь волонтера в одному проєкті (з тієї самої історії, відфільтрованої на бекенді):
+ * сторінці проєкту так видно, чи можна залишити відгук; `null` — участь ще не підтверджено
+ */
+export const fetchMyProjectAttendance = async (
+  projectId: number,
+): Promise<MyAttendance | null> => {
+  const { data } = await apiClient.get<MyHours>('/users/me/hours', {
+    params: { project_id: projectId, limit: 1 },
+  })
+  return data.items[0] ?? null
 }
 
 /**

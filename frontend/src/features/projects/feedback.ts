@@ -1,12 +1,11 @@
 import {
   useInfiniteQuery,
   useMutation,
-  useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
+import { MY_HOURS_QUERY_KEY } from '@/features/users/hooks'
 import { apiClient } from '@/lib/api-client'
 import { hasApiError } from '@/lib/errors'
-import { USER_SCOPED_META } from '@/lib/query-client'
 
 /** Відгук волонтера про проєкт (ProjectFeedbackItem) */
 export interface ProjectFeedback {
@@ -83,31 +82,16 @@ export const useProjectFeedbacks = (projectId: number) =>
     }),
   })
 
-const LEFT_FEEDBACKS_KEY = ['users', 'me', 'feedbacks-left'] as const
-
 /**
- * Записи участі, про які волонтер уже залишив відгук у цій сесії. Бекенд не повідомляє,
- * чи відгук уже є, тож дізнаємося про це з відповіді (201) або відмови (409).
+ * Залишити відгук про проєкт. Після успіху й після 409 (відгук уже є чи годин уже немає)
+ * оновлюємо участь із бекенду: її has_project_feedback і години вирішують, чи показувати кнопку
  */
-export const useLeftFeedbacks = () =>
-  useQuery({
-    queryKey: LEFT_FEEDBACKS_KEY,
-    queryFn: () => [] as number[],
-    staleTime: Infinity,
-    meta: USER_SCOPED_META,
-  })
-
-/** Залишити відгук про проєкт; і успіх, і 409 позначають участь як «відгук залишено» */
 export const useCreateProjectFeedback = () => {
   const queryClient = useQueryClient()
-  const markLeft = (attendanceId: number) =>
-    queryClient.setQueryData<number[]>(LEFT_FEEDBACKS_KEY, (ids = []) =>
-      ids.includes(attendanceId) ? ids : [...ids, attendanceId],
-    )
   return useMutation({
     mutationFn: createProjectFeedback,
-    onSuccess: (_data, { attendanceId }) => {
-      markLeft(attendanceId)
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: MY_HOURS_QUERY_KEY })
       // Нова оцінка змінює відгуки й рейтинг проєкту та організації
       void queryClient.invalidateQueries({
         queryKey: ['projects', 'feedbacks'],
@@ -119,13 +103,14 @@ export const useCreateProjectFeedback = () => {
         queryKey: ['organizations', 'detail'],
       })
     },
-    onError: (error, { attendanceId }) => {
-      if (hasApiError(error, 'feedback_already_exists')) markLeft(attendanceId)
-      // Години тим часом виправили на 0: перечитуємо історію, і кнопка зникне
-      if (hasApiError(error, 'feedback_requires_hours')) {
-        void queryClient.invalidateQueries({
-          queryKey: ['users', 'me', 'hours'],
-        })
+    onError: (error) => {
+      // Відгук уже є чи години тим часом виправили на 0 — обидва 409: перечитуємо участь,
+      // і кнопка «Залишити відгук» зникне
+      if (
+        hasApiError(error, 'feedback_already_exists') ||
+        hasApiError(error, 'feedback_requires_hours')
+      ) {
+        void queryClient.invalidateQueries({ queryKey: MY_HOURS_QUERY_KEY })
       }
     },
   })
