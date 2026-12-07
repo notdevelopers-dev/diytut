@@ -64,10 +64,10 @@ export const VolunteerFeedbackForm = ({
     <form
       onSubmit={submit}
       aria-label={`Відгук про волонтера: ${volunteerName}`}
-      className="flex w-full flex-col gap-3 rounded-[5px] border border-main bg-white p-3"
+      className="flex w-full flex-col gap-3 rounded-xl border border-[#DCECFF] bg-[#F7FBFF] p-4"
     >
       <div className="flex flex-wrap items-center gap-3">
-        <span className="text-sm text-black">Оцінка</span>
+        <span className="text-sm font-medium text-black">Оцінка</span>
         <div
           role="radiogroup"
           aria-label="Оцінка"
@@ -117,7 +117,7 @@ export const VolunteerFeedbackForm = ({
           rows={3}
           disabled={create.isPending}
           placeholder="Що вдалося волонтеру, на що звернути увагу"
-          className="resize-y rounded-[5px] border border-main bg-white px-2 py-1.5 text-sm text-black focus:ring-2 focus:ring-main focus:outline-none"
+          className="resize-y rounded-lg border border-[#BFD9F7] bg-white px-3 py-2 text-sm text-black focus:ring-2 focus:ring-main focus:outline-none"
         />
         <span className="self-end text-xs text-[#8B99AA]">
           {comment.length} / {MAX_COMMENT_LENGTH}
@@ -135,11 +135,11 @@ export const VolunteerFeedbackForm = ({
         </p>
       )}
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="submit"
           disabled={create.isPending}
-          className="h-8 rounded-[5px] bg-main px-3 text-sm text-black hover:brightness-95 disabled:opacity-50"
+          className="h-9 cursor-pointer rounded-full bg-main px-5 text-sm font-medium text-black transition hover:bg-main-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           {create.isPending ? 'Збереження…' : 'Надіслати відгук'}
         </button>
@@ -147,7 +147,7 @@ export const VolunteerFeedbackForm = ({
           type="button"
           onClick={onCancel}
           disabled={create.isPending}
-          className="h-8 rounded-[5px] border border-main bg-white px-3 text-sm text-black hover:bg-[#F3F8FF]"
+          className="h-9 cursor-pointer rounded-full px-4 text-sm text-[#5F6F82] transition hover:bg-white hover:text-black disabled:cursor-not-allowed disabled:opacity-50"
         >
           Скасувати
         </button>

@@ -26,7 +26,7 @@ import {
   MyOrganizationsBlock,
 } from '../components/ProfileHistory'
 import { HoursHistoryCard, LevelCard } from '../components/ProfileLevel'
-import { profileCard, profileCardTitle } from '../components/profileStyles'
+import { cardClass, cardTitleClass } from '@/components/ui'
 import { useMyProfile, useUpdateMyProfile } from '../hooks'
 import {
   changeAccount,
@@ -770,7 +770,7 @@ export const ProfilePage = () => {
         {/* Хто це: аватар, ім'я, нікнейм і місто, роль і звання; праворуч — дії */}
         <section
           aria-label="Профіль волонтера"
-          className={`${profileCard} sm:flex-row sm:items-center sm:gap-6`}
+          className={`${cardClass} sm:flex-row sm:items-center sm:gap-6`}
         >
           <UserAvatar
             userId={profile?.id ?? user?.id}
@@ -886,9 +886,9 @@ export const ProfilePage = () => {
               <section
                 aria-labelledby="personal-data-title"
                 data-testid="personal-data"
-                className={profileCard}
+                className={cardClass}
               >
-                <h2 id="personal-data-title" className={profileCardTitle}>
+                <h2 id="personal-data-title" className={cardTitleClass}>
                   Особисті дані
                 </h2>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">

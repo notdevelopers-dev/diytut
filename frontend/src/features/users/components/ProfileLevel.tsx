@@ -12,11 +12,11 @@ import {
   levelProgress,
 } from '../level'
 import {
-  profileCard,
-  profileCardTitle,
-  profileChip,
-  profileList,
-} from './profileStyles'
+  cardClass,
+  cardTitleClass,
+  chipClass,
+  cardListClass,
+} from '@/components/ui'
 
 const confirmedDate = new Intl.DateTimeFormat('uk-UA', {
   timeZone: 'Europe/Kyiv',
@@ -43,7 +43,7 @@ export const LevelCard = ({ profile }: { profile: VolunteerProfile }) => {
     <section
       aria-labelledby="level-title"
       data-testid="level-block"
-      className={profileCard}
+      className={cardClass}
     >
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div className="flex flex-col gap-0.5">
@@ -144,12 +144,12 @@ export const HoursHistoryCard = () => {
   } | null>(null)
 
   return (
-    <section aria-labelledby="hours-history-title" className={profileCard}>
+    <section aria-labelledby="hours-history-title" className={cardClass}>
       <h2
         id="hours-history-title"
         ref={historyTitleRef}
         tabIndex={-1}
-        className={profileCardTitle}
+        className={cardTitleClass}
       >
         Історія участі
       </h2>
@@ -176,7 +176,7 @@ export const HoursHistoryCard = () => {
         </p>
       ) : (
         <>
-          <ul className={`-my-2 ${profileList}`}>
+          <ul className={`-my-2 ${cardListClass}`}>
             {history.data.items.map((item) => {
               const isNoShow = Number(item.hours) === 0
               return (
@@ -218,7 +218,7 @@ export const HoursHistoryCard = () => {
                     ) : item.has_project_feedback ? (
                       <span
                         data-testid="review-left"
-                        className={profileChip.muted}
+                        className={chipClass.muted}
                       >
                         ✓ Відгук залишено
                       </span>

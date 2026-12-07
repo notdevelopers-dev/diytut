@@ -7,11 +7,11 @@ import {
 } from '@/features/organizations/utils'
 import { useMyCompletedProjects } from '../hooks'
 import {
-  profileCard,
-  profileCardTitle,
-  profileChip,
-  profileList,
-} from './profileStyles'
+  cardClass,
+  cardTitleClass,
+  chipClass,
+  cardListClass,
+} from '@/components/ui'
 
 /** "2026-12-01" → "01.12.2026" (день уже за київським часом) */
 const formatDay = (day: string | null) => {
@@ -38,8 +38,8 @@ export const MyOrganizationsBlock = () => {
   const { data, isLoading, isFetching, refetch } = useMyOrganizations(true)
 
   return (
-    <section aria-labelledby="my-organizations-title" className={profileCard}>
-      <h2 id="my-organizations-title" className={profileCardTitle}>
+    <section aria-labelledby="my-organizations-title" className={cardClass}>
+      <h2 id="my-organizations-title" className={cardTitleClass}>
         Мої організації
       </h2>
       {isLoading ? (
@@ -62,7 +62,7 @@ export const MyOrganizationsBlock = () => {
           </Link>
         </p>
       ) : (
-        <ul className={`-my-2 ${profileList}`}>
+        <ul className={`-my-2 ${cardListClass}`}>
           {data.map((org) => {
             const statusLabel = getOrgStatusLabel(org.status)
             return (
@@ -83,11 +83,11 @@ export const MyOrganizationsBlock = () => {
                     {org.name}
                   </span>
                 )}
-                <span className={profileChip.role}>
+                <span className={chipClass.role}>
                   {org.role_name ?? getOrgRoleLabel(org.role)}
                 </span>
                 {org.status !== 'approved' && statusLabel && (
-                  <span className={profileChip.plain}>{statusLabel}</span>
+                  <span className={chipClass.plain}>{statusLabel}</span>
                 )}
               </li>
             )
@@ -115,8 +115,8 @@ export const CompletedProjectsBlock = () => {
   } = useMyCompletedProjects()
 
   return (
-    <section aria-labelledby="completed-projects-title" className={profileCard}>
-      <h2 id="completed-projects-title" className={profileCardTitle}>
+    <section aria-labelledby="completed-projects-title" className={cardClass}>
+      <h2 id="completed-projects-title" className={cardTitleClass}>
         Завершені проєкти
       </h2>
       {isLoading ? (
@@ -141,7 +141,7 @@ export const CompletedProjectsBlock = () => {
         </p>
       ) : (
         <>
-          <ul className={`-my-2 ${profileList}`}>
+          <ul className={`-my-2 ${cardListClass}`}>
             {data.map(({ project, hours }) => {
               const start = formatDay(project.starts_on)
               const end = formatDay(project.ends_on)
@@ -171,7 +171,7 @@ export const CompletedProjectsBlock = () => {
                   </div>
                   <span
                     className={
-                      hours !== null ? profileChip.hours : profileChip.muted
+                      hours !== null ? chipClass.hours : chipClass.muted
                     }
                     title={
                       hours === null
