@@ -26,6 +26,7 @@ import {
   fetchOrganizations,
   ORGANIZATION_FEEDBACKS_PAGE_SIZE,
   fetchIgnoredUsers,
+  resubmitOrganization,
   reviewJoinRequest,
   unignoreUser,
   updateMyOrganization,
@@ -99,6 +100,15 @@ export const useUpdateOrganization = (organizationId?: number) => {
     mutationFn: (payload: Parameters<typeof updateMyOrganization>[0]) =>
       updateMyOrganization(payload, organizationId),
     onSuccess: invalidate,
+  })
+}
+
+/** Повторна подача відхиленої організації: після неї статус знову pending */
+export const useResubmitOrganization = () => {
+  const invalidate = useInvalidateOrganizationData()
+  return useMutation({
+    mutationFn: resubmitOrganization,
+    onSettled: invalidate,
   })
 }
 

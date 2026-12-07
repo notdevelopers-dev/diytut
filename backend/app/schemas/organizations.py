@@ -244,13 +244,18 @@ class OrganizationProfile(OrganizationRead, MemberRoleFields):
     # Причина блокування (задача 510); null, якщо організацію не заблоковано. Лише тут і в
     # адмінці: заблокована організація публічно не показується
     blocked_reason: str | None
+    # Причина відхилення від адміністратора; лише поки організацію відхилено. Після повторної
+    # подачі review_comment лишається для адміністратора, а учасникам уже не показується
+    rejection_reason: str | None
 
     @classmethod
     def from_membership(cls, membership: OrganizationMember) -> OrganizationProfile:
         organization = OrganizationRead.model_validate(membership.organization)
+        is_rejected = membership.organization.status == OrgStatusEnum.rejected
         return cls(
             **organization.model_dump(),
             blocked_reason=membership.organization.blocked_reason,
+            rejection_reason=membership.organization.review_comment if is_rejected else None,
             **MemberRoleFields.of(membership.role),
         )
 
