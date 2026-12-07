@@ -58,8 +58,15 @@ def test_duplicate_tags_after_normalization_count_once() -> None:
 
 
 def test_more_than_five_unique_tags_rejected() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError) as error:
         ProjectCreate(**BASE, tags=["a", "b", "c", "d", "e", "f"])
+
+    # Помилки публікації випускаються повторно (_reraisable): код, текст і ліміт для
+    # тексту на фронтенді мають дійти без змін
+    [detail] = [detail for detail in error.value.errors() if detail["loc"] == ("tags",)]
+    assert detail["type"] == "too_many_tags"
+    assert detail["msg"] == "At most 5 tags are allowed"
+    assert detail["ctx"] == {"max_count": 5}
 
 
 def test_duplicate_categories_count_once() -> None:

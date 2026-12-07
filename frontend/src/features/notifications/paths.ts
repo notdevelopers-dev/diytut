@@ -45,9 +45,13 @@ const projectJoinRequests: PathBuilder = (payload) =>
       )(payload)
     : dashboard('requests')(payload)
 
-// Сторінки підтвердження участі ще немає, тож поки — кабінет. Коли з'явиться, вести сюди:
-// /organization/projects/{project_id}/attendances (з тим самим ?organization_id=)
-const projectAttendances = dashboard()
+/** Підтвердження участі й години проєкту (SCRUM-162); без project_id — кабінет */
+const projectAttendances: PathBuilder = (payload) =>
+  payload.project_id
+    ? organizationCabinet(
+        `/organization/projects/${payload.project_id}/attendances`,
+      )(payload)
+    : dashboard()(payload)
 
 /** Кожен тип мусить мати шлях: новий тип без запису тут не збереться */
 const PATHS: Record<NotificationType, PathBuilder> = {

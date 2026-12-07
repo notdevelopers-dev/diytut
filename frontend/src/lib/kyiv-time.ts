@@ -50,6 +50,18 @@ export const kyivHour = (now = Date.now()) =>
 export const kyivToday = (now = Date.now()) =>
   new Date(now + kyivOffset(now)).toISOString().slice(0, 10)
 
+/**
+ * Повних років на сьогодні за Києвом для дати народження «2010-03-01» — так само, як
+ * рахує бекенд (app.schemas.users._years_between)
+ */
+export const kyivAge = (birthDate: string, now = Date.now()) => {
+  const [birthYear, birthMonth, birthDay] = birthDate.split('-').map(Number)
+  const [year, month, day] = kyivToday(now).split('-').map(Number)
+  const beforeBirthday =
+    month < birthMonth || (month === birthMonth && day < birthDay)
+  return year - birthYear - (beforeBirthday ? 1 : 0)
+}
+
 /** «2026-12-02» + n днів (календарних, без часових поясів) */
 export const addDays = (isoDate: string, n: number) => {
   const date = new Date(`${isoDate}T00:00:00Z`)
@@ -68,4 +80,15 @@ export const kyivToIso = (isoDate: string, time: string): string | null => {
   let instant = wallClock - kyivOffset(wallClock)
   instant = wallClock - kyivOffset(instant)
   return new Date(instant).toISOString()
+}
+
+/**
+ * Момент ISO 8601 → значення поля datetime-local за київським часом:
+ * «2026-12-05T08:00:00Z» → «2026-12-05T10:00». Обернене до kyivToIso; null для
+ * некоректної дати
+ */
+export const isoToKyivInput = (iso: string): string | null => {
+  const instant = Date.parse(iso)
+  if (Number.isNaN(instant)) return null
+  return new Date(kyivWallClockAsUtc(instant)).toISOString().slice(0, 16)
 }

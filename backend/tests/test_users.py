@@ -240,6 +240,12 @@ def test_patch_profile_birth_date_validation(client: TestClient, make_user, db) 
     # Вік менше 14 років відхиляється через обмеження мінімального віку
     response = client.patch("/api/users/me", json={"birth_date": under_14})
     assert response.status_code == 422
+    # Код і межа віку для тексту на фронтенді, без префікса «Value error» від pydantic
+    [error] = response.json()["detail"]
+    assert error["type"] == "under_min_age"
+    assert error["loc"] == ["body", "birth_date"]
+    assert error["msg"] == "User must be at least 14 years old"
+    assert error["ctx"] == {"min_age": 14}
 
     minor_age = today.replace(year=today.year - 15).isoformat()
     # Для дорослого користувача без parental_consent зміна на неповнолітній вік заборонена

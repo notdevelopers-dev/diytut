@@ -120,6 +120,12 @@ def google_returns(monkeypatch: pytest.MonkeyPatch) -> Callable[[dict], None]:
     return _set
 
 
+def error_type(response: Any) -> str:
+    """Код єдиної помилки відповіді: `detail: [{type, loc, msg}]` (app.errors.ErrorCode)."""
+    [error] = response.json()["detail"]
+    return error["type"]
+
+
 def org_member(
     organization: Organization, user_id: int, key: OrgMemberRoleEnum = OrgMemberRoleEnum.member
 ) -> OrganizationMember:
