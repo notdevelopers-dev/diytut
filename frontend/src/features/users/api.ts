@@ -23,6 +23,8 @@ export interface VolunteerProfile {
   city_id: number
   bio: string | null
   platform_role: 'user' | 'admin'
+  /** Згода батьків, дана під час реєстрації: без неї бекенд не прийме вік до 18 */
+  parental_consent: boolean
   city: ProfileCity | null
   /** Сума підтверджених годин (Decimal рядком, напр. "52.50"), R-26 */
   confirmed_hours: string

@@ -1,36 +1,18 @@
+import type { AccordionItem } from '@/components/ui/Accordion'
+import { getStaticPage } from '@/content/staticPages'
+
 /**
- * Часті запитання на головній (SCRUM-134, Could). Відповіді — за документом
- * «Diytut Scope»; формулювання можна правити тут, без змін у розмітці.
+ * Часті запитання на головній (SCRUM-134): кілька питань зі сторінки «Часті запитання»
+ * (/faq, src/content/staticPages.ts), щоб текст відповіді жив в одному місці.
  */
-export const FAQ_ITEMS = [
-  {
-    id: 'what',
-    title: 'Що таке «ДійТут»?',
-    content:
-      'Платформа, де волонтери знаходять перевірені організації та проєкти, а організації — людей, готових допомогти. Як сервіс пошуку роботи, але для волонтерства.',
-  },
-  {
-    id: 'start',
-    title: 'Як почати волонтерити?',
-    content:
-      'Увійдіть через Google, заповніть короткий профіль і оберіть проєкт у каталозі. Подати заявку можна без членства в організації.',
-  },
-  {
-    id: 'free',
-    title: 'Чи платять за волонтерство?',
-    content:
-      'Ні. Відповідно до Закону України «Про волонтерську діяльність» волонтерство безоплатне. Організація може лише покривати витрати, пов’язані з участю.',
-  },
-  {
-    id: 'trust',
-    title: 'Як ви перевіряєте організації?',
-    content:
-      'Кожну нову організацію адміністратор платформи перевіряє за кодом ЄДРПОУ. Проєкти публікують лише схвалені організації.',
-  },
-  {
-    id: 'hours',
-    title: 'Навіщо рахувати волонтерські години?',
-    content:
-      'Організатор підтверджує вашу участь після події й нараховує години. Від їхньої суми зростає ваш рівень досвіду — від «Новачка» до «Профі».',
-  },
-]
+const HOME_QUESTION_IDS = ['what', 'start', 'free', 'trust', 'hours']
+
+const questions =
+  getStaticPage('/faq')?.sections.flatMap(
+    (section) => section.questions ?? [],
+  ) ?? []
+
+export const FAQ_ITEMS: AccordionItem[] = HOME_QUESTION_IDS.flatMap((id) => {
+  const item = questions.find((question) => question.id === id)
+  return item ? [{ id, title: item.question, content: item.answer }] : []
+})

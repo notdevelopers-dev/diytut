@@ -5,7 +5,7 @@ import {
 } from '@tanstack/react-query'
 import { MY_HOURS_QUERY_KEY } from '@/features/users/hooks'
 import { apiClient } from '@/lib/api-client'
-import { getErrorStatus } from '@/lib/errors'
+import { hasApiError } from '@/lib/errors'
 
 /** Відгук волонтера про проєкт (ProjectFeedbackItem) */
 export interface ProjectFeedback {
@@ -104,7 +104,7 @@ export const useCreateProjectFeedback = () => {
       })
     },
     onError: (error) => {
-      if (getErrorStatus(error) === 409) {
+      if (hasApiError(error, 'feedback_already_exists')) {
         void queryClient.invalidateQueries({ queryKey: MY_HOURS_QUERY_KEY })
       }
     },

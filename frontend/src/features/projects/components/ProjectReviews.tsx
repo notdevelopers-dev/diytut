@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { RetryNotice } from '@/components/feedback'
 import { RatingStars } from '@/features/organizations/components/OrganizationReviews'
 import { formatRating, reviewsLabel } from '@/features/organizations/reviews'
 import { ProjectReviewForm } from '@/features/projects/components/ProjectReviewForm'
@@ -38,11 +39,12 @@ export const ProjectReviews = ({
   const {
     data,
     isLoading,
-    isError,
+    isFetching,
     refetch,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
   } = useProjectFeedbacks(projectId)
 
   return (
@@ -98,17 +100,14 @@ export const ProjectReviews = ({
           <div className="h-[72px] rounded-[5px] bg-[#DCECFF]" />
           <div className="h-[72px] rounded-[5px] bg-[#DCECFF]" />
         </div>
-      ) : isError || !data ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-[5px] border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          Не вдалося завантажити відгуки
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="cursor-pointer rounded-[5px] bg-main px-3 py-1 text-xs text-black hover:bg-main-hover"
-          >
-            Спробувати знову
-          </button>
-        </div>
+      ) : !data ? (
+        // Велика помилка — лише без даних: невдале «Показати ще» не ховає вже
+        // показаних відгуків
+        <RetryNotice
+          message="Не вдалося завантажити відгуки."
+          onRetry={() => void refetch()}
+          isRetrying={isFetching}
+        />
       ) : data.total === 0 ? (
         <p
           data-testid="project-reviews-empty"
@@ -145,7 +144,15 @@ export const ProjectReviews = ({
               </li>
             ))}
           </ul>
-          {hasNextPage && (
+          {isFetchNextPageError && (
+            <RetryNotice
+              variant="inline"
+              message="Не вдалося завантажити наступні відгуки."
+              onRetry={() => void fetchNextPage()}
+              isRetrying={isFetchingNextPage}
+            />
+          )}
+          {hasNextPage && !isFetchNextPageError && (
             <button
               type="button"
               onClick={() => void fetchNextPage()}

@@ -1,4 +1,6 @@
 /.env
+# Резервні копії БД і фото (сервіс backup)
+/backups/
 
 .idea/
 .vscode/*

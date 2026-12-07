@@ -1,4 +1,5 @@
 export * from './ConfirmDialog.tsx'
 export * from './Logo.tsx'
 export * from './Typography.tsx'
+export * from './UserAvatar.tsx'
 export * from './formStyles.ts'

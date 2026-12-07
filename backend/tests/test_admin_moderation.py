@@ -30,7 +30,7 @@ from app.models import (
 )
 from app.notifications import SUPPORT_EMAIL
 from app.services import project_join_requests
-from tests.conftest import org_member
+from tests.conftest import error_type, org_member
 
 
 @pytest.fixture
@@ -469,7 +469,7 @@ def test_hidden_project_cannot_be_edited(
     response = client.patch(f"/api/projects/{project_id}", json={"title": "Нова назва"})
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "Project is hidden by a platform administrator"
+    assert error_type(response) == "project_hidden"
     assert stored_project(db, project_id).title != "Нова назва"
 
 
@@ -545,7 +545,7 @@ def test_organization_cannot_review_volunteer_of_hidden_project(
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "Project is hidden by a platform administrator"
+    assert error_type(response) == "project_hidden"
     assert count(db, Feedback) == 0
 
 
@@ -707,7 +707,7 @@ def test_apply_to_project_deleted_meanwhile_is_404(
     response = client.post(f"/api/projects/{project_id}/join-requests", json={})
 
     assert response.status_code == 404
-    assert response.json()["detail"] == "Project not found"
+    assert error_type(response) == "project_not_found"
 
 
 def test_duplicate_request_created_meanwhile_is_409(
@@ -789,6 +789,32 @@ def test_admin_lists_all_projects(
     assert found["total"] == 2
     paged = client.get("/api/admin/projects", params={"limit": 1, "offset": 1}).json()
     assert (paged["total"], [i["id"] for i in paged["items"]]) == (3, [published_id])
+
+
+def test_admin_sees_which_projects_can_be_hidden(
+    client: TestClient, make_project, admin_id: int
+) -> None:
+    # Подія минула, але в БД проєкт опублікований: API віддає completed, а приховати його можна
+    ended_id = make_project(starts_at=datetime.now(UTC) - timedelta(days=2))
+    published_id = make_project()
+    completed_id = make_project(
+        status=ProjectStatusEnum.completed, starts_at=datetime.now(UTC) - timedelta(days=5)
+    )
+    hidden_id = make_project(status=ProjectStatusEnum.hidden)
+    draft_id = make_project(status=ProjectStatusEnum.draft)
+
+    items = client.get("/api/admin/projects").json()["items"]
+
+    assert {item["id"]: (item["status"], item["can_hide"]) for item in items} == {
+        ended_id: ("completed", True),
+        published_id: ("published", True),
+        completed_id: ("completed", False),
+        hidden_id: ("hidden", False),
+        draft_id: ("draft", False),
+    }
+    response = hide(client, ended_id)
+    assert response.status_code == 200
+    assert (response.json()["status"], response.json()["can_hide"]) == ("hidden", False)
 
 
 def test_admin_filters_projects_by_organization(

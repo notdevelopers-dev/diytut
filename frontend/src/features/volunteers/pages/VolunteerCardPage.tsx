@@ -1,7 +1,13 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom'
 import avatarIcon from '@/assets/icons/menu/avatar.svg'
-import { useToast } from '@/components/feedback'
+import { RetryNotice, useToast } from '@/components/feedback'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { RatingStars } from '@/features/organizations/components/OrganizationReviews'
 import { formatHours } from '@/features/organizations/components/project-requests/utils'
@@ -11,7 +17,11 @@ import { useReviewProjectJoinRequest } from '@/features/projects/hooks'
 import { EXPERIENCE_LABELS } from '@/features/projects/utils'
 import { useActiveOrganization } from '@/features/users/profileMode'
 import { getApiErrorMessage, getErrorStatus } from '@/lib/errors'
-import { useVolunteerCard, useVolunteerFeedbacks } from '../hooks'
+import {
+  usePendingJoinRequest,
+  useVolunteerCard,
+  useVolunteerFeedbacks,
+} from '../hooks'
 
 const reviewDate = new Intl.DateTimeFormat('uk-UA', {
   timeZone: 'Europe/Kyiv',
@@ -29,18 +39,35 @@ const actionButton =
  * Картка волонтера для організації (SCRUM-154, /volunteers/:id) за макетом Figma
  * «Volunteer card»: ім'я, місто, рівень і години, відгуки організацій. Біографії й
  * контактів немає: бекенд їх у картці не віддає. Відкрита із заявки
- * (?request=…, для заявки на проєкт ще &project=…) — з кнопками рішення.
+ * (?request=…, для заявки на проєкт ще &project=…) — з кнопками рішення, поки заявка
+ * цього волонтера ще чекає на розгляд.
  */
 export const VolunteerCardPage = () => {
   const userId = Number(useParams().id)
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const { showToast } = useToast()
   const requestId = Number(searchParams.get('request')) || null
   const projectId = Number(searchParams.get('project')) || 0
   const isProjectRequest = requestId !== null && projectId > 0
 
-  const { organization } = useActiveOrganization()
+  const { organization, isLoading: isOrganizationLoading } =
+    useActiveOrganization()
+  // Картку часто відкривають у новій вкладці: тоді «назад» в історії немає,
+  // тож ведемо на явну адресу списку заявок
+  const requestsHref = isProjectRequest
+    ? `/organization/projects/${projectId}/join-requests`
+    : requestId !== null
+      ? '/organization/dashboard?tab=requests'
+      : null
+  const goBack = () => {
+    if (location.key !== 'default') void navigate(-1)
+    else
+      void navigate(
+        requestsHref ?? (organization ? '/organization/dashboard' : '/'),
+      )
+  }
   const reviewOrgRequest = useReviewJoinRequest(organization?.id)
   const reviewProjectRequest = useReviewProjectJoinRequest(projectId)
   const isDeciding =
@@ -50,6 +77,29 @@ export const VolunteerCardPage = () => {
 
   const { data: card, isLoading, error, refetch } = useVolunteerCard(userId)
   const feedbacks = useVolunteerFeedbacks(userId, Boolean(card))
+
+  // Кнопки рішення — лише для заявки цього волонтера, що ще чекає на розгляд
+  const isLookupEnabled =
+    requestId !== null &&
+    (isProjectRequest || (organization !== null && !isOrganizationLoading))
+  const pendingRequest = usePendingJoinRequest(
+    {
+      requestId: requestId ?? 0,
+      projectId: isProjectRequest ? projectId : null,
+      organizationId: organization?.id,
+    },
+    isLookupEnabled,
+  )
+  const isLookupPending =
+    (isLookupEnabled && pendingRequest.isPending) ||
+    (requestId !== null && !isProjectRequest && isOrganizationLoading)
+  const lookupStatus = getErrorStatus(pendingRequest.error)
+  // 403/404: заявки цієї організації чи проєкту нам не видно — повтор не допоможе
+  const isLookupFailed =
+    pendingRequest.isError && lookupStatus !== 403 && lookupStatus !== 404
+  const canDecide =
+    pendingRequest.data?.user_id === userId &&
+    pendingRequest.data.status === 'pending'
 
   const decide = (decision: Decision) => {
     if (requestId === null) return
@@ -61,11 +111,14 @@ export const VolunteerCardPage = () => {
           decision === 'accept' ? 'Заявку прийнято' : 'Заявку відхилено',
         )
       },
-      onError: (err: unknown) =>
+      onError: (err: unknown) => {
         showToast(
           getApiErrorMessage(err, 'Не вдалося зберегти рішення'),
           'error',
-        ),
+        )
+        // Заявку могли вже розглянути в іншій вкладці: перевіряємо, чи ще є що вирішувати
+        void pendingRequest.refetch()
+      },
       onSettled: () => setConfirm(null),
     }
     if (isProjectRequest) {
@@ -93,7 +146,9 @@ export const VolunteerCardPage = () => {
     )
   }
 
-  if (error || !card) {
+  // Велика помилка — лише коли картки ще немає: невдале фонове перечитування не
+  // ховає вже показаних даних
+  if (!card) {
     const status = getErrorStatus(error)
     const title =
       status === 403
@@ -121,7 +176,7 @@ export const VolunteerCardPage = () => {
           {isKnown ? (
             <button
               type="button"
-              onClick={() => void navigate(-1)}
+              onClick={goBack}
               className="cursor-pointer rounded-[5px] bg-main px-4 py-2 text-sm text-black hover:bg-main-hover"
             >
               Назад
@@ -235,19 +290,14 @@ export const VolunteerCardPage = () => {
               <div className="h-[84px] rounded-[5px] bg-[#DCECFF]" />
               <div className="h-[84px] rounded-[5px] bg-[#DCECFF]" />
             </div>
-          ) : feedbacks.isError || !feedbacks.data ? (
-            <div className="rounded-[5px] border border-red-300 bg-red-50 p-4 text-center">
-              <p className="mb-2 text-sm text-black">
-                Не вдалося завантажити відгуки
-              </p>
-              <button
-                type="button"
-                onClick={() => void feedbacks.refetch()}
-                className="cursor-pointer rounded-[5px] bg-main px-4 py-1.5 text-sm text-black hover:bg-main-hover"
-              >
-                Спробувати знову
-              </button>
-            </div>
+          ) : !feedbacks.data ? (
+            // Велика помилка — лише без даних: невдале «Показати ще» не ховає
+            // вже показаних відгуків
+            <RetryNotice
+              message="Не вдалося завантажити відгуки."
+              onRetry={() => void feedbacks.refetch()}
+              isRetrying={feedbacks.isFetching}
+            />
           ) : feedbacks.data.total === 0 ? (
             <p
               data-testid="volunteer-reviews-empty"
@@ -298,7 +348,15 @@ export const VolunteerCardPage = () => {
                   </li>
                 ))}
               </ul>
-              {feedbacks.hasNextPage && (
+              {feedbacks.isFetchNextPageError && (
+                <RetryNotice
+                  variant="inline"
+                  message="Не вдалося завантажити наступні відгуки."
+                  onRetry={() => void feedbacks.fetchNextPage()}
+                  isRetrying={feedbacks.isFetchingNextPage}
+                />
+              )}
+              {feedbacks.hasNextPage && !feedbacks.isFetchNextPageError && (
                 <button
                   type="button"
                   onClick={() => void feedbacks.fetchNextPage()}
@@ -326,13 +384,41 @@ export const VolunteerCardPage = () => {
                 : decided === 'ignore'
                   ? 'Заявку відхилено, волонтера додано до списку ігнорованих.'
                   : 'Заявку відхилено.'}{' '}
-              <button
-                type="button"
-                onClick={() => void navigate(-1)}
-                className="cursor-pointer underline hover:text-main"
-              >
-                Повернутися до заявок
-              </button>
+              {requestsHref && (
+                <Link
+                  to={requestsHref}
+                  className="text-black underline hover:text-main"
+                >
+                  Повернутися до заявок
+                </Link>
+              )}
+            </p>
+          ) : isLookupPending ? (
+            <div
+              aria-busy="true"
+              className="h-[42px] animate-pulse rounded-[5px] bg-[#DCECFF]"
+            />
+          ) : isLookupFailed ? (
+            <RetryNotice
+              message="Не вдалося перевірити заявку."
+              onRetry={() => void pendingRequest.refetch()}
+              isRetrying={pendingRequest.isFetching}
+            />
+          ) : !canDecide ? (
+            <p
+              data-testid="card-request-closed"
+              className="rounded-[5px] border border-[#DCECFF] bg-white px-4 py-3 text-sm text-black"
+            >
+              Заявка вже не чекає на розгляд: її розглянули, скасували або
+              посилання застаріло.{' '}
+              {requestsHref && (
+                <Link
+                  to={requestsHref}
+                  className="text-black underline hover:text-main"
+                >
+                  До заявок
+                </Link>
+              )}
             </p>
           ) : (
             <section

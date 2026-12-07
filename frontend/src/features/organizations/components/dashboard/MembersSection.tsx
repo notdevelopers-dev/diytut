@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import avatarIcon from '@/assets/icons/menu/avatar.svg'
 import circlePlusIcon from '@/assets/icons/organization/circle-plus.svg'
 import facePlusIcon from '@/assets/icons/organization/face-plus.svg'
 import meatballIcon from '@/assets/icons/organization/meatball.svg'
@@ -10,6 +9,7 @@ import { useDebounce } from '@/hooks/useDebounce'
 import type { OrgRole } from '@/types/common'
 import type { OrganizationMember } from '@/types/organization'
 import { InfoPill, SearchField, SectionTitle, SoonButton } from './shared'
+import { UserAvatar } from '@/components/ui/UserAvatar'
 
 /** Кольори ролей з макета: власник — зелений, адміністратор — жовтий, учасник — блакитний */
 const ROLE_TONE: Record<OrgRole, string> = {
@@ -50,13 +50,7 @@ const MemberCard = ({
       className="relative flex flex-col gap-3 rounded-[5px] border-2 border-[#DCECFF] bg-white p-3 sm:flex-row sm:items-center sm:gap-6"
     >
       <div className="flex min-w-0 items-center gap-2 sm:w-[260px] sm:shrink-0">
-        <img
-          src={avatarIcon}
-          alt=""
-          width={54}
-          height={54}
-          className="size-[54px] shrink-0"
-        />
+        <UserAvatar userId={member.user.id} size={54} />
         <div className="flex min-w-0 flex-col gap-1">
           <InfoPill className="h-6 text-sm font-medium">{name}</InfoPill>
           <InfoPill className="h-5 text-xs">{subtitle || '—'}</InfoPill>

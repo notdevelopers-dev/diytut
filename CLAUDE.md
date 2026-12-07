@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `frontend/`: React 19, TypeScript 7, Vite, React Query, Tailwind 4, Oxlint, Prettier
 - repo root: infrastructure (Docker Compose, nginx config in `nginx/conf.d/`, Cloudflare Tunnel)
 
-The detailed docs are in Ukrainian: `README.md`, `backend/README.md` and `frontend/README.md`. Code comments, docs and user-facing UI strings are written in Ukrainian, while the `detail` messages in API errors are in English.
+The detailed docs are in Ukrainian: `README.md`, `backend/README.md` and `frontend/README.md`. Code comments, docs and user-facing UI strings are written in Ukrainian, while the `msg` texts in API errors are in English: the frontend shows Ukrainian text chosen by the error's machine code (`type`).
 
 ## When this file is wrong
 
@@ -94,7 +94,10 @@ CI (`.github/workflows/ci.yml`) runs these backend checks, and all of them must 
   - Integer path params use `Path(gt=0, le=MAX_BIGINT)`.
 - **Services** hold all queries and business rules and own the transaction: they call `commit()` themselves.
   - They raise HTTP errors directly through the factories in `app/errors.py`, so add new errors there.
-  - Field-level errors use `field_error(...)`, which matches FastAPI's 422 shape (`detail: [{type, loc: ["body", field], msg}]`). The frontend's `getApiErrorMessage` depends on that shape.
+  - Every error carries a machine code from `ErrorCode` (`app/errors.py`) in FastAPI's 422 shape: `detail: [{type, loc, msg, ctx?}]`. Use `api_error(...)`, or `field_error(...)` for a field (`loc: ["body", field]`). `type` is the contract: the frontend picks the Ukrainian text by it, so never rename an existing code. `msg` is English and only for developers. Put limits and counts the text needs into `ctx`.
+  - Custom validators in `schemas/` raise `invalid_value(ErrorCode..., "...")`, not `ValueError`, which pydantic would report as a generic `value_error`. Check a field's format the same way, with its own code, not with `pattern=`: pydantic's `string_pattern_mismatch` carries only the regex.
+  - `tests/test_errors.py` fails if a factory returns an error without a code from `ErrorCode`, or if a code in `ErrorCode` is unused.
+  - A new code also goes into `API_ERROR_CODES` in `frontend/src/lib/api-error-codes.ts`, in the same order; CI (`npm run check:error-codes`) fails while the two lists differ. If users can see the error, add its Ukrainian text to `frontend/src/lib/api-error-messages.ts`.
 - **Constraint names** are generated deterministically by `NAMING_CONVENTION` in `app/models/base.py`, so never name constraints by hand.
   - For unique-constraint races, catch `IntegrityError`, roll back, and map the error by `violated_constraint(error)` to a constraint-name constant defined in the service.
 - **Row locks**: check-then-write flows (reviews, role or status checks before an update) lock rows with `.with_for_update()` plus `execution_options(populate_existing=True)` before validating.
@@ -176,7 +179,10 @@ npm run typecheck
   - Mutations that change memberships or organizations invalidate both `['organizations']` and `AUTH_ME_QUERY_KEY`.
 - Query keys are hierarchical arrays that start with the feature name, for example `['organizations', 'detail', id]`, so prefix invalidation works.
 - Query client defaults: no retries on 4xx responses, `staleTime` of 30 s, no refetch on window focus.
-- Show API errors with `getApiErrorMessage(err, fallback)` from `src/lib/errors.ts`.
+- Show API errors with `getApiErrorMessage(err, fallback, options?)` from `src/lib/errors.ts`. It never shows the backend's English `msg`:
+  - it picks the Ukrainian text by the error's code (`type`) from `src/lib/api-error-messages.ts`, then a generic text by HTTP status, then `fallback` (5xx, network errors);
+  - `options.messages` overrides the text for a code where the page needs a more specific one; `options.fields` maps request fields to form labels, so generic pydantic errors (`missing`, `string_too_long`) name the field.
+  - Branch on codes (`hasApiError`, `getApiErrors`), never on `msg` text. Forms put field errors under their inputs with `getApiFieldErrors` (or `apiErrorField` and `apiErrorText`) and show the rest with `formatApiErrors`.
 - `VITE_*` variables are shipped to the browser, so never put secrets in them.
 
 ## Repository conventions

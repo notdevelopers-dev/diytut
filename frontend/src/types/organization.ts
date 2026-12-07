@@ -112,10 +112,33 @@ export interface OrganizationMembership {
   id: number
   name: string
   status: OrgStatus
-  role: OrgRole
-  /** Назва ролі, зокрема власної ролі організації (бекенд віддає її разом із role) */
-  role_name?: string
+  /** Ключ вбудованої ролі; null — власна роль організації. Для підпису — role_name */
+  role: OrgRole | null
+  role_id: number
+  role_name: string
+  /**
+   * Права ролі в порядку бекенду (app.models.OrgPermissionEnum). Перевіряйте доступ за
+   * ними, а не за `role`: права адміністратора можна змінити
+   */
+  permissions: OrgPermission[]
 }
+
+/** Право учасника в організації (app.models.organization.OrgPermissionEnum) */
+export type OrgPermission =
+  | 'edit_organization'
+  | 'review_requests'
+  | 'manage_members'
+  | 'assign_roles'
+  | 'manage_projects'
+  | 'cancel_projects'
+  | 'credit_hours'
+  | 'leave_reviews'
+
+/** Чи має учасник організації право (без членства — ні) */
+export const hasOrgPermission = (
+  membership: Pick<OrganizationMembership, 'permissions'> | null | undefined,
+  permission: OrgPermission,
+) => Boolean(membership?.permissions.includes(permission))
 
 /** Волонтер у списку ігнору організації (app.schemas.join_requests.IgnoredUserRead) */
 export interface IgnoredUser {

@@ -1,5 +1,6 @@
 ﻿import { apiClient } from '@/lib/api-client'
 import type { OrgRole, OrgStatus } from '@/types/common'
+import type { OrgPermission } from '@/types/organization'
 
 // Відповідь GET /api/auth/me (app.routers.auth)
 export type MeResponse =
@@ -22,7 +23,10 @@ export type MeResponse =
         id: number
         name: string
         status: OrgStatus
-        role: OrgRole
+        role: OrgRole | null
+        role_id: number
+        role_name: string
+        permissions: OrgPermission[]
       } | null
     }
   | {
@@ -42,6 +46,11 @@ export interface RegistrationPayload {
   gender: 'prefer_not_to_say' | 'female' | 'male'
   city_id: number
   bio: string | null
+  /** Згода батьків чи опікунів: обов'язкова для 14–17 років (R-06) */
+  parental_consent: boolean
+  /** Згоди з умовами користування й на обробку персональних даних: обов'язкові (R-05) */
+  terms_consent: boolean
+  personal_data_consent: boolean
 }
 
 export const fetchMe = async (): Promise<MeResponse> => {
