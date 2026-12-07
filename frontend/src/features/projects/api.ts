@@ -10,6 +10,7 @@ import type {
   ProjectDetail,
   ProjectJoinRequest,
   ProjectJoinRequestStatus,
+  TagSuggestion,
 } from '@/types/project'
 
 export interface FetchProjectsParams {
@@ -177,5 +178,36 @@ export const createProject = async (
   payload: ProjectPayload,
 ): Promise<Project> => {
   const { data } = await apiClient.post<Project>('/projects', payload)
+  return data
+}
+
+/**
+ * Підказки хештегів за початком q (без «#»; порожній — найпопулярніші). Лише хештеги
+ * проєктів каталогу, популярні першими
+ */
+export const fetchTagSuggestions = async (
+  q: string,
+  limit = 8,
+): Promise<TagSuggestion[]> => {
+  const { data } = await apiClient.get<TagSuggestion[]>('/projects/tags', {
+    params: { ...(q ? { q } : {}), limit },
+  })
+  return data
+}
+
+/** Додати або замінити обкладинку проєкту: JPEG, PNG чи WebP до 10 МБ, від 800×400 px */
+export const uploadProjectPhoto = async (
+  projectId: number,
+  file: File,
+): Promise<ProjectDetail> => {
+  const body = new FormData()
+  body.append('file', file)
+  // Явний multipart: інакше типовий для apiClient application/json змусив би axios
+  // перетворити FormData на JSON. Межу (boundary) браузер допише сам
+  const { data } = await apiClient.post<ProjectDetail>(
+    `/projects/${projectId}/photo`,
+    body,
+    { headers: { 'Content-Type': 'multipart/form-data' } },
+  )
   return data
 }
