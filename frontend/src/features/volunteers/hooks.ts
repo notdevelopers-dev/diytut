@@ -3,10 +3,9 @@ import { USER_SCOPED_META } from '@/lib/query-client'
 import {
   fetchVolunteerCard,
   fetchVolunteerFeedbacks,
-  findPendingJoinRequest,
+  fetchJoinRequest,
   VOLUNTEER_FEEDBACKS_PAGE_SIZE,
 } from './api'
-import type { PendingRequestLookup } from './types'
 
 const isValidId = (userId: number) => Number.isInteger(userId) && userId > 0
 
@@ -40,24 +39,18 @@ export const useVolunteerFeedbacks = (userId: number, enabled: boolean) =>
   })
 
 /**
- * Заявка на розгляді, з якої відкрито картку: кнопки рішення показуємо, лише якщо вона
- * ще чекає на розгляд. Інакше після F5 чи за старим посиланням бекенд відповів би
- * join_request_already_reviewed.
+ * Заявка, з якої відкрито картку: кнопки рішення показуємо, лише поки вона чекає на
+ * розгляд. Без кешу між відкриттями (staleTime і gcTime 0): інакше після рішення чи
+ * «Назад» у браузері картка ще 30 с показувала б застарілий pending, а бекенд відповів
+ * би join_request_already_reviewed.
  */
-export const usePendingJoinRequest = (
-  lookup: PendingRequestLookup,
-  enabled: boolean,
-) =>
+export const useJoinRequest = (joinRequestId: number, enabled: boolean) =>
   useQuery({
-    queryKey: [
-      'volunteers',
-      'pending-request',
-      lookup.requestId,
-      lookup.projectId,
-      lookup.organizationId,
-    ],
-    queryFn: () => findPendingJoinRequest(lookup),
-    enabled: enabled && lookup.requestId > 0,
-    // Черга заявок залежить від того, хто увійшов: після виходу прибираємо з кешу
+    queryKey: ['volunteers', 'join-request', joinRequestId],
+    queryFn: () => fetchJoinRequest(joinRequestId),
+    enabled: enabled && isValidId(joinRequestId),
+    staleTime: 0,
+    gcTime: 0,
+    // Заявку бачать лише ті, хто її розглядає: після виходу прибираємо з кешу
     meta: USER_SCOPED_META,
   })

@@ -36,12 +36,3 @@ export interface VolunteerFeedbackPage {
   total: number
   items: VolunteerFeedback[]
 }
-
-/** Яку заявку шукати для кнопок рішення на картці волонтера */
-export interface PendingRequestLookup {
-  requestId: number
-  /** Заявка на проєкт; `null` — заявка на вступ до організації */
-  projectId: number | null
-  /** Організація, від імені якої переглядають заявки на вступ */
-  organizationId: number | undefined
-}
