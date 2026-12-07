@@ -44,14 +44,24 @@ export interface OrganizationPayload {
   city_id: number
   description: string
   edrpou: string | null
+  /** Сайт і соцмережі допомагають адміністратору перевірити організацію (до 5 посилань) */
+  website: string | null
+  social_links: string[]
 }
 
-/** Тіло PATCH /organizations/me: назву й ЄДРПОУ змінювати не можна */
+/**
+ * Тіло PATCH /organizations/me. Назву й ЄДРПОУ перевіряє адміністратор: змінити їх можна
+ * лише у відхиленої організації, перед повторною подачею (інакше 422 field_locked)
+ */
 export interface OrganizationUpdatePayload {
+  name?: string
+  edrpou?: string | null
   email: string
   phone: string
   city_id: number
   description: string | null
+  website: string | null
+  social_links: string[]
 }
 
 /** Профіль власної організації з GET /organizations/me */
@@ -63,8 +73,14 @@ export interface MyOrganization {
   city_id: number
   description: string | null
   edrpou: string | null
+  website: string | null
+  social_links: string[]
   status: string
   role: string
+  /** Причина блокування адміністратором; `null`, якщо не заблоковано */
+  blocked_reason: string | null
+  /** Причина відхилення заявки; лише поки організацію відхилено */
+  rejection_reason: string | null
 }
 
 /**
@@ -251,6 +267,19 @@ export const fetchMyOrganizationProjects = async (
         offset,
       },
     },
+  )
+  return data
+}
+
+/**
+ * Повторно подати відхилену організацію на перевірку: rejected → pending. Лише власник
+ * (інакше 403 not_organization_owner) і лише відхилену (інакше 409)
+ */
+export const resubmitOrganization = async (
+  organizationId: number,
+): Promise<MyOrganization> => {
+  const { data } = await apiClient.post<MyOrganization>(
+    `/organizations/${organizationId}/resubmit`,
   )
   return data
 }

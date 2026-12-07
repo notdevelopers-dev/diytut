@@ -2,7 +2,14 @@ import { useState, useEffect, useRef } from 'react'
 import type { FormEvent, ChangeEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/features/auth/hooks'
-import { getApiErrorMessage, getErrorStatus } from '@/lib/errors'
+import {
+  apiErrorField,
+  formatApiErrors,
+  getApiErrorMessage,
+  getApiErrors,
+  getApiFieldErrors,
+  getErrorStatus,
+} from '@/lib/errors'
 import { CityCombobox } from '@/features/cities/components/CityCombobox'
 import {
   FieldError,
@@ -11,13 +18,18 @@ import {
 } from '@/components/ui/Typography'
 import { inputClass, textareaClass } from '@/components/ui/formStyles'
 import { useCities } from '@/features/cities/hooks'
+import { OrganizationLinksFields } from '@/features/organizations/components/OrganizationLinksFields'
+import { cleanLinks, hasLinkErrors } from '@/features/organizations/links'
 import {
   useMyOrganization,
+  useResubmitOrganization,
   useUpdateOrganization,
 } from '@/features/organizations/hooks'
 import {
   canEditOrganization,
   ORGANIZATION_FIELD_LABELS,
+  REVIEW_TERM,
+  SUPPORT_EMAIL,
 } from '@/features/organizations/utils'
 import {
   useActiveOrganization,
@@ -25,6 +37,25 @@ import {
 } from '@/features/users/profileMode'
 import { PHONE_PREFIX, isValidPhone, normalizePhone } from '@/lib/phone'
 
+/** Поля, помилки яких показуються під ними, а не в плашці над формою */
+const FIELDS_WITH_ERRORS = [
+  'name',
+  'edrpou',
+  'phone',
+  'website',
+  'social_links',
+] as const
+type FieldWithError = (typeof FIELDS_WITH_ERRORS)[number]
+
+const lockedInputClass =
+  'h-9 w-full rounded-[5px] bg-[#DCECFF]/60 px-3 text-xs text-gray-700 outline outline-1 outline-offset-[-1px] outline-sky-200 cursor-not-allowed'
+
+/**
+ * Редагування організації. Сайт і соцмережі змінюються в будь-якому статусі, а назву й
+ * ЄДРПОУ перевіряє адміністратор, тож їх можна виправити лише після відхилення (SCRUM-166).
+ * Відхилена організація бачить причину й контакт підтримки, а власник одразу подає заявку
+ * знову: PATCH, потім POST /organizations/{id}/resubmit.
+ */
 export const EditOrganizationPage = () => {
   const navigate = useNavigate()
   const { user, isLoading: isAuthLoading } = useAuth()
@@ -33,6 +64,7 @@ export const EditOrganizationPage = () => {
   const { organization, isLoading: isOrgsLoading } = useActiveOrganization()
   const isLoading = isAuthLoading || isOrgsLoading
   const updateMutation = useUpdateOrganization(organization?.id)
+  const resubmitMutation = useResubmitOrganization()
   const { cities, error: citiesError } = useCities()
 
   const [name, setName] = useState('')
@@ -41,6 +73,11 @@ export const EditOrganizationPage = () => {
   const [cityId, setCityId] = useState<number | ''>('')
   const [edrpou, setEdrpou] = useState('')
   const [description, setDescription] = useState('')
+  const [website, setWebsite] = useState('')
+  const [socialLinks, setSocialLinks] = useState<string[]>([])
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<FieldWithError, string>>
+  >({})
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   // Поки дані організації не завантажені, зберігати не можна: інакше PATCH затре їх порожніми
   const [isOrgLoaded, setIsOrgLoaded] = useState(false)
@@ -80,6 +117,8 @@ export const EditOrganizationPage = () => {
     setCityId(orgData.city_id)
     setEdrpou(orgData.edrpou ?? '')
     setDescription(orgData.description ?? '')
+    setWebsite(orgData.website ?? '')
+    setSocialLinks(orgData.social_links)
     setIsOrgLoaded(true)
   }, [orgData])
 
@@ -96,7 +135,14 @@ export const EditOrganizationPage = () => {
 
   const [phoneError, setPhoneError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [isSuccess, setIsSuccess] = useState(false)
+  const [successMessage, setSuccessMessage] = useState<string | null>(null)
+
+  const isRejected = orgData?.status === 'rejected'
+  const isPending = orgData?.status === 'pending'
+  // Подати знову може лише власник (інакше 403 not_organization_owner)
+  const canResubmit = isRejected && organization?.role === 'owner'
+  const clearFieldError = (field: FieldWithError) =>
+    setFieldErrors((current) => ({ ...current, [field]: undefined }))
 
   const handlePhoneChange = (e: ChangeEvent<HTMLInputElement>) => {
     const cleaned = normalizePhone(e.target.value)
@@ -106,11 +152,21 @@ export const EditOrganizationPage = () => {
     )
   }
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault()
-    setErrorMessage(null)
+  const handleEdrpouChange = (e: ChangeEvent<HTMLInputElement>) => {
+    setEdrpou(e.target.value.replace(/\D/g, '').slice(0, 8))
+    clearFieldError('edrpou')
+  }
+  const edrpouError =
+    fieldErrors.edrpou ??
+    (edrpou.length > 0 && edrpou.length !== 8
+      ? 'Код ЄДРПОУ має складатись рівно з 8 цифр'
+      : null)
 
-    if (!isOrgLoaded) return
+  const save = async (shouldResubmit: boolean) => {
+    setErrorMessage(null)
+    setSuccessMessage(null)
+
+    if (!isOrgLoaded || !organization) return
 
     if (!isValidPhone(phone)) {
       setPhoneError('Введіть коректний номер телефону')
@@ -122,41 +178,93 @@ export const EditOrganizationPage = () => {
       return
     }
 
+    if (isRejected && !name.trim()) {
+      setFieldErrors((current) => ({
+        ...current,
+        name: 'Вкажіть назву організації',
+      }))
+      return
+    }
+
+    if (edrpouError || hasLinkErrors(website, socialLinks)) return
+
     setIsSubmitting(true)
 
-    // Назву та ЄДРПОУ бекенд змінювати не дозволяє (PATCH поверне 422), тож їх не відправляємо.
-    // Порожній опис бекенд зберігає як null, тобто опис можна прибрати.
+    // Порожні опис і сайт бекенд зберігає як null, тобто їх можна прибрати. Назву й ЄДРПОУ
+    // надсилаємо лише у відхиленої організації: в інших статусах їх змінювати не можна
     const updatedData = {
+      ...(isRejected ? { name: name.trim(), edrpou: edrpou || null } : {}),
       email: email.trim().toLowerCase(),
       phone,
       city_id: Number(cityId),
       description: description.trim() || null,
+      website: website.trim() || null,
+      social_links: cleanLinks(socialLinks),
     }
 
+    // Чи пройшло збереження до того, як упало повторне подання: стан мутації тут не
+    // годиться, бо `save` бачить об'єкт мутації з рендеру, у якому її викликали
+    let isSaved = false
     try {
       // useUpdateOrganization сам оновлює /auth/me і каталог
       await updateMutation.mutateAsync(updatedData)
-      setIsSuccess(true)
+      isSaved = true
+      if (shouldResubmit) await resubmitMutation.mutateAsync(organization.id)
+      setSuccessMessage(
+        shouldResubmit
+          ? `Заявку подано повторно. Перевірка триває ${REVIEW_TERM}.`
+          : 'Дані організації успішно збережено!',
+      )
       // isSubmitting лишається true до переходу, щоб не можна було відправити форму вдруге
       timerRef.current = setTimeout(() => {
-        void navigate('/profile')
-      }, 1200)
+        void navigate(shouldResubmit ? '/organization/dashboard' : '/profile')
+      }, 1500)
     } catch (err: unknown) {
       setIsSubmitting(false)
+      // Помилки полів — під полями, решта — у плашці над формою
+      const byField = getApiFieldErrors(err)
+      const shown: Partial<Record<FieldWithError, string>> = {}
+      for (const field of FIELDS_WITH_ERRORS) {
+        if (byField[field]) shown[field] = byField[field]
+      }
+      if (shown.phone) setPhoneError(shown.phone)
+      setFieldErrors(shown)
+      const rest = getApiErrors(err).filter((item) => {
+        const field = apiErrorField(item)
+        return !(field && Object.hasOwn(shown, field))
+      })
+      const options = {
+        fields: ORGANIZATION_FIELD_LABELS,
+        messages: {
+          organization_blocked:
+            'Організацію заблоковано: змінювати її не можна',
+        },
+      }
       setErrorMessage(
-        getApiErrorMessage(
-          err,
-          'Не вдалося зберегти зміни. Спробуйте ще раз.',
-          {
-            fields: ORGANIZATION_FIELD_LABELS,
-            messages: {
-              organization_blocked:
-                'Організацію заблоковано: змінювати її не можна',
-            },
-          },
-        ),
+        Object.keys(shown).length > 0
+          ? (formatApiErrors(rest, options) ?? null)
+          : getApiErrorMessage(
+              err,
+              isSaved
+                ? 'Дані збережено, але подати заявку не вдалося. Спробуйте ще раз.'
+                : 'Не вдалося зберегти зміни. Спробуйте ще раз.',
+              options,
+            ),
       )
     }
+  }
+
+  const isSaveDisabled =
+    isSubmitting ||
+    !isOrgLoaded ||
+    Boolean(phoneError) ||
+    Boolean(edrpouError) ||
+    hasLinkErrors(website, socialLinks) ||
+    cities.length === 0
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    void save(canResubmit)
   }
 
   return (
@@ -196,26 +304,95 @@ export const EditOrganizationPage = () => {
             </div>
           )}
 
-          {isSuccess && (
-            <div className="mb-4 w-full rounded-lg bg-green-100 p-2.5 text-center text-xs text-green-700">
-              Дані організації успішно збережено!
+          {successMessage && (
+            <div
+              role="status"
+              className="mb-4 w-full rounded-lg bg-green-100 p-2.5 text-center text-xs text-green-700"
+            >
+              {successMessage}
+            </div>
+          )}
+
+          {isPending && (
+            <div
+              data-testid="organization-pending"
+              className="mb-4 w-full rounded-lg border border-info bg-[#FFF8E6] p-3 text-xs text-black"
+            >
+              <p className="mb-1 text-sm font-medium">Заявка на перевірці</p>
+              Адміністратор перевіряє організацію {REVIEW_TERM}. Сайт і
+              соцмережі можна додати й зараз: вони допоможуть перевірці.
+            </div>
+          )}
+
+          {isRejected && (
+            <div
+              data-testid="organization-rejected"
+              className="mb-4 w-full rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-black"
+            >
+              <p className="mb-1 text-sm font-medium text-red-700">
+                Заявку відхилено
+              </p>
+              {orgData?.rejection_reason && (
+                <p className="mb-1 whitespace-pre-line">
+                  <span className="font-medium">Причина:</span>{' '}
+                  {orgData.rejection_reason}
+                </p>
+              )}
+              <p>
+                Виправте дані, зокрема назву чи код ЄДРПОУ, і подайте заявку
+                знову: повторна перевірка триває {REVIEW_TERM}. Питання щодо
+                перевірки —{' '}
+                <a href={`mailto:${SUPPORT_EMAIL}`} className="underline">
+                  {SUPPORT_EMAIL}
+                </a>
+                .
+              </p>
+              {!canResubmit && (
+                <p className="mt-1 text-black/70">
+                  Подати заявку знову може лише власник організації.
+                </p>
+              )}
             </div>
           )}
 
           <div className="flex w-full flex-col gap-4">
-            {/* Назва (не редагується) */}
+            {/* Назва: змінюється лише після відхилення */}
             <div className="flex flex-col gap-1">
-              <FieldLabel>Назва організації</FieldLabel>
-              <input
-                type="text"
-                disabled
-                value={name}
-                className="h-9 w-full rounded-[5px] bg-[#DCECFF]/60 px-3 text-xs text-gray-700 outline outline-1 outline-offset-[-1px] outline-sky-200 cursor-not-allowed"
-                title="Назва організації фіксується при створенні та перевіряється адміністратором"
-              />
-              <span className="text-[10px] text-gray-500">
-                Назву перевіряє адміністратор, її не можна редагувати
-              </span>
+              <FieldLabel>
+                Назва організації {isRejected && <RequiredMark />}
+              </FieldLabel>
+              {isRejected ? (
+                <input
+                  type="text"
+                  required
+                  value={name}
+                  maxLength={200}
+                  onChange={(e) => {
+                    setName(e.target.value)
+                    clearFieldError('name')
+                  }}
+                  aria-invalid={Boolean(fieldErrors.name)}
+                  className={inputClass('md', Boolean(fieldErrors.name))}
+                />
+              ) : (
+                <input
+                  type="text"
+                  disabled
+                  value={name}
+                  className={lockedInputClass}
+                  title="Назву перевіряє адміністратор"
+                />
+              )}
+              {fieldErrors.name ? (
+                <FieldError>{fieldErrors.name}</FieldError>
+              ) : (
+                !isRejected && (
+                  <span className="text-[10px] text-gray-500">
+                    Назву перевіряє адміністратор: змінити її можна лише після
+                    відхилення заявки
+                  </span>
+                )
+              )}
             </div>
 
             {/* Email * */}
@@ -261,16 +438,37 @@ export const EditOrganizationPage = () => {
               />
             </div>
 
-            {/* Код ЄДРПОУ (не редагується) */}
+            {/* Код ЄДРПОУ: необов'язковий, змінюється лише після відхилення */}
             <div className="flex flex-col gap-1">
               <FieldLabel>Код ЄДРПОУ</FieldLabel>
-              <input
-                type="text"
-                disabled
-                value={edrpou || 'Не вказано'}
-                className="h-9 w-full rounded-[5px] bg-[#DCECFF]/60 px-3 text-xs text-gray-700 outline outline-1 outline-offset-[-1px] outline-sky-200 cursor-not-allowed"
-                title="Код ЄДРПОУ не можна змінити після реєстрації"
-              />
+              {isRejected ? (
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={edrpou}
+                  onChange={handleEdrpouChange}
+                  placeholder="00000000 (8 цифр, якщо зареєстрована ГО)"
+                  aria-invalid={Boolean(edrpouError)}
+                  className={inputClass('md', Boolean(edrpouError))}
+                />
+              ) : (
+                <input
+                  type="text"
+                  disabled
+                  value={edrpou || 'Не вказано'}
+                  className={lockedInputClass}
+                  title="Код ЄДРПОУ перевіряє адміністратор"
+                />
+              )}
+              {edrpouError ? (
+                <FieldError>{edrpouError}</FieldError>
+              ) : (
+                <span className="text-[10px] text-gray-500">
+                  {isRejected
+                    ? 'Необов’язково. Порожнє поле прибирає код'
+                    : 'Код перевіряє адміністратор: змінити його можна лише після відхилення заявки'}
+                </span>
+              )}
             </div>
 
             {/* Опис (необов’язковий) */}
@@ -283,20 +481,46 @@ export const EditOrganizationPage = () => {
                 className={textareaClass}
               />
             </div>
+
+            <OrganizationLinksFields
+              website={website}
+              onWebsiteChange={(value) => {
+                setWebsite(value)
+                clearFieldError('website')
+              }}
+              links={socialLinks}
+              onLinksChange={(links) => {
+                setSocialLinks(links)
+                clearFieldError('social_links')
+              }}
+              errors={fieldErrors}
+              disabled={isSubmitting}
+            />
           </div>
 
-          <button
-            type="submit"
-            disabled={
-              isSubmitting ||
-              !isOrgLoaded ||
-              Boolean(phoneError) ||
-              cities.length === 0
-            }
-            className="mt-8 flex h-11 w-56 cursor-pointer items-center justify-center rounded-xl bg-main text-sm font-medium text-black shadow-[0px_3px_4px_0px_rgba(26,44,74,0.25)] transition-all hover:bg-main-hover active:scale-95 disabled:bg-gray-300 disabled:cursor-not-allowed"
-          >
-            {isSubmitting ? 'Збереження...' : 'Зберегти'}
-          </button>
+          <div className="mt-8 flex flex-col items-center gap-3">
+            <button
+              type="submit"
+              disabled={isSaveDisabled}
+              className="flex h-11 min-w-56 cursor-pointer items-center justify-center rounded-xl bg-main px-6 text-sm font-medium text-black shadow-[0px_3px_4px_0px_rgba(26,44,74,0.25)] transition-all hover:bg-main-hover active:scale-95 disabled:bg-gray-300 disabled:cursor-not-allowed"
+            >
+              {isSubmitting
+                ? 'Збереження...'
+                : canResubmit
+                  ? 'Зберегти й подати знову'
+                  : 'Зберегти'}
+            </button>
+            {canResubmit && (
+              <button
+                type="button"
+                onClick={() => void save(false)}
+                disabled={isSaveDisabled}
+                className="cursor-pointer text-xs text-black underline disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Лише зберегти, подати пізніше
+              </button>
+            )}
+          </div>
         </form>
       </div>
 
