@@ -178,7 +178,7 @@ async def hide_project(
     """published → hidden: проєкт зникає з публічних місць, а організація не може його
     змінювати, доки адміністратор не поверне його."""
     project = await _lock_project(db_session, project_id)
-    if project.status != ProjectStatusEnum.published:
+    if not project.is_hideable:
         raise errors.project_not_hideable()
 
     project.status = ProjectStatusEnum.hidden

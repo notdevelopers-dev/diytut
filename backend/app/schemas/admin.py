@@ -3,9 +3,11 @@ from ipaddress import IPv4Address, IPv6Address
 from typing import Annotated, Literal, Self
 
 from pydantic import (
+    AliasChoices,
     BaseModel,
     BeforeValidator,
     ConfigDict,
+    Field,
     StringConstraints,
     computed_field,
     model_validator,
@@ -114,6 +116,10 @@ class AdminProjectListItem(ProjectListItem):
 
     organization: ProjectOrganization
     updated_at: datetime
+    # Чи можна приховати проєкт (Project.is_hideable). Окремим полем, бо status — це
+    # current_status: опублікований проєкт після кінця події приходить як completed, а
+    # приховати його можна
+    can_hide: bool = Field(validation_alias=AliasChoices("is_hideable", "can_hide"))
 
 
 class AdminProjectPage(BaseModel):

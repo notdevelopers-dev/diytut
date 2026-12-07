@@ -1,4 +1,5 @@
 import type { OrgStatus } from '@/types/common'
+import type { Project, ProjectStatus } from '@/types/project'
 
 /** Входи за один день (app.schemas.admin.DailyLogins) */
 export interface DailyLogins {
@@ -40,6 +41,8 @@ export interface OrganizationRequest {
   status: OrgStatus
   created_at: string
   review_comment: string | null
+  /** Причина блокування; null, якщо організацію не заблоковано */
+  blocked_reason: string | null
   /** Хто подав заявку: щоб адміністратор міг зв'язатися з ним */
   creator: {
     email: string
@@ -60,6 +63,55 @@ export interface OrganizationRequestPage {
 export interface OrganizationReview {
   decision: 'approved' | 'rejected'
   comment: string | null
+}
+
+/** Тіло блокування організації, приховування й видалення проєкту: причину отримає організація */
+export interface ModerationRequest {
+  reason: string
+}
+
+/** Тіло розблокування організації й повернення проєкту: коментар необов'язковий */
+export interface ModerationRevert {
+  reason: string | null
+}
+
+/**
+ * Статус проєкту в адмінці (app.models.project.ProjectStatusEnum): ще й прихований
+ * адміністратором, якого немає в публічних списках
+ */
+export type AdminProjectStatus = ProjectStatus | 'hidden'
+
+/**
+ * Проєкт у GET /api/admin/projects (app.schemas.admin.AdminProjectListItem): адміністратор
+ * бачить точні час і місце, причину приховування й організацію зі статусом
+ */
+export interface AdminProject extends Omit<Project, 'status' | 'description'> {
+  status: AdminProjectStatus
+  /** У чернетці може бути порожнім */
+  description: string | null
+  published_at: string | null
+  updated_at: string
+  /** Причина приховування; null, якщо проєкт не приховано */
+  hidden_reason: string | null
+  /**
+   * Чи можна приховати проєкт. Окремо від status, бо той з урахуванням часу:
+   * опублікований проєкт, подія якого минула, приходить як completed, а приховати його можна
+   */
+  can_hide: boolean
+  /** Адреса обкладинки, яку роздає nginx; null — фото немає */
+  cover_url: string | null
+  organization: {
+    id: number
+    name: string
+    status: OrgStatus
+  }
+}
+
+/** GET /api/admin/projects (app.schemas.admin.AdminProjectPage) */
+export interface AdminProjectPage {
+  items: AdminProject[]
+  /** Скільки всього проєктів під фільтром */
+  total: number
 }
 
 /** Спосіб входу (app.models.LoginMethodEnum) */
@@ -90,3 +142,9 @@ export interface LoginEventPage {
   items: LoginEvent[]
   total: number
 }
+
+/** Рішення щодо організації, що потребує вікна з причиною */
+export type OrganizationDecision = 'reject' | 'block' | 'unblock'
+
+/** Рішення щодо проєкту; кожне — з причиною */
+export type ProjectDecision = 'hide' | 'unhide' | 'photo' | 'delete'
