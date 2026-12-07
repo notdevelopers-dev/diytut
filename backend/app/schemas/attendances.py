@@ -105,12 +105,15 @@ class ProjectParticipantAttendanceRead(BaseModel):
     user: JoinRequestApplicant
     # None — участь ще не підтверджено
     attendance: AttendanceRead | None
+    # Чи залишила організація відгук про волонтера за цю участь; false і без підтвердження
+    has_volunteer_feedback: bool
 
     @classmethod
     def from_rows(
-        cls, join_request: JoinRequest, attendance: Attendance | None
+        cls, join_request: JoinRequest, attendance: Attendance | None, has_volunteer_feedback: bool
     ) -> ProjectParticipantAttendanceRead:
         return cls(
             user=JoinRequestApplicant.model_validate(join_request.user),
             attendance=None if attendance is None else AttendanceRead.model_validate(attendance),
+            has_volunteer_feedback=has_volunteer_feedback,
         )

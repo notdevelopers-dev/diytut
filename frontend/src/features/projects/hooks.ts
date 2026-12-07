@@ -29,6 +29,7 @@ import {
   cancelProjectJoinRequest,
   confirmAttendances,
   createProjectJoinRequest,
+  createVolunteerFeedback,
   fetchCategories,
   fetchMyProjectRequests,
   fetchMyProjectRequestStatuses,
@@ -407,3 +408,7 @@ export const useUpdateAttendance = (projectId: number) =>
     ({ userId, hours }: { userId: number; hours: string }) =>
       updateAttendance(projectId, userId, hours),
   )
+
+/** Відгук про волонтера: після успіху рядок учасника показує «Відгук залишено» */
+export const useCreateVolunteerFeedback = (projectId: number) =>
+  useAttendanceMutation(projectId, createVolunteerFeedback)

@@ -3,7 +3,9 @@ import { Link, useParams } from 'react-router-dom'
 import avatarIcon from '@/assets/icons/menu/avatar.svg'
 import { RetryNotice } from '@/components/feedback'
 import { ConfirmDialog } from '@/components/ui'
+import { useAuth } from '@/features/auth/hooks'
 import { useCities } from '@/features/cities/hooks'
+import { VolunteerFeedbackForm } from '@/features/organizations/components/VolunteerFeedbackForm'
 import {
   EmptyState,
   SectionTitle,
@@ -17,6 +19,7 @@ import {
   useUpdateAttendance,
 } from '@/features/projects/hooks'
 import { getApiErrorMessage, getErrorStatus } from '@/lib/errors'
+import { hasOrgPermission } from '@/types/organization'
 import type { ProjectParticipantAttendance } from '@/types/project'
 
 type Notice = { tone: 'success' | 'error'; text: string }
@@ -71,6 +74,10 @@ const inputClass = (hasError: boolean) =>
  * (за замовчуванням — години проєкту) або «не прийшов» і зберігає всіх одним пакетом.
  * Підтверджену участь не нараховують вдруге, лише виправляють години. Макета ще немає
  * (SCRUM-140), тож сторінка — у стилі заявок на проєкт.
+ *
+ * Після нарахування годин тут же залишають відгук про волонтера (SCRUM-163): сюди веде
+ * сповіщення volunteer_review_available. Учасник лише з правом leave_reviews бачить список
+ * і форму відгуку, але не кнопки підтвердження.
  */
 export const ProjectAttendancesPage = () => {
   const projectId = Number(useParams().id) || 0
@@ -86,12 +93,15 @@ export const ProjectAttendancesPage = () => {
     error: projectError,
   } = useProject(projectId)
   const isFinished = project?.status === 'completed'
-  const { data: memberships } = useMyOrganizations(Boolean(project))
-  // Заблокована організація бачить учасників, але бекенд не дає змінювати участь
-  const isBlocked =
-    memberships?.find((m) => m.id === project?.organization_id)?.status ===
-    'blocked'
-  const canEdit = isFinished && !isBlocked
+  const { isAuthenticated, user: currentUser } = useAuth()
+  const { data: memberships } = useMyOrganizations(isAuthenticated)
+  const membership = memberships?.find((m) => m.id === project?.organization_id)
+  // Заблокована організація бачить учасників, але бекенд не дає нічого змінювати
+  const isBlocked = membership?.status === 'blocked'
+  const canCredit = hasOrgPermission(membership, 'credit_hours')
+  const canReview = hasOrgPermission(membership, 'leave_reviews')
+  // Підтверджувати й виправляти: подія скінчилася, організацію не заблоковано і є право
+  const canEditAttendance = isFinished && canCredit && !isBlocked
   const attendancesQuery = useProjectAttendances(projectId, Boolean(project))
   const confirm = useConfirmAttendances(projectId)
   const update = useUpdateAttendance(projectId)
@@ -103,6 +113,8 @@ export const ProjectAttendancesPage = () => {
     userId: number
     hours: string
   } | null>(null)
+  // Рядок, під яким відкрито форму відгуку
+  const [reviewingUserId, setReviewingUserId] = useState<number | null>(null)
 
   const participants = useMemo(
     () => attendancesQuery.data ?? [],
@@ -199,7 +211,7 @@ export const ProjectAttendancesPage = () => {
           setEditing(null)
           setNotice({
             tone: 'success',
-            text: `Години для ${volunteerName(participant)} виправлено`,
+            text: `Години виправлено: ${volunteerName(participant)}`,
           })
         },
         onError: (error) =>
@@ -255,10 +267,12 @@ export const ProjectAttendancesPage = () => {
         : project.status === 'hidden'
           ? 'Проєкт приховав адміністратор платформи: змінювати участь не можна.'
           : isBlocked
-            ? 'Організацію заблоковано: підтверджувати участь і змінювати години не можна.'
+            ? 'Організацію заблоковано: підтверджувати участь, змінювати години й залишати відгуки не можна.'
             : !isFinished
               ? 'Підтвердити участь і нарахувати години можна буде після завершення події. Поки що тут видно, хто бере участь.'
-              : null
+              : membership && !canCredit
+                ? 'Підтверджувати участь і виправляти години можуть учасники з правом нараховувати години. Ви можете залишити відгуки про волонтерів, яким години вже нараховано.'
+                : null
 
   return (
     <div className="flex flex-col">
@@ -330,7 +344,7 @@ export const ProjectAttendancesPage = () => {
         ) : listError && getErrorStatus(listError) === 403 ? (
           <EmptyState
             title="Підтвердження участі недоступне"
-            text="Підтверджувати участь можуть учасники організації з правом нараховувати години."
+            text="Сторінка доступна учасникам організації з правом нараховувати години або залишати відгуки про волонтерів."
           />
         ) : participants.length === 0 ? (
           <EmptyState
@@ -346,7 +360,7 @@ export const ProjectAttendancesPage = () => {
           </EmptyState>
         ) : (
           <>
-            {canEdit && pending.length > 0 && (
+            {canEditAttendance && pending.length > 0 && (
               <p className="text-sm text-[#5F6F82]">
                 Позначте, хто прийшов, і перевірте години: за замовчуванням —
                 години проєкту ({defaultHours} год). Тим, хто не прийшов,
@@ -367,188 +381,248 @@ export const ProjectAttendancesPage = () => {
                 const isEditingThis = editing?.userId === user.id
                 const isAbsent =
                   attendance !== null && Number(attendance.hours) === 0
+                // Відгук — лише після нарахування ненульових годин (R-28), з правом
+                // leave_reviews, не про себе, не в прихованому адміністратором проєкті й не
+                // від заблокованої організації: бекенд інакше відповість 403/409
+                const canLeaveFeedback =
+                  attendance !== null &&
+                  !isAbsent &&
+                  (participant.has_volunteer_feedback ||
+                    (canReview &&
+                      !isBlocked &&
+                      project?.status !== 'hidden' &&
+                      String(user.id) !== currentUser?.id))
+                // Відгук міг залишити інший учасник, поки форма була відкрита: після 409
+                // список перечитується, і форма закривається
+                const isReviewingThis =
+                  reviewingUserId === user.id &&
+                  canLeaveFeedback &&
+                  !participant.has_volunteer_feedback
                 return (
                   <li
                     key={user.id}
                     data-testid="attendance-row"
-                    className="flex flex-col gap-3 rounded-[5px] border border-[#DCECFF] bg-[#F7FBFF] p-3 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-3 rounded-[5px] border border-[#DCECFF] bg-[#F7FBFF] p-3"
                   >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <img src={avatarIcon} alt="" width={40} height={40} />
-                      <div className="flex min-w-0 flex-col">
-                        <Link
-                          to={`/volunteers/${user.id}`}
-                          className="truncate text-sm font-medium text-black no-underline hover:underline"
-                        >
-                          {name}
-                        </Link>
-                        <span className="truncate text-xs text-[#5F6F82]">
-                          {[user.nickname && `@${user.nickname}`, city]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </span>
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <img src={avatarIcon} alt="" width={40} height={40} />
+                        <div className="flex min-w-0 flex-col">
+                          <Link
+                            to={`/volunteers/${user.id}`}
+                            className="truncate text-sm font-medium text-black no-underline hover:underline"
+                          >
+                            {name}
+                          </Link>
+                          <span className="truncate text-xs text-[#5F6F82]">
+                            {[user.nickname && `@${user.nickname}`, city]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        </div>
                       </div>
-                    </div>
 
-                    {attendance === null ? (
-                      canEdit ? (
-                        <div className="flex flex-col gap-1 sm:items-end">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <div
-                              role="radiogroup"
-                              aria-label={`Участь: ${name}`}
-                              className="flex overflow-hidden rounded-[5px] border border-main text-sm"
-                            >
-                              {[
-                                { value: true, label: 'Прийшов' },
-                                { value: false, label: 'Не прийшов' },
-                              ].map((option) => (
-                                <button
-                                  key={String(option.value)}
-                                  type="button"
-                                  role="radio"
-                                  aria-checked={
-                                    decision.isPresent === option.value
-                                  }
-                                  disabled={confirm.isPending}
-                                  onClick={() =>
-                                    setDecision(user.id, {
-                                      isPresent: option.value,
-                                    })
-                                  }
-                                  className={`h-8 px-3 ${
-                                    decision.isPresent === option.value
-                                      ? option.value
-                                        ? 'bg-main'
-                                        : 'bg-[#E14848]/20'
-                                      : 'bg-white hover:bg-[#F3F8FF]'
-                                  }`}
-                                >
-                                  {option.label}
-                                </button>
-                              ))}
+                      {attendance === null ? (
+                        canEditAttendance ? (
+                          <div className="flex flex-col gap-1 sm:items-end">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <div
+                                role="radiogroup"
+                                aria-label={`Участь: ${name}`}
+                                className="flex overflow-hidden rounded-[5px] border border-main text-sm"
+                              >
+                                {[
+                                  { value: true, label: 'Прийшов' },
+                                  { value: false, label: 'Не прийшов' },
+                                ].map((option) => (
+                                  <button
+                                    key={String(option.value)}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={
+                                      decision.isPresent === option.value
+                                    }
+                                    disabled={confirm.isPending}
+                                    onClick={() =>
+                                      setDecision(user.id, {
+                                        isPresent: option.value,
+                                      })
+                                    }
+                                    className={`h-8 px-3 ${
+                                      decision.isPresent === option.value
+                                        ? option.value
+                                          ? 'bg-main'
+                                          : 'bg-[#E14848]/20'
+                                        : 'bg-white hover:bg-[#F3F8FF]'
+                                    }`}
+                                  >
+                                    {option.label}
+                                  </button>
+                                ))}
+                              </div>
+                              {decision.isPresent && (
+                                <label className="flex items-center gap-1 text-sm">
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    aria-label={`Години: ${name}`}
+                                    aria-invalid={Boolean(entryError)}
+                                    value={decision.hours}
+                                    disabled={confirm.isPending}
+                                    onChange={(e) =>
+                                      setDecision(user.id, {
+                                        hours: e.target.value,
+                                      })
+                                    }
+                                    className={inputClass(Boolean(entryError))}
+                                  />
+                                  год
+                                </label>
+                              )}
                             </div>
-                            {decision.isPresent && (
-                              <label className="flex items-center gap-1 text-sm">
-                                <input
-                                  type="text"
-                                  inputMode="decimal"
-                                  aria-label={`Години: ${name}`}
-                                  aria-invalid={Boolean(entryError)}
-                                  value={decision.hours}
-                                  disabled={confirm.isPending}
-                                  onChange={(e) =>
-                                    setDecision(user.id, {
-                                      hours: e.target.value,
-                                    })
-                                  }
-                                  className={inputClass(Boolean(entryError))}
-                                />
-                                год
-                              </label>
+                            {entryError && (
+                              <span
+                                role="alert"
+                                className="text-xs font-medium text-[#E14848]"
+                              >
+                                {entryError}
+                              </span>
                             )}
                           </div>
-                          {entryError && (
+                        ) : (
+                          <span className="text-sm text-[#5F6F82]">
+                            Учасник
+                          </span>
+                        )
+                      ) : isEditingThis ? (
+                        <div className="flex flex-col gap-1 sm:items-end">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <label className="flex items-center gap-1 text-sm">
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                aria-label={`Нові години: ${name}`}
+                                autoFocus
+                                value={editing.hours}
+                                disabled={update.isPending}
+                                onChange={(e) =>
+                                  setEditing({
+                                    userId: user.id,
+                                    hours: e.target.value,
+                                  })
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') saveEdit(participant)
+                                  if (e.key === 'Escape') setEditing(null)
+                                }}
+                                className={inputClass(
+                                  Boolean(editError && 'error' in editError),
+                                )}
+                              />
+                              год
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => saveEdit(participant)}
+                              disabled={
+                                update.isPending ||
+                                Boolean(editError && 'error' in editError)
+                              }
+                              className="h-8 rounded-[5px] bg-main px-3 text-sm text-black hover:brightness-95 disabled:opacity-50"
+                            >
+                              {update.isPending ? 'Збереження…' : 'Зберегти'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditing(null)}
+                              disabled={update.isPending}
+                              className="h-8 rounded-[5px] border border-main bg-white px-3 text-sm text-black hover:bg-[#F3F8FF]"
+                            >
+                              Скасувати
+                            </button>
+                          </div>
+                          {editError && 'error' in editError ? (
                             <span
                               role="alert"
                               className="text-xs font-medium text-[#E14848]"
                             >
-                              {entryError}
+                              {editError.error}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-[#5F6F82]">
+                              0 — волонтер не прийшов
                             </span>
                           )}
                         </div>
                       ) : (
-                        <span className="text-sm text-[#5F6F82]">Учасник</span>
-                      )
-                    ) : isEditingThis ? (
-                      <div className="flex flex-col gap-1 sm:items-end">
                         <div className="flex flex-wrap items-center gap-2">
-                          <label className="flex items-center gap-1 text-sm">
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              aria-label={`Нові години: ${name}`}
-                              autoFocus
-                              value={editing.hours}
-                              disabled={update.isPending}
-                              onChange={(e) =>
+                          <span
+                            data-testid="attendance-credited"
+                            className={`inline-flex h-7 items-center rounded-[5px] px-3 text-sm text-black ${
+                              isAbsent ? 'bg-[#E5E9EF]' : 'bg-[#B5F291]/60'
+                            }`}
+                          >
+                            {isAbsent
+                              ? 'Не прийшов'
+                              : `Нараховано ${formatHours(attendance.hours)} год`}
+                          </span>
+                          {canEditAttendance && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNotice(null)
+                                setReviewingUserId(null)
                                 setEditing({
                                   userId: user.id,
-                                  hours: e.target.value,
+                                  hours: formatHours(attendance.hours),
                                 })
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') saveEdit(participant)
-                                if (e.key === 'Escape') setEditing(null)
                               }}
-                              className={inputClass(
-                                Boolean(editError && 'error' in editError),
-                              )}
-                            />
-                            год
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => saveEdit(participant)}
-                            disabled={
-                              update.isPending ||
-                              Boolean(editError && 'error' in editError)
-                            }
-                            className="h-8 rounded-[5px] bg-main px-3 text-sm text-black hover:brightness-95 disabled:opacity-50"
-                          >
-                            {update.isPending ? 'Збереження…' : 'Зберегти'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditing(null)}
-                            disabled={update.isPending}
-                            className="h-8 rounded-[5px] border border-main bg-white px-3 text-sm text-black hover:bg-[#F3F8FF]"
-                          >
-                            Скасувати
-                          </button>
+                              disabled={update.isPending}
+                              className="h-7 rounded-[5px] border border-main bg-white px-3 text-sm text-black hover:bg-[#F3F8FF]"
+                            >
+                              Виправити
+                            </button>
+                          )}
+                          {canLeaveFeedback &&
+                            (participant.has_volunteer_feedback ? (
+                              <span
+                                data-testid="feedback-left"
+                                className="inline-flex h-7 items-center rounded-[5px] bg-[#DCECFF] px-3 text-sm text-black"
+                              >
+                                Відгук залишено
+                              </span>
+                            ) : (
+                              !isReviewingThis && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setNotice(null)
+                                    setEditing(null)
+                                    setReviewingUserId(user.id)
+                                  }}
+                                  className="h-7 rounded-[5px] bg-main px-3 text-sm text-black hover:brightness-95"
+                                >
+                                  Залишити відгук
+                                </button>
+                              )
+                            ))}
                         </div>
-                        {editError && 'error' in editError ? (
-                          <span
-                            role="alert"
-                            className="text-xs font-medium text-[#E14848]"
-                          >
-                            {editError.error}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-[#5F6F82]">
-                            0 — волонтер не прийшов
-                          </span>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          data-testid="attendance-credited"
-                          className={`inline-flex h-7 items-center rounded-[5px] px-3 text-sm text-black ${
-                            isAbsent ? 'bg-[#E5E9EF]' : 'bg-[#B5F291]/60'
-                          }`}
-                        >
-                          {isAbsent
-                            ? 'Не прийшов'
-                            : `Нараховано ${formatHours(attendance.hours)} год`}
-                        </span>
-                        {canEdit && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setNotice(null)
-                              setEditing({
-                                userId: user.id,
-                                hours: formatHours(attendance.hours),
-                              })
-                            }}
-                            disabled={update.isPending}
-                            className="h-7 rounded-[5px] border border-main bg-white px-3 text-sm text-black hover:bg-[#F3F8FF]"
-                          >
-                            Виправити
-                          </button>
-                        )}
-                      </div>
+                      )}
+                    </div>
+                    {isReviewingThis && attendance && (
+                      <VolunteerFeedbackForm
+                        projectId={projectId}
+                        attendanceId={attendance.id}
+                        volunteerName={name}
+                        onCancel={() => setReviewingUserId(null)}
+                        onDone={() => {
+                          setReviewingUserId(null)
+                          setNotice({
+                            tone: 'success',
+                            text: `Відгук збережено: ${name}`,
+                          })
+                        }}
+                      />
                     )}
                   </li>
                 )
@@ -584,7 +658,7 @@ export const ProjectAttendancesPage = () => {
               </button>
             )}
 
-            {canEdit && pending.length > 0 && (
+            {canEditAttendance && pending.length > 0 && (
               <div className="sticky bottom-0 flex flex-col gap-2 border-t border-[#DCECFF] bg-white/95 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <span className="text-sm text-black">
                   {hasMore && 'Серед показаних: '}

@@ -170,4 +170,6 @@ export interface ProjectParticipantAttendance {
   }
   /** null — участь ще не підтверджено */
   attendance: Attendance | null
+  /** Чи залишила організація відгук про волонтера за цю участь */
+  has_volunteer_feedback: boolean
 }
