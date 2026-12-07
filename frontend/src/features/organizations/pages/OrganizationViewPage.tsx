@@ -15,7 +15,7 @@ import {
   useOrganization,
 } from '@/features/organizations/hooks'
 import { formatRating, reviewsLabel } from '@/features/organizations/reviews'
-import { canEditOrganization } from '@/features/organizations/utils'
+import { canManageProjects } from '@/features/organizations/utils'
 import { ProjectCard } from '@/features/projects/components/ProjectCard'
 import {
   useCategories,
@@ -67,9 +67,9 @@ export const OrganizationViewPage = () => {
     [categoryItems],
   )
 
-  // Створювати проєкти може лише власник чи адміністратор саме цієї організації.
+  // Створювати проєкти може учасник з правом manage_projects саме в цій організації.
   // Перехід до форми робить її активною: форма створює проєкт від імені активної
-  const canCreateProject = canEditOrganization(
+  const canCreateProject = canManageProjects(
     memberships?.find((m) => m.id === organizationId),
   )
 
