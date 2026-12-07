@@ -14,10 +14,10 @@ export interface StatusTab<T extends string> {
 }
 
 export const ORG_STATUS_STYLES: Record<OrgStatus, StatusStyle> = {
-  approved: { label: 'Схвалено', className: 'bg-[#B5F291] text-black' },
-  pending: { label: 'На розгляді', className: 'bg-[#F1D387] text-black' },
-  rejected: { label: 'Відхилено', className: 'bg-[#E14848] text-white' },
-  blocked: { label: 'Заблоковано', className: 'bg-[#8B99AA] text-white' },
+  approved: { label: 'Схвалено', className: 'bg-success text-black' },
+  pending: { label: 'На розгляді', className: 'bg-info text-black' },
+  rejected: { label: 'Відхилено', className: 'bg-danger text-white' },
+  blocked: { label: 'Заблоковано', className: 'bg-muted text-white' },
 }
 
 export const ORG_STATUS_TABS: readonly StatusTab<OrgStatus>[] = [
@@ -36,11 +36,11 @@ export const ORG_STATUS_NOTES: Partial<Record<OrgStatus, string>> = {
 }
 
 export const PROJECT_STATUS_STYLES: Record<AdminProjectStatus, StatusStyle> = {
-  draft: { label: 'Чернетка', className: 'bg-[#DCECFF] text-black' },
-  published: { label: 'Опубліковано', className: 'bg-[#B5F291] text-black' },
-  completed: { label: 'Завершено', className: 'bg-[#79B7FF] text-black' },
-  cancelled: { label: 'Скасовано', className: 'bg-[#8B99AA] text-white' },
-  hidden: { label: 'Приховано', className: 'bg-[#E14848] text-white' },
+  draft: { label: 'Чернетка', className: 'bg-main-light text-black' },
+  published: { label: 'Опубліковано', className: 'bg-success text-black' },
+  completed: { label: 'Завершено', className: 'bg-main text-black' },
+  cancelled: { label: 'Скасовано', className: 'bg-muted text-white' },
+  hidden: { label: 'Приховано', className: 'bg-danger text-white' },
 }
 
 export const PROJECT_STATUS_TABS: readonly StatusTab<AdminProjectStatus>[] = [

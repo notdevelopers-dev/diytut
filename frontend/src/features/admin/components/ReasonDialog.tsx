@@ -67,7 +67,7 @@ export const ReasonDialog = ({
           className="mb-1 block text-sm font-bold"
         >
           {reasonLabel}
-          <span className="font-normal text-[#8B99AA]">
+          <span className="font-normal text-muted">
             {required ? ' (обов’язково)' : ' (необов’язково)'}
           </span>
         </label>
@@ -79,10 +79,10 @@ export const ReasonDialog = ({
           maxLength={REASON_MAX_LENGTH}
           rows={4}
           disabled={isPending}
-          className="mb-3 w-full rounded-lg border border-[#79B7FF] bg-[#DCECFF] p-2 text-sm focus:outline-none disabled:opacity-60"
+          className="mb-3 w-full rounded-lg border border-main bg-main-light p-2 text-sm focus:outline-none disabled:opacity-60"
         />
         {error && (
-          <p role="alert" className="mb-2 text-sm font-bold text-[#E14848]">
+          <p role="alert" className="mb-2 text-sm font-bold text-danger">
             {error}
           </p>
         )}
@@ -91,7 +91,7 @@ export const ReasonDialog = ({
             type="button"
             onClick={onCancel}
             disabled={isPending}
-            className="rounded-lg border border-[#79B7FF] px-4 py-2 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-lg border border-main px-4 py-2 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60"
           >
             Скасувати
           </button>
@@ -99,7 +99,7 @@ export const ReasonDialog = ({
             type="submit"
             disabled={!canConfirm}
             className={`rounded-lg px-4 py-2 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50 ${
-              tone === 'danger' ? 'bg-[#E14848] text-white' : 'bg-[#79B7FF]'
+              tone === 'danger' ? 'bg-danger text-white' : 'bg-main'
             }`}
           >
             {isPending ? pendingLabel : confirmLabel}

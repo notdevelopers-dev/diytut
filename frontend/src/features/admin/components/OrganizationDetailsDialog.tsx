@@ -59,7 +59,7 @@ export const OrganizationDetailsDialog = ({
         <button
           type="button"
           onClick={onClose}
-          className="rounded-lg bg-[#79B7FF] px-4 py-2 text-sm font-bold"
+          className="rounded-lg bg-main px-4 py-2 text-sm font-bold"
         >
           Закрити
         </button>

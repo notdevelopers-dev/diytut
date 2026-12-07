@@ -21,7 +21,7 @@ export const ProjectActions = ({
       <button
         type="button"
         onClick={onView}
-        className="rounded-md border border-[#79B7FF] bg-white px-3 py-1 text-xs font-bold transition hover:bg-[#DCECFF]"
+        className="rounded-md border border-main bg-white px-3 py-1 text-xs font-bold transition hover:bg-main-light"
       >
         Переглянути
       </button>
@@ -31,7 +31,7 @@ export const ProjectActions = ({
         type="button"
         disabled={isSaving}
         onClick={() => onDecide('hide')}
-        className={`${BUTTON} bg-[#F1D387]`}
+        className={`${BUTTON} bg-info`}
       >
         Приховати
       </button>
@@ -41,7 +41,7 @@ export const ProjectActions = ({
         type="button"
         disabled={isSaving}
         onClick={() => onDecide('unhide')}
-        className={`${BUTTON} bg-[#79B7FF]`}
+        className={`${BUTTON} bg-main`}
       >
         Повернути
       </button>
@@ -51,7 +51,7 @@ export const ProjectActions = ({
         type="button"
         disabled={isSaving}
         onClick={() => onDecide('photo')}
-        className={`${BUTTON} border border-[#E14848] bg-white text-[#E14848]`}
+        className={`${BUTTON} border border-danger bg-white text-danger`}
       >
         Видалити фото
       </button>
@@ -60,7 +60,7 @@ export const ProjectActions = ({
       type="button"
       disabled={isSaving}
       onClick={() => onDecide('delete')}
-      className={`${BUTTON} bg-[#E14848] text-white`}
+      className={`${BUTTON} bg-danger text-white`}
     >
       Видалити
     </button>

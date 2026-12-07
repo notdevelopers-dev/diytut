@@ -173,7 +173,7 @@ export const OrganizationsSection: React.FC = () => {
 
   return (
     <div>
-      <h1 className="mb-6 inline-block rounded-lg bg-[#F1D387] px-4 py-2 text-xl font-bold shadow-sm">
+      <h1 className="mb-6 inline-block rounded-lg bg-info px-4 py-2 text-xl font-bold shadow-sm">
         Організації
       </h1>
 
@@ -203,10 +203,10 @@ export const OrganizationsSection: React.FC = () => {
         </ListNotice>
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-[#79B7FF] bg-white">
+      <div className="overflow-x-auto rounded-lg border border-main bg-white">
         <table className="w-full border-collapse text-left text-sm">
           <thead>
-            <tr className="bg-[#F1D387]/60 text-xs font-bold">
+            <tr className="bg-info/60 text-xs font-bold">
               <th className="px-4 py-3">Назва організації / ЄДРПОУ</th>
               <th className="px-4 py-3">Контактна особа</th>
               <th className="px-4 py-3">Дата подачі</th>
@@ -214,7 +214,7 @@ export const OrganizationsSection: React.FC = () => {
               <th className="px-4 py-3">Дії</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#DCECFF]">
+          <tbody className="divide-y divide-main-light">
             {isPending && (
               <TableStateRow colSpan={COLUMNS}>Завантаження...</TableStateRow>
             )}
@@ -236,9 +236,7 @@ export const OrganizationsSection: React.FC = () => {
               <tr key={org.id} className="transition hover:bg-[#F7FBFF]">
                 <td className="px-4 py-3">
                   <div className="font-bold">{org.name}</div>
-                  <div className="text-xs text-[#8B99AA]">
-                    {org.edrpou ?? '—'}
-                  </div>
+                  <div className="text-xs text-muted">{org.edrpou ?? '—'}</div>
                 </td>
                 <td className="px-4 py-3 text-xs">
                   <div className="font-bold">{contactName(org)}</div>
@@ -262,7 +260,7 @@ export const OrganizationsSection: React.FC = () => {
                           type="button"
                           disabled={isSaving}
                           onClick={() => void approveOrganization(org.id)}
-                          className={`${BUTTON} bg-[#B5F291]`}
+                          className={`${BUTTON} bg-success`}
                         >
                           Схвалити
                         </button>
@@ -270,7 +268,7 @@ export const OrganizationsSection: React.FC = () => {
                           type="button"
                           disabled={isSaving}
                           onClick={() => decisions.open('reject', org)}
-                          className={`${BUTTON} bg-[#E14848] text-white`}
+                          className={`${BUTTON} bg-danger text-white`}
                         >
                           Відхилити
                         </button>
@@ -279,7 +277,7 @@ export const OrganizationsSection: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setViewing(org)}
-                        className="rounded-md border border-[#79B7FF] bg-white px-3 py-1 text-xs font-bold transition hover:bg-[#DCECFF]"
+                        className="rounded-md border border-main bg-white px-3 py-1 text-xs font-bold transition hover:bg-main-light"
                       >
                         Переглянути
                       </button>
@@ -289,7 +287,7 @@ export const OrganizationsSection: React.FC = () => {
                         type="button"
                         disabled={isSaving}
                         onClick={() => decisions.open('block', org)}
-                        className={`${BUTTON} bg-[#E14848] text-white`}
+                        className={`${BUTTON} bg-danger text-white`}
                       >
                         Заблокувати
                       </button>
@@ -299,7 +297,7 @@ export const OrganizationsSection: React.FC = () => {
                         type="button"
                         disabled={isSaving}
                         onClick={() => decisions.open('unblock', org)}
-                        className={`${BUTTON} bg-[#79B7FF]`}
+                        className={`${BUTTON} bg-main`}
                       >
                         Розблокувати
                       </button>
