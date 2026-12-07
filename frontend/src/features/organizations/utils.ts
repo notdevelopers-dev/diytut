@@ -50,3 +50,21 @@ export const canEditOrganization = (org: MembershipRights): boolean =>
 /** Чи можна створювати й редагувати проєкти організації */
 export const canManageProjects = (org: MembershipRights): boolean =>
   canChange(org, 'manage_projects')
+
+/** Назви полів форми організації для помилок бекенду поза полем (getApiErrorMessage) */
+export const ORGANIZATION_FIELD_LABELS: Partial<Record<string, string>> = {
+  name: 'Назва організації',
+  email: 'Електронна пошта',
+  phone: 'Телефон',
+  city_id: 'Місто',
+  description: 'Опис організації',
+  edrpou: 'Код ЄДРПОУ',
+  website: 'Сайт',
+  social_links: 'Соцмережі',
+}
+
+/** Пошта підтримки для питань щодо перевірки (як SUPPORT_EMAIL бекенду) */
+export const SUPPORT_EMAIL = 'diytut-support@googlegroups.com'
+
+/** Скільки триває перевірка організації (REVIEW_TERM бекенду) */
+export const REVIEW_TERM = 'до 3 робочих днів'

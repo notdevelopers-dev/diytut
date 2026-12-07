@@ -16,10 +16,12 @@ import {
   OrganizationsCatalogPage,
   OrganizationViewPage,
   OrganizationRolesPage,
+  ProjectAttendancesPage,
   ProjectJoinRequestsPage,
 } from '@/features/organizations'
 import {
   CreateProjectPage,
+  EditDraftPage,
   MyApplicationsPage,
   ProjectsCatalogPage,
   ProjectViewPage,
@@ -86,6 +88,15 @@ export const AppRoutes = () => (
           </OrgRoute>
         }
       />
+      {/* Підтвердження участі й години (SCRUM-162); сюди ведуть і сповіщення */}
+      <Route
+        path="/organization/projects/:id/attendances"
+        element={
+          <OrgRoute>
+            <ProjectAttendancesPage />
+          </OrgRoute>
+        }
+      />
       <Route path="/organization" element={<OrganizationRedirect />} />
       <Route path="/organizations" element={<OrganizationsCatalogPage />} />
       <Route path="/organizations/:id" element={<OrganizationViewPage />} />
@@ -96,6 +107,15 @@ export const AppRoutes = () => (
         element={
           <ProtectedRoute>
             <CreateProjectPage />
+          </ProtectedRoute>
+        }
+      />
+      {/* Редагування й публікація чернетки (SCRUM-160) */}
+      <Route
+        path="/organization/projects/:id/edit"
+        element={
+          <ProtectedRoute>
+            <EditDraftPage />
           </ProtectedRoute>
         }
       />

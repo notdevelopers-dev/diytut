@@ -17,6 +17,7 @@ from app.models import (
 )
 from app.schemas.stats import PlatformStatsRead
 from app.services import stats as stats_service
+from tests.conftest import error_type
 
 
 @pytest.fixture
@@ -444,7 +445,7 @@ def test_admin_stats_reject_regular_users(client: TestClient, make_user) -> None
     response = client.get("/api/admin/stats")
 
     assert response.status_code == 403
-    assert response.json()["detail"] == "Administrator access required"
+    assert error_type(response) == "not_platform_admin"
 
 
 def test_admin_stats_count_everything_by_status(

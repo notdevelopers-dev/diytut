@@ -18,8 +18,10 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic_core import PydanticCustomError
 
 from app import storage
+from app.errors import ErrorCode, invalid_value
 from app.models.experience import ExperienceLevelEnum
 from app.models.project import (
     EVENT_TIMEZONE,
@@ -89,11 +91,17 @@ def normalize_tag(raw: str) -> str:
 def _validate_tag(raw: str) -> str:
     tag = normalize_tag(raw)
     if not tag:
-        raise ValueError("Tag must not be empty")
+        raise invalid_value(ErrorCode.TAG_EMPTY, "Tag must not be empty")
     if len(tag) > MAX_TAG_LENGTH:
-        raise ValueError(f"Tag must be at most {MAX_TAG_LENGTH} characters")
+        raise invalid_value(
+            ErrorCode.TAG_TOO_LONG,
+            "Tag must be at most {max_length} characters",
+            max_length=MAX_TAG_LENGTH,
+        )
     if not _TAG_PATTERN.fullmatch(tag):
-        raise ValueError("Tag may contain only letters, digits, '_', '-' and apostrophes")
+        raise invalid_value(
+            ErrorCode.INVALID_TAG, "Tag may contain only letters, digits, '_', '-' and apostrophes"
+        )
     return tag
 
 
@@ -118,26 +126,34 @@ def _as_utc(value: datetime | None) -> datetime | None:
 
 def _check_times(starts_at: datetime | None, ends_at: datetime | None) -> None:
     if starts_at is not None and ends_at is not None and ends_at <= starts_at:
-        raise ValueError("ends_at must be after starts_at")
+        raise invalid_value(ErrorCode.ENDS_BEFORE_START, "ends_at must be after starts_at")
 
 
 def _check_location(is_online: bool, city_id: int | None, address: str | None) -> None:
     # Офлайн-подія без міста й адреси — помилка, а не мовчазне перетворення на онлайн
     if not is_online and (city_id is None or address is None):
-        raise ValueError("Offline project requires city_id and address")
+        raise invalid_value(
+            ErrorCode.LOCATION_REQUIRED, "Offline project requires city_id and address"
+        )
 
 
 def _unique_categories(value: list[ProjectCategoryEnum]) -> list[ProjectCategoryEnum]:
     unique = list(dict.fromkeys(value))
     if len(unique) > MAX_PROJECT_CATEGORIES:
-        raise ValueError(f"At most {MAX_PROJECT_CATEGORIES} categories are allowed")
+        raise invalid_value(
+            ErrorCode.TOO_MANY_CATEGORIES,
+            "At most {max_count} categories are allowed",
+            max_count=MAX_PROJECT_CATEGORIES,
+        )
     return unique
 
 
 def _unique_tags(value: list[str]) -> list[str]:
     unique = list(dict.fromkeys(value))
     if len(unique) > MAX_TAGS:
-        raise ValueError(f"At most {MAX_TAGS} tags are allowed")
+        raise invalid_value(
+            ErrorCode.TOO_MANY_TAGS, "At most {max_count} tags are allowed", max_count=MAX_TAGS
+        )
     return unique
 
 
@@ -236,6 +252,26 @@ _CROSS_FIELD_CHECKS: tuple[tuple[frozenset[str], Callable[[_Arrangement], None]]
 )
 
 
+_ERROR_CODES = frozenset(ErrorCode)
+
+
+def _reraisable(details: list[Any]) -> list[Any]:
+    """Помилки з `ValidationError.errors()` для нового `ValidationError.from_exception_data`.
+
+    Перевірка публікації збирає помилки кількох валідацій в одну ValidationError, а pydantic
+    не вміє об'єднувати їх інакше, ніж через from_exception_data. Стандартні коди той приймає
+    рядком, а власні (app.errors.ErrorCode) — лише як PydanticCustomError, тож їх відтворюємо
+    з готового тексту й ctx: у тексті вже немає місць для підстановки, і він не зміниться.
+    Що код, текст і ctx переживають це, перевіряє tests/test_project_tags.py.
+    """
+    return [
+        {**detail, "type": PydanticCustomError(detail["type"], detail["msg"], detail.get("ctx"))}
+        if isinstance(detail["type"], str) and detail["type"] in _ERROR_CODES
+        else detail
+        for detail in details
+    ]
+
+
 def check_publication(data: Mapping[str, Any]) -> None:
     """Повна перевірка полів перед публікацією: ValidationError з усіма помилками одразу.
 
@@ -265,24 +301,21 @@ def check_publication(data: Mapping[str, Any]) -> None:
         if not fields & failed:
             try:
                 check(arrangement)
-            except ValueError as problem:
-                errors.append(
-                    {"type": "value_error", "loc": (), "input": data, "ctx": {"error": problem}}
-                )
+            except PydanticCustomError as problem:
+                errors.append({"type": problem, "loc": (), "input": data})
     # Подію, що вже почалася, не опублікувати й не перенести в минуле: заявки на неї не
     # приймаються, а змінити її вже не можна. Чернетку з будь-якою датою зберегти можна
     starts_at = _as_utc(arrangement.starts_at)
     if "starts_at" not in failed and starts_at is not None and starts_at <= datetime.now(UTC):
         errors.append(
             {
-                "type": "value_error",
+                "type": invalid_value(ErrorCode.STARTS_IN_PAST, "starts_at must be in the future"),
                 "loc": ("starts_at",),
                 "input": data.get("starts_at"),
-                "ctx": {"error": ValueError("starts_at must be in the future")},
             }
         )
     if errors:
-        raise ValidationError.from_exception_data(ProjectPublication.__name__, errors)
+        raise ValidationError.from_exception_data(ProjectPublication.__name__, _reraisable(errors))
 
 
 # Поля запиту на створення, що не є полями проєкту
@@ -331,7 +364,7 @@ class ProjectCreate(ProjectDraft):
                 if detail["loc"] and tuple(detail["loc"]) not in reported
             ]
         if errors:
-            raise ValidationError.from_exception_data(cls.__name__, errors)
+            raise ValidationError.from_exception_data(cls.__name__, _reraisable(errors))
         return project
 
     def project_fields(self) -> dict[str, Any]:
@@ -394,7 +427,7 @@ class ProjectUpdate(BaseModel):
     def _not_null(cls, value: object) -> object:
         # Не викликається для пропущених полів, лише для явно переданого null
         if value is None:
-            raise ValueError("Field cannot be null")
+            raise invalid_value(ErrorCode.NULL_NOT_ALLOWED, "Field cannot be null")
         return value
 
     @field_validator("starts_at", "ends_at")

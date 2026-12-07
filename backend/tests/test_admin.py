@@ -16,7 +16,7 @@ from app.models import (
     User,
 )
 from app.services import logins as logins_service
-from tests.conftest import org_member
+from tests.conftest import error_type, org_member
 
 
 @pytest.fixture
@@ -125,7 +125,7 @@ def test_admin_endpoints_reject_regular_users(
     response = client.request(method, url, json={"decision": "approved"})
 
     assert response.status_code == 403
-    assert response.json()["detail"] == "Administrator access required"
+    assert error_type(response) == "not_platform_admin"
 
 
 def test_session_of_deleted_user_is_rejected(client: TestClient) -> None:

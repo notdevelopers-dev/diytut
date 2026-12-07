@@ -23,7 +23,7 @@ from app.models import (
     User,
 )
 from app.services.organization_roles import MAX_CUSTOM_ROLES
-from tests.conftest import add_org_member, org_member
+from tests.conftest import add_org_member, error_type, org_member
 
 ALL_PERMISSIONS = [permission.value for permission in OrgPermissionEnum]
 ADMIN_PERMISSIONS = [
@@ -230,9 +230,7 @@ def test_roles_managed_only_with_assign_roles(client: TestClient, org, who: str)
     response = client.post(roles_url(org["id"]), json={"name": "Нова", "permissions": []})
 
     assert response.status_code == 403
-    assert response.json() == {
-        "detail": "You do not have permission to manage roles in this organization"
-    }
+    assert error_type(response) == "not_role_manager"
 
 
 def test_cannot_grant_permissions_one_does_not_have(client: TestClient, db, org, make_user) -> None:
@@ -302,7 +300,7 @@ def test_roles_cannot_be_managed_in_blocked_organization(client: TestClient, db,
     response = client.post(roles_url(org["id"]), json={"name": "Нова", "permissions": []})
 
     assert response.status_code == 403
-    assert response.json() == {"detail": "Organization is blocked"}
+    assert error_type(response) == "organization_blocked"
 
 
 # Зміна ролі
@@ -358,7 +356,7 @@ def test_owner_role_cannot_be_changed(client: TestClient, db, org) -> None:
     response = client.patch(role_url(org["id"], owner_role), json={"name": "Голова"})
 
     assert response.status_code == 403
-    assert response.json() == {"detail": "The owner role cannot be changed, assigned or deleted"}
+    assert error_type(response) == "owner_role_immutable"
 
 
 def test_cannot_change_role_with_permissions_one_does_not_have(
@@ -372,9 +370,7 @@ def test_cannot_change_role_with_permissions_one_does_not_have(
     response = client.patch(role_url(org["id"], admin_role), json={"permissions": []})
 
     assert response.status_code == 403
-    assert response.json() == {
-        "detail": "You cannot manage a role with permissions you do not have"
-    }
+    assert error_type(response) == "role_above_actor"
 
 
 def test_role_of_other_organization_is_not_found(client: TestClient, db, org, city_id) -> None:
@@ -482,7 +478,7 @@ def test_owner_keeps_owner_role(client: TestClient, db, org, make_user) -> None:
         sign_in(client, actor)
         response = client.patch(member_url(org["id"], org["owner"]), json={"role_id": member_role})
         assert response.status_code == 403
-        assert response.json() == {"detail": "The owner's role cannot be changed"}
+        assert error_type(response) == "owner_membership_immutable"
     assert role_of(db, org["id"], org["owner"]).is_owner
 
 
@@ -508,7 +504,7 @@ def test_assigning_role_to_non_member(client: TestClient, db, org, make_user) ->
     response = client.patch(member_url(org["id"], make_user()), json={"role_id": member_role})
 
     assert response.status_code == 404
-    assert response.json() == {"detail": "Member not found"}
+    assert error_type(response) == "member_not_found"
 
 
 def test_member_cannot_assign_roles(client: TestClient, db, org) -> None:

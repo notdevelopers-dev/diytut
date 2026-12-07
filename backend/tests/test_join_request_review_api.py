@@ -19,7 +19,7 @@ from app.models import (
     User,
 )
 from app.notifications import create_notification
-from tests.conftest import add_org_member, org_member
+from tests.conftest import add_org_member, error_type, org_member
 
 
 def sign_in(client: TestClient, user_id: int) -> None:
@@ -262,7 +262,7 @@ def test_unknown_request(client, pending) -> None:
     response = client.patch(review_url(999_999), json={"status": "accepted"})
 
     assert response.status_code == 404
-    assert response.json() == {"detail": "Join request not found"}
+    assert error_type(response) == "join_request_not_found"
 
 
 def test_other_organization_owner_cannot_review(client, db, make_org, pending) -> None:
@@ -301,7 +301,7 @@ def test_member_cannot_review(client, db, make_user, pending) -> None:
     response = client.patch(review_url(pending["request"]), json={"status": "accepted"})
 
     assert response.status_code == 403
-    assert response.json() == {"detail": "Only the owner or an admin can manage join requests"}
+    assert error_type(response) == "not_join_request_reviewer"
     assert get_membership(db, pending["volunteer"], pending["org"]) is None
 
 
@@ -327,7 +327,7 @@ def test_already_reviewed(client, db, make_org, make_user, status) -> None:
     response = client.patch(review_url(request_id), json={"status": "accepted"})
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "Join request has already been reviewed"}
+    assert error_type(response) == "join_request_already_reviewed"
     assert get_membership(db, volunteer_id, org_id) is None
     assert get_notifications(db, volunteer_id) == []
 
@@ -368,7 +368,7 @@ def test_accept_when_applicant_already_member_here(client, db, pending) -> None:
     response = client.patch(review_url(pending["request"]), json={"status": "accepted"})
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "Volunteer is already a member of this organization"}
+    assert error_type(response) == "applicant_already_member"
     # Транзакцію відкочено: роль не змінилася, заявка на розгляді, сповіщення немає
     membership = get_membership(db, pending["volunteer"], pending["org"])
     assert membership.role.system_key is OrgMemberRoleEnum.admin

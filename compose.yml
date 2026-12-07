@@ -54,6 +54,17 @@ services:
     volumes:
       - media:/data/media
     networks: [proxy, data]
+    # /api/health перевіряє й з'єднання з БД. curl в образі немає, тож запит робить Python
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   nginx:
     build:
@@ -64,9 +75,42 @@ services:
       - ./nginx/conf.d:/etc/nginx/conf.d:ro
       # Ті самі фото, лише для читання: nginx роздає їх за адресою /media/
       - media:/srv/media:ro
-    depends_on: [api]
+    # Трафік іде на сайт лише тоді, коли API вже відповідає
+    depends_on:
+      api:
+        condition: service_healthy
     networks: [proxy]
     logging: *logging
+
+  # Резервні копії БД і фото за розкладом у теку BACKUP_DIR на сервері (README, «Резервні копії»)
+  backup:
+    image: postgres:18
+    restart: unless-stopped
+    # init прибирає завершені дочірні процеси скрипту
+    init: true
+    entrypoint: ["sh", "/backup/backup.sh"]
+    environment:
+      PGHOST: db
+      PGDATABASE: ${POSTGRES_DB:-}
+      PGUSER: ${POSTGRES_USER:-}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./backup:/backup:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+      - media:/media:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [data]
+    logging: *logging
+    # Нездоровий, якщо свіжої копії БД немає довше за інтервал (видно в docker compose ps)
+    healthcheck:
+      test: ["CMD", "sh", "/backup/backup.sh", "check"]
+      interval: 10m
+      timeout: 10s
+      start_period: 30m
 
   cloudflared:
     image: cloudflare/cloudflared:latest
