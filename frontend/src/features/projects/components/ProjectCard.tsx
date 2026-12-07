@@ -56,6 +56,8 @@ interface ProjectCardProps {
    * заявок на свій проєкт, а переходить до них («Заявки», SCRUM-164)
    */
   action?: ReactNode
+  /** Позначка на обкладинці, напр. «Чернетка» в кабінеті організації */
+  statusLabel?: string
 }
 
 /** Картка проєкту за макетом Figma («Projects section») із бейджами з задачі. */
@@ -70,6 +72,7 @@ export const ProjectCard = ({
   joinStatus,
   isJoinStatusLoading,
   action,
+  statusLabel,
 }: ProjectCardProps) => {
   const [isDescriptionOpen, setIsDescriptionOpen] = useState(false)
   const descriptionId = useId()
@@ -84,12 +87,22 @@ export const ProjectCard = ({
       data-testid="project-card"
       className="flex h-full flex-col gap-2 rounded-[5px] border border-main bg-[#DCECFF] p-2"
     >
-      <ProjectCover
-        url={project.cover_url}
-        className="aspect-[130/63]"
-        iconSize={25}
-        isLazy
-      />
+      <div className="relative">
+        <ProjectCover
+          url={project.cover_url}
+          className="aspect-[130/63]"
+          iconSize={25}
+          isLazy
+        />
+        {statusLabel && (
+          <span
+            data-testid="project-status-badge"
+            className="absolute top-1.5 left-1.5 rounded-[5px] bg-peach px-1.5 py-0.5 text-[11px] font-medium text-black shadow-sm"
+          >
+            {statusLabel}
+          </span>
+        )}
+      </div>
 
       {showOrganization && (
         <Link

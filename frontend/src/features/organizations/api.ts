@@ -1,6 +1,7 @@
 import { apiClient } from '@/lib/api-client'
 import { getErrorStatus } from '@/lib/errors'
 import type { Page } from '@/types/common'
+import type { Project, ProjectStatus } from '@/types/project'
 import type {
   JoinRequest,
   IgnoredUser,
@@ -238,6 +239,36 @@ export const unignoreUser = async (
   await apiClient.delete(`/organizations/me/ignored-users/${userId}`, {
     params: { organization_id: organizationId },
   })
+}
+
+/** Скільки проєктів кабінету за раз (ліміт бекенду — 100) */
+export const ORGANIZATION_PROJECTS_PAGE_SIZE = 20
+
+/**
+ * Усі проєкти організації для кабінету: чернетки, опубліковані, завершені, скасовані й
+ * приховані, нові першими за часом створення. status звужує до одного статусу. Доступно
+ * будь-якому учаснику організації, і для несхваленої теж (чернетки)
+ */
+export const fetchMyOrganizationProjects = async (
+  organizationId: number,
+  status: ProjectStatus | null,
+  search: string,
+  offset: number,
+): Promise<Page<Project>> => {
+  const { data } = await apiClient.get<Page<Project>>(
+    '/organizations/me/projects',
+    {
+      params: {
+        organization_id: organizationId,
+        ...(status ? { status } : {}),
+        // Пошук за назвою — у SQL: список довантажується сторінками
+        ...(search ? { search } : {}),
+        limit: ORGANIZATION_PROJECTS_PAGE_SIZE,
+        offset,
+      },
+    },
+  )
+  return data
 }
 
 /**

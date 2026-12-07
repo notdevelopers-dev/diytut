@@ -33,6 +33,8 @@ const STATUS_NOTES: Partial<Record<ProjectStatus, string>> = {
   draft: 'Чернетка: проєкт бачать лише учасники організації',
   completed: 'Проєкт завершено',
   cancelled: 'Проєкт скасовано',
+  // Прихований проєкт бачать лише учасники організації; сюди веде сповіщення project_hidden
+  hidden: 'Проєкт приховано адміністратором: волонтери його не бачать',
 }
 
 const boxClass = 'rounded-[5px] border border-[#DCECFF]'
@@ -176,6 +178,28 @@ export const ProjectViewPage = () => {
           className="rounded-[5px] border border-main bg-[#DCECFF] px-3 py-2 text-center text-sm text-black"
         >
           {statusNote}
+          {project.status === 'hidden' && project.hidden_reason && (
+            <span
+              data-testid="project-hidden-reason"
+              className="mt-1 block break-words whitespace-pre-line"
+            >
+              Причина: {project.hidden_reason}
+            </span>
+          )}
+          {/* Організатор переходить зі сторінки чернетки до її редагування (SCRUM-160) */}
+          {project.status === 'draft' &&
+            isOrganizer &&
+            membership?.status !== 'blocked' && (
+              <>
+                {' · '}
+                <Link
+                  to={`/organization/projects/${project.id}/edit`}
+                  className="font-medium text-main no-underline hover:underline"
+                >
+                  Редагувати
+                </Link>
+              </>
+            )}
         </p>
       )}
 
