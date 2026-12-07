@@ -36,6 +36,8 @@ CARD_FIELDS = {
     "city",
     "experience_level",
     "confirmed_hours",
+    "interests",
+    "availability",
     "average_rating",
     "reviews_count",
 }
@@ -228,6 +230,8 @@ def test_card_has_only_public_fields(
     assert body["experience_level"] == "interested"
     assert body["average_rating"] == 4.5
     assert body["reviews_count"] == 2
+    assert body["interests"] == []
+    assert body["availability"] == []
     for secret in ("+380671234567", "@example.com", "1990-03-09", "@taras", "Григорович"):
         assert secret not in response.text
 
@@ -243,6 +247,22 @@ def test_own_card_without_history(client: TestClient, make_user) -> None:
     assert body["experience_level"] == "novice"
     assert body["average_rating"] is None
     assert body["reviews_count"] == 0
+
+
+def test_card_shows_interests_and_availability(client: TestClient, make_user) -> None:
+    user_id = make_user()
+    sign_in(client, user_id)
+    response = client.patch(
+        "/api/users/me",
+        json={"interests": ["animals", "ecology"], "availability": ["weekends"]},
+    )
+    assert response.status_code == 200
+
+    body = card(client, user_id).json()
+
+    # Значення зі сталих наборів: організація бачить їх так само, як волонтер їх обрав
+    assert body["interests"] == ["animals", "ecology"]
+    assert body["availability"] == ["weekends"]
 
 
 @pytest.mark.parametrize(

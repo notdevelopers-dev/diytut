@@ -82,6 +82,12 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
   personal_data_consent_required:
     'Потрібна згода на обробку персональних даних',
   null_not_allowed: 'Поле не може бути порожнім',
+  too_many_interests: withNumber(
+    'max_count',
+    (n) =>
+      `Оберіть не більше ${n} ${plural(n, ['інтересу', 'інтересів', 'інтересів'])}`,
+    'Забагато інтересів',
+  ),
 
   // Організації
   no_organization: 'Ви не належите до жодної організації',

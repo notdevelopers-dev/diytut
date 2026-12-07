@@ -85,6 +85,8 @@ def test_registration_creates_user_and_session(
         "gender": "prefer_not_to_say",
         "city_id": city_id,
         "bio": "Волонтерю з 2022",
+        "interests": [],
+        "availability": [],
         "platform_role": "user",
         "parental_consent": False,
     }

@@ -44,7 +44,8 @@ class ProjectCategoryEnum(enum.StrEnum):
     """Сфера проєкту: сталий набір для фільтра каталогу (R-14).
 
     Зберігається як text[] з CHECK-обмеженням: новий елемент потребує міграції,
-    що оновлює ck_projects_categories_known. Назви українською — у app/schemas/projects.py.
+    що оновлює ck_projects_categories_known і ck_users_interests_known (інтереси волонтера —
+    ті самі сфери). Назви українською — у app/schemas/projects.py.
     """
 
     ecology = enum.auto()

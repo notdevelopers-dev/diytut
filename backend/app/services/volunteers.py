@@ -37,6 +37,8 @@ async def get_volunteer_card(
         city=CityRead.model_validate(user.city) if user.city else None,
         experience_level=level_for_hours(hours),
         confirmed_hours=hours,
+        interests=user.interests,
+        availability=user.availability,
         average_rating=average_rating,
         reviews_count=reviews_count,
     )

@@ -1,11 +1,13 @@
 import enum
 from datetime import date, datetime
 
-from sqlalchemy import BigInteger, Date, DateTime, ForeignKey, Text, false
+from sqlalchemy import BigInteger, CheckConstraint, Date, DateTime, ForeignKey, Text, false, text
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
 from app.models.base import Base
+from app.models.project import ProjectCategoryEnum
 
 
 class GenderEnum(enum.StrEnum):
@@ -19,8 +21,38 @@ class RoleEnum(enum.StrEnum):
     admin = enum.auto()
 
 
+class AvailabilityEnum(enum.StrEnum):
+    """Коли волонтеру зазвичай зручно долучатися (R-03).
+
+    Зберігається як text[] з CHECK-обмеженням: новий елемент потребує міграції, що оновлює
+    ck_users_availability_known. Значень лише три, тож назви українською тримає фронтенд.
+    """
+
+    weekday_daytime = enum.auto()
+    weekday_evenings = enum.auto()
+    weekends = enum.auto()
+
+
+# Інтереси — сфери проєктів (ProjectCategoryEnum), які волонтеру цікаві. Обмеження, щоб
+# інтереси розповідали про людину, а не дублювали весь перелік сфер
+MAX_USER_INTERESTS = 5
+
+_KNOWN_INTERESTS_SQL = ", ".join(f"'{category}'" for category in ProjectCategoryEnum)
+_KNOWN_AVAILABILITY_SQL = ", ".join(f"'{slot}'" for slot in AvailabilityEnum)
+
+
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint(f"cardinality(interests) <= {MAX_USER_INTERESTS}", name="interests_count"),
+        CheckConstraint(
+            f"interests <@ ARRAY[{_KNOWN_INTERESTS_SQL}]::text[]", name="interests_known"
+        ),
+        CheckConstraint(
+            f"availability <@ ARRAY[{_KNOWN_AVAILABILITY_SQL}]::text[]",
+            name="availability_known",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     google_sub: Mapped[str | None] = mapped_column(Text, unique=True)
@@ -34,6 +66,13 @@ class User(Base):
     gender: Mapped[GenderEnum] = mapped_column(default=GenderEnum.prefer_not_to_say)
     city_id: Mapped[int | None] = mapped_column(ForeignKey("cities.id"))
     bio: Mapped[str | None] = mapped_column(Text)
+    # Необов'язкові поля анкети (R-03): порожній масив — волонтер нічого не вказав
+    interests: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), default=list, server_default=text("'{}'")
+    )
+    availability: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), default=list, server_default=text("'{}'")
+    )
     platform_role: Mapped[RoleEnum] = mapped_column(default=RoleEnum.user)
 
     parental_consent: Mapped[bool] = mapped_column(default=False, server_default=false())

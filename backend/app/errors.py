@@ -35,6 +35,7 @@ class ErrorCode(StrEnum):
     PERSONAL_DATA_CONSENT_REQUIRED = "personal_data_consent_required"
     # Поле в PATCH можна пропустити, але не передати як null
     NULL_NOT_ALLOWED = "null_not_allowed"
+    TOO_MANY_INTERESTS = "too_many_interests"
 
     # Організації
     NO_ORGANIZATION = "no_organization"

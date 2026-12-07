@@ -19,12 +19,13 @@ from app.models.organization import (
     OrgStatusEnum,
 )
 from app.models.project import Project, ProjectCategoryEnum, ProjectStatusEnum
-from app.models.user import GenderEnum, RoleEnum, User
+from app.models.user import AvailabilityEnum, GenderEnum, RoleEnum, User
 
 __all__ = [
     "AdminAction",
     "AdminActionEnum",
     "Attendance",
+    "AvailabilityEnum",
     "Base",
     "City",
     "ExperienceLevelEnum",

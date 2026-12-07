@@ -2,9 +2,18 @@ from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
 
 from app import auth
-from app.models import City, Organization, OrgMemberRoleEnum, User
+from app.models import (
+    AvailabilityEnum,
+    City,
+    Organization,
+    OrgMemberRoleEnum,
+    ProjectCategoryEnum,
+    User,
+)
+from app.models.user import MAX_USER_INTERESTS
 from tests.conftest import org_member
 
 
@@ -95,6 +104,9 @@ def test_get_profile_success(client: TestClient, make_user) -> None:
     assert data["city_id"] is not None
     assert data["city"] == {"id": data["city_id"], "name": "Київ", "region": "Київська"}
     assert data["parental_consent"] is False
+    # Необов'язкові поля анкети за замовчуванням порожні
+    assert data["interests"] == []
+    assert data["availability"] == []
 
 
 def test_get_profile_nonexistent_user(client: TestClient) -> None:
@@ -194,6 +206,9 @@ def test_patch_profile_rejects_null_for_required_fields(client: TestClient, make
         "birth_date",
         "gender",
         "city_id",
+        # Списки очищаються порожнім масивом, а не null
+        "interests",
+        "availability",
     )
     for field in required_fields:
         response = client.patch("/api/users/me", json={field: None})
@@ -209,6 +224,109 @@ def test_patch_profile_allows_null_for_optional_fields(client: TestClient, make_
     data = response.json()
     assert data["patronymic"] is None
     assert data["bio"] is None
+
+
+def test_patch_profile_interests_and_availability(client: TestClient, make_user) -> None:
+    user_id = make_user()
+    sign_in(client, user_id)
+
+    response = client.patch(
+        "/api/users/me",
+        json={
+            # Повтори відкидаються, порядок вибору зберігається
+            "interests": ["animals", "ecology", "animals"],
+            "availability": ["weekends", "weekday_evenings", "weekends"],
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["interests"] == ["animals", "ecology"]
+    assert data["availability"] == ["weekends", "weekday_evenings"]
+    assert client.get("/api/users/me").json()["interests"] == ["animals", "ecology"]
+
+    # Інші поля не чіпають списки, а порожній масив їх очищає
+    response = client.patch("/api/users/me", json={"bio": "Новий опис"})
+    assert response.json()["availability"] == ["weekends", "weekday_evenings"]
+    response = client.patch("/api/users/me", json={"interests": [], "availability": []})
+    assert response.status_code == 200
+    assert response.json()["interests"] == []
+    assert response.json()["availability"] == []
+
+
+def test_patch_profile_accepts_every_known_value(client: TestClient, make_user) -> None:
+    # Обмеження БД має знати всі значення моделей, інакше нове значення дасть 500
+    user_id = make_user()
+    sign_in(client, user_id)
+    categories = [category.value for category in ProjectCategoryEnum]
+    for start in range(0, len(categories), MAX_USER_INTERESTS):
+        interests = categories[start : start + MAX_USER_INTERESTS]
+        response = client.patch("/api/users/me", json={"interests": interests})
+        assert response.status_code == 200, interests
+    availability = [slot.value for slot in AvailabilityEnum]
+    response = client.patch("/api/users/me", json={"availability": availability})
+    assert response.status_code == 200
+    assert response.json()["availability"] == availability
+
+
+def test_patch_profile_too_many_interests(client: TestClient, make_user) -> None:
+    user_id = make_user()
+    sign_in(client, user_id)
+    interests = [category.value for category in ProjectCategoryEnum][: MAX_USER_INTERESTS + 1]
+
+    response = client.patch("/api/users/me", json={"interests": interests})
+
+    assert response.status_code == 422
+    [error] = response.json()["detail"]
+    assert error["type"] == "too_many_interests"
+    assert error["loc"] == ["body", "interests"]
+    assert error["ctx"] == {"max_count": MAX_USER_INTERESTS}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"interests": ["space"]},
+        {"interests": "ecology"},
+        {"availability": ["nights"]},
+    ],
+)
+def test_patch_profile_rejects_unknown_interests_and_availability(
+    client: TestClient, make_user, body: dict
+) -> None:
+    user_id = make_user()
+    sign_in(client, user_id)
+
+    response = client.patch("/api/users/me", json=body)
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"][:2] == ["body", next(iter(body))]
+
+
+@pytest.mark.parametrize(
+    ("changes", "constraint"),
+    [
+        (
+            {"interests": [category.value for category in ProjectCategoryEnum][:6]},
+            "ck_users_interests_count",
+        ),
+        ({"interests": ["space"]}, "ck_users_interests_known"),
+        ({"availability": ["nights"]}, "ck_users_availability_known"),
+    ],
+)
+def test_invalid_interests_are_rejected_by_db(
+    db, city_id: int, changes: dict, constraint: str
+) -> None:
+    async def create(session) -> str:
+        user = _user(city_id, 900)
+        for field, value in changes.items():
+            setattr(user, field, value)
+        with pytest.raises(IntegrityError) as error:
+            async with session.begin_nested():
+                session.add(user)
+                await session.flush()
+        return str(error.value)
+
+    assert constraint in db(create)
 
 
 def test_patch_profile_forbids_extra_fields(client: TestClient, make_user) -> None:

@@ -16,13 +16,14 @@ from pydantic import (
 )
 
 from app.errors import ErrorCode, invalid_value
-from app.models import GenderEnum, RoleEnum, User
+from app.models import AvailabilityEnum, GenderEnum, ProjectCategoryEnum, RoleEnum, User
 from app.models.experience import (
     HOURS_STEP,
     ExperienceLevelEnum,
     level_for_hours,
     next_level_info,
 )
+from app.models.user import MAX_USER_INTERESTS
 
 MIN_AGE = 14
 ADULT_AGE = 18
@@ -121,6 +122,27 @@ Bio = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 CityId = Annotated[int, Field(gt=0, le=MAX_INT32)]
 
 
+def _unique_interests(value: list[ProjectCategoryEnum]) -> list[ProjectCategoryEnum]:
+    unique = list(dict.fromkeys(value))
+    if len(unique) > MAX_USER_INTERESTS:
+        raise invalid_value(
+            ErrorCode.TOO_MANY_INTERESTS,
+            "At most {max_count} interests are allowed",
+            max_count=MAX_USER_INTERESTS,
+        )
+    return unique
+
+
+def _unique_availability(value: list[AvailabilityEnum]) -> list[AvailabilityEnum]:
+    return list(dict.fromkeys(value))
+
+
+# Інтереси — сфери проєктів зі сталого набору (назви — GET /api/categories), щоб організація
+# бачила їх у картці волонтера: вільний текст міг би містити контакти, як біографія
+Interests = Annotated[list[ProjectCategoryEnum], AfterValidator(_unique_interests)]
+Availability = Annotated[list[AvailabilityEnum], AfterValidator(_unique_availability)]
+
+
 class RegistrationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -179,6 +201,9 @@ _NOT_NULL_ON_USER_UPDATE = (
     "birth_date",
     "gender",
     "city_id",
+    # Порожній список очищає поле, тож null для нього не потрібен
+    "interests",
+    "availability",
 )
 
 
@@ -208,6 +233,8 @@ class UserUpdate(BaseModel):
     gender: GenderEnum | None = None
     city_id: CityId | None = None
     bio: Annotated[Bio | None, BeforeValidator(_empty_to_none)] = None
+    interests: Interests | None = None
+    availability: Availability | None = None
 
     @field_validator(*_NOT_NULL_ON_USER_UPDATE)
     @classmethod
@@ -232,6 +259,8 @@ class UserRead(BaseModel):
     gender: GenderEnum
     city_id: int
     bio: str | None
+    interests: list[ProjectCategoryEnum]
+    availability: list[AvailabilityEnum]
     platform_role: RoleEnum
     parental_consent: bool
 
@@ -297,6 +326,9 @@ class VolunteerCardRead(BaseModel):
     city: CityRead | None
     experience_level: ExperienceLevelEnum
     confirmed_hours: Decimal
+    # Інтереси й зручний час (R-03): значення зі сталих наборів, тож контактів у них немає
+    interests: list[ProjectCategoryEnum]
+    availability: list[AvailabilityEnum]
     # Оцінка й кількість відгуків організацій про волонтера; без відгуків оцінка — None
     average_rating: float | None
     reviews_count: int
