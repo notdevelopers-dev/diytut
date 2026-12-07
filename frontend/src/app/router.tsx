@@ -23,6 +23,7 @@ import {
   ProjectsCatalogPage,
   ProjectViewPage,
 } from '@/features/projects'
+import { EditProjectPage } from '@/features/projects/pages/EditProjectPage'
 import { NotificationsPage } from '@/features/notifications'
 import { StaticPage } from '@/features/static-pages'
 import { ProfilePage } from '@/features/users'
@@ -73,6 +74,15 @@ export const AppRoutes = () => (
         element={
           <OrgRoute>
             <ProjectJoinRequestsPage />
+          </OrgRoute>
+        }
+      />
+      {/* Редагування й скасування проєкту (форма FE-202 у режимі редагування) */}
+      <Route
+        path="/organization/projects/:id/edit"
+        element={
+          <OrgRoute>
+            <EditProjectPage />
           </OrgRoute>
         }
       />

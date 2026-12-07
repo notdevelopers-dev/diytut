@@ -12,8 +12,8 @@ import {
 import {
   useIncomingJoinRequests,
   useMyOrganization,
-  useOrganization,
 } from '@/features/organizations/hooks'
+import { useOrganizationProjects } from '@/features/organizations/my-projects/hooks'
 import {
   ProjectCard,
   ProjectCardSkeleton,
@@ -23,10 +23,30 @@ import {
   useActiveOrganization,
   useOrganizationFromUrl,
 } from '@/features/users/profileMode'
+import type { ProjectStatus } from '@/types/project'
 
 export type DashboardTab = 'projects' | 'members' | 'requests'
 
 const TABS: DashboardTab[] = ['projects', 'members', 'requests']
+
+type StatusFilter = 'all' | ProjectStatus
+
+const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
+  { value: 'all', label: 'Усі статуси' },
+  { value: 'draft', label: 'Чернетки' },
+  { value: 'published', label: 'Опубліковані' },
+  { value: 'completed', label: 'Завершені' },
+  { value: 'cancelled', label: 'Скасовані' },
+]
+
+/** Мітка статусу під карткою; для опублікованих не потрібна */
+const STATUS_CHIPS: Partial<
+  Record<ProjectStatus, { label: string; className: string }>
+> = {
+  draft: { label: 'Чернетка', className: 'bg-[#F7FBFF]' },
+  completed: { label: 'Завершено', className: 'bg-info' },
+  cancelled: { label: 'Скасовано', className: 'bg-[#E14848]/20' },
+}
 
 /**
  * Панель організації (SCRUM-131, /organization/dashboard). Розділи «Проєкти»,
@@ -49,12 +69,13 @@ export const OrganizationDashboardPage = () => {
     isError,
   } = useMyOrganization(Boolean(orgId), orgId)
   const status = myOrg?.status ?? membership?.status
-  const isApproved = status === 'approved'
-  // Опубліковані проєкти є лише в публічній картці схваленої організації
-  const { data: detail, isLoading: isProjectsLoading } = useOrganization(
-    isApproved && orgId ? orgId : 0,
-  )
   const canReview = membership?.role === 'owner' || membership?.role === 'admin'
+  // Усі проєкти організації, зокрема чернетки, завершені й скасовані
+  const {
+    data: projectsPage,
+    isLoading: isProjectsLoading,
+    isError: isProjectsError,
+  } = useOrganizationProjects(orgId, true)
   const {
     data: requests = [],
     isLoading: isRequestsLoading,
@@ -71,18 +92,20 @@ export const OrganizationDashboardPage = () => {
     () => new Map(categoryItems.map((item) => [item.key, item.name])),
     [categoryItems],
   )
-  const projects = useMemo(() => detail?.projects ?? [], [detail])
+  const projects = useMemo(() => projectsPage?.items ?? [], [projectsPage])
   const [projectSearch, setProjectSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const visibleProjects = useMemo(() => {
     const q = projectSearch.trim().toLowerCase()
-    return q
-      ? projects.filter((p) =>
+    return projects.filter(
+      (p) =>
+        (statusFilter === 'all' || p.status === statusFilter) &&
+        (!q ||
           [p.title, p.description ?? '', ...(p.tags ?? [])].some((v) =>
             v.toLowerCase().includes(q),
-          ),
-        )
-      : projects
-  }, [projects, projectSearch])
+          )),
+    )
+  }, [projects, projectSearch, statusFilter])
 
   return (
     <div className="flex flex-col">
@@ -123,13 +146,29 @@ export const OrganizationDashboardPage = () => {
                 подати її на перевірку знову.
               </p>
             ) : null}
-            {/* Пошук ліворуч, «Створити проєкт» праворуч — як у макеті */}
+            {/* Пошук і фільтр ліворуч, «Створити проєкт» праворуч — як у макеті */}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <SearchField
-                value={projectSearch}
-                onChange={setProjectSearch}
-                placeholder="Пошук проєкту"
-              />
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <SearchField
+                  value={projectSearch}
+                  onChange={setProjectSearch}
+                  placeholder="Пошук проєкту"
+                />
+                <select
+                  value={statusFilter}
+                  onChange={(e) =>
+                    setStatusFilter(e.target.value as StatusFilter)
+                  }
+                  aria-label="Статус проєкту"
+                  className="h-8 rounded-[5px] border border-main bg-[#DCECFF] px-3 text-sm text-black focus:ring-2 focus:ring-main/40 focus:outline-none"
+                >
+                  {STATUS_FILTERS.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
               {/* Форма створення (SCRUM-132): проєкт — від імені активної організації */}
               {canReview && status !== 'blocked' && (
                 <Link
@@ -142,12 +181,7 @@ export const OrganizationDashboardPage = () => {
                 </Link>
               )}
             </div>
-            {!isApproved ? (
-              <EmptyState
-                title="Проєктів поки немає"
-                text="Проєкти з’являться після схвалення організації адміністратором платформи."
-              />
-            ) : isProjectsLoading ? (
+            {isProjectsLoading ? (
               <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                 {[0, 1, 2].map((i) => (
                   <li key={i}>
@@ -155,44 +189,74 @@ export const OrganizationDashboardPage = () => {
                   </li>
                 ))}
               </ul>
-            ) : projects.length > 0 && visibleProjects.length === 0 ? (
-              <p className="py-6 text-center text-sm text-[#8B99AA]">
-                Нічого не знайдено
+            ) : isProjectsError ? (
+              <p className="rounded-[5px] border border-red-200 bg-red-50 p-3 text-center text-sm text-red-700">
+                Не вдалося завантажити проєкти організації.
               </p>
             ) : projects.length === 0 ? (
               <EmptyState
-                title="Ще немає опублікованих проєктів"
-                text="Тут з’являться проєкти вашої організації. Чернетки, завершені й скасовані проєкти буде видно, щойно їх почне віддавати бекенд."
+                title="Ще немає проєктів"
+                text="Тут з’являться проєкти вашої організації: чернетки, опубліковані, завершені й скасовані."
               />
+            ) : visibleProjects.length === 0 ? (
+              <p className="py-6 text-center text-sm text-[#8B99AA]">
+                Нічого не знайдено
+              </p>
             ) : (
               <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-                {visibleProjects.map((project) => (
-                  <li key={project.id}>
-                    <ProjectCard
-                      project={project}
-                      showOrganization={false}
-                      categoryNames={categoryNames}
-                      cityName={
-                        project.city_id !== null
-                          ? cityNames.get(project.city_id)
-                          : undefined
-                      }
-                      action={
-                        canReview ? (
-                          // Організатор не подає заявок на свій проєкт, а розглядає їх
-                          <Link
-                            to={`/organization/projects/${project.id}/join-requests`}
-                            className="flex h-7 items-center justify-center rounded-[5px] bg-main text-sm text-black no-underline hover:brightness-95"
-                          >
-                            Заявки
-                          </Link>
-                        ) : (
-                          <span />
-                        )
-                      }
-                    />
-                  </li>
-                ))}
+                {visibleProjects.map((project) => {
+                  const chip = STATUS_CHIPS[project.status]
+                  const isEditable =
+                    project.status === 'draft' || project.status === 'published'
+                  return (
+                    <li key={project.id}>
+                      <ProjectCard
+                        project={project}
+                        showOrganization={false}
+                        categoryNames={categoryNames}
+                        cityName={
+                          project.city_id !== null
+                            ? cityNames.get(project.city_id)
+                            : undefined
+                        }
+                        action={
+                          canReview ? (
+                            // Організатор не подає заявок на свій проєкт: розглядає їх і керує проєктом
+                            <div className="flex flex-col gap-2">
+                              {chip && (
+                                <span
+                                  data-testid="project-status-chip"
+                                  className={`rounded-[5px] px-2 py-0.5 text-center text-xs text-black ${chip.className}`}
+                                >
+                                  {chip.label}
+                                </span>
+                              )}
+                              <div className="flex gap-2">
+                                {project.status === 'published' && (
+                                  <Link
+                                    to={`/organization/projects/${project.id}/join-requests`}
+                                    className="flex h-7 flex-1 items-center justify-center rounded-[5px] bg-main text-sm text-black no-underline hover:brightness-95"
+                                  >
+                                    Заявки
+                                  </Link>
+                                )}
+                                <Link
+                                  to={`/organization/projects/${project.id}/edit`}
+                                  data-testid="edit-project-link"
+                                  className="flex h-7 flex-1 items-center justify-center rounded-[5px] bg-[#DCECFF] text-sm text-black no-underline hover:brightness-95"
+                                >
+                                  {isEditable ? 'Редагувати' : 'Переглянути'}
+                                </Link>
+                              </div>
+                            </div>
+                          ) : (
+                            <span />
+                          )
+                        }
+                      />
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </div>
