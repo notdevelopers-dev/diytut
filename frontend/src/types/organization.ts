@@ -37,7 +37,7 @@ export interface OrganizationMember {
   role: OrgRole | null
   role_id: number
   role_name: string
-  permissions: string[]
+  permissions: OrgPermission[]
   user: {
     id: number
     first_name: string | null
@@ -139,6 +139,17 @@ export const hasOrgPermission = (
   membership: Pick<OrganizationMembership, 'permissions'> | null | undefined,
   permission: OrgPermission,
 ) => Boolean(membership?.permissions.includes(permission))
+
+/** Роль у GET /api/organizations/{id}/roles (OrganizationRoleRead) */
+export interface OrganizationRole {
+  id: number
+  name: string
+  /** Ключ вбудованої ролі; `null` — роль, яку створила сама організація */
+  system_key: OrgRole | null
+  /** Для власника — усі права */
+  permissions: OrgPermission[]
+  members_count: number
+}
 
 /** Волонтер у списку ігнору організації (app.schemas.join_requests.IgnoredUserRead) */
 export interface IgnoredUser {
