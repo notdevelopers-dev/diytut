@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { RetryNotice } from '@/components/feedback'
 import { useMyOrganizations } from '@/features/organizations/hooks'
 import {
   getOrgRoleLabel,
@@ -21,19 +22,6 @@ const formatDay = (day: string | null) => {
 const formatHours = (hours: string) =>
   `${Number(hours).toLocaleString('uk-UA', { maximumFractionDigits: 2 })} год`
 
-const BlockError = ({ onRetry }: { onRetry: () => void }) => (
-  <div className="flex flex-wrap items-center gap-3 rounded-[5px] border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-    Не вдалося завантажити
-    <button
-      type="button"
-      onClick={onRetry}
-      className="cursor-pointer rounded-[5px] bg-main px-3 py-1 text-xs text-black hover:bg-main-hover"
-    >
-      Спробувати знову
-    </button>
-  </div>
-)
-
 const BlockSkeleton = () => (
   <div className="flex animate-pulse flex-col gap-2" aria-busy="true">
     <div className="h-11 rounded-[5px] bg-[#DCECFF]" />
@@ -46,7 +34,7 @@ const BlockSkeleton = () => (
  * Публічна сторінка є лише в схваленої організації, тож решта — без посилання, зі статусом.
  */
 export const MyOrganizationsBlock = () => {
-  const { data, isLoading, isError, refetch } = useMyOrganizations(true)
+  const { data, isLoading, isFetching, refetch } = useMyOrganizations(true)
 
   return (
     <section aria-labelledby="my-organizations-title" className={blockClass}>
@@ -55,8 +43,13 @@ export const MyOrganizationsBlock = () => {
       </h2>
       {isLoading ? (
         <BlockSkeleton />
-      ) : isError || !data ? (
-        <BlockError onRetry={() => void refetch()} />
+      ) : !data ? (
+        // Велика помилка — лише без даних: невдале фонове перечитування не ховає списку
+        <RetryNotice
+          message="Не вдалося завантажити організації."
+          onRetry={() => void refetch()}
+          isRetrying={isFetching}
+        />
       ) : data.length === 0 ? (
         <p
           data-testid="my-organizations-empty"
@@ -112,11 +105,12 @@ export const CompletedProjectsBlock = () => {
   const {
     data,
     isLoading,
-    isError,
+    isFetching,
     refetch,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
   } = useMyCompletedProjects()
 
   return (
@@ -129,8 +123,14 @@ export const CompletedProjectsBlock = () => {
       </h2>
       {isLoading ? (
         <BlockSkeleton />
-      ) : isError || !data ? (
-        <BlockError onRetry={() => void refetch()} />
+      ) : !data ? (
+        // Велика помилка — лише без даних: невдале «Показати ще» не ховає вже
+        // показаних проєктів
+        <RetryNotice
+          message="Не вдалося завантажити завершені проєкти."
+          onRetry={() => void refetch()}
+          isRetrying={isFetching}
+        />
       ) : data.length === 0 ? (
         <p
           data-testid="completed-projects-empty"
@@ -185,7 +185,15 @@ export const CompletedProjectsBlock = () => {
               )
             })}
           </ul>
-          {hasNextPage && (
+          {isFetchNextPageError && (
+            <RetryNotice
+              variant="inline"
+              message="Не вдалося завантажити наступні проєкти."
+              onRetry={() => void fetchNextPage()}
+              isRetrying={isFetchingNextPage}
+            />
+          )}
+          {hasNextPage && !isFetchNextPageError && (
             <button
               type="button"
               onClick={() => void fetchNextPage()}
