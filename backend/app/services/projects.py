@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import errors
+from app.db import escape_like as _escape_like
 from app.models import (
     JoinRequest,
     JoinRequestStatusEnum,
@@ -89,11 +90,6 @@ NOT_EDITABLE_STATUSES = frozenset({ProjectStatusEnum.completed, ProjectStatusEnu
 # відгуки показуються на сторінці організації (задача 512), і за назвою проєкту там має бути
 # що відкрити. Заявки однаково приймає лише опублікований (is_open)
 PUBLIC_STATUSES = frozenset({ProjectStatusEnum.published, ProjectStatusEnum.completed})
-
-
-def _escape_like(value: str) -> str:
-    """Екранує %, _ і \\, щоб пошуковий запит не працював як шаблон LIKE."""
-    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def active_project_filters() -> list[ColumnElement[bool]]:
