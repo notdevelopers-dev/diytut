@@ -104,7 +104,12 @@ export const useCreateProjectFeedback = () => {
       })
     },
     onError: (error) => {
-      if (hasApiError(error, 'feedback_already_exists')) {
+      // Відгук уже є чи години тим часом виправили на 0 — обидва 409: перечитуємо участь,
+      // і кнопка «Залишити відгук» зникне
+      if (
+        hasApiError(error, 'feedback_already_exists') ||
+        hasApiError(error, 'feedback_requires_hours')
+      ) {
         void queryClient.invalidateQueries({ queryKey: MY_HOURS_QUERY_KEY })
       }
     },

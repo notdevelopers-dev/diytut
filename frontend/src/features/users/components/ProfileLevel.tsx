@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { RetryNotice } from '@/components/feedback'
 import { ProjectReviewForm } from '@/features/projects/components/ProjectReviewForm'
@@ -54,6 +54,8 @@ export const LevelBlock = ({ profile }: { profile: VolunteerProfile }) => {
     LEVEL_STEPS.find((step) => step.level === profile.experience_level)?.to ??
     500
   const history = useMyHoursHistory()
+  // Сюди повертаємо фокус після відгуку: кнопки «Залишити відгук» тоді вже немає
+  const historyTitleRef = useRef<HTMLHeadingElement>(null)
   const [reviewing, setReviewing] = useState<{
     attendanceId: number
     title: string
@@ -128,7 +130,13 @@ export const LevelBlock = ({ profile }: { profile: VolunteerProfile }) => {
 
       {/* Історія участі */}
       <div className="flex flex-col gap-2">
-        <h3 className="text-base font-medium text-black">Історія участі</h3>
+        <h3
+          ref={historyTitleRef}
+          tabIndex={-1}
+          className="text-base font-medium text-black"
+        >
+          Історія участі
+        </h3>
         {history.isLoading ? (
           <div className="flex animate-pulse flex-col gap-2" aria-busy="true">
             <div className="h-10 rounded-[5px] bg-[#DCECFF]" />
@@ -240,6 +248,7 @@ export const LevelBlock = ({ profile }: { profile: VolunteerProfile }) => {
           attendanceId={reviewing.attendanceId}
           projectTitle={reviewing.title}
           onClose={() => setReviewing(null)}
+          fallbackFocusRef={historyTitleRef}
         />
       )}
     </section>

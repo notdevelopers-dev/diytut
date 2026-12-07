@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
 import { Star } from 'lucide-react'
 import { useToast } from '@/components/feedback'
 import { getApiErrorMessage, hasApiError } from '@/lib/errors'
@@ -12,9 +12,10 @@ import {
 const RATING_HINTS = ['', 'Погано', 'Так собі', 'Нормально', 'Добре', 'Чудово']
 
 /**
- * Пояснення відмов бекенду (POST /attendances/{id}/feedback) за кодом помилки: 403 буває
- * і feedback_requires_hours, і not_project_feedback_author, і organization_blocked —
- * для решти кодів беремо загальні тексти з api-error-messages.ts
+ * Пояснення відмов бекенду (POST /attendances/{id}/feedback) за кодом, а не за статусом:
+ * 409 буває і feedback_already_exists, і feedback_requires_hours (години виправили на 0),
+ * 403 — not_project_feedback_author. Для кодів без власного тексту тут беремо загальні
+ * з api-error-messages.ts
  */
 const FEEDBACK_ERROR_MESSAGES: ApiErrorMessages = {
   feedback_already_exists: 'Ви вже залишили відгук про цей проєкт.',
@@ -54,10 +55,16 @@ export const ProjectReviewForm = ({
   attendanceId,
   projectTitle,
   onClose,
+  fallbackFocusRef,
 }: {
   attendanceId: number
   projectTitle: string
   onClose: () => void
+  /**
+   * Куди перевести фокус після закриття, якщо кнопки, що відкрила форму, уже немає
+   * (після відгуку її змінює «Відгук залишено»). Елемент — із tabIndex={-1}
+   */
+  fallbackFocusRef?: RefObject<HTMLElement | null>
 }) => {
   const id = useId()
   const { showToast } = useToast()
@@ -70,15 +77,20 @@ export const ProjectReviewForm = ({
   const firstStarRef = useRef<HTMLButtonElement>(null)
 
   // Фокус одразу у вікні (на першій зірці), а після закриття — знову на кнопці, що
-  // відкрила форму, як у ConfirmDialog
+  // відкрила форму, як у ConfirmDialog. Якщо її вже немає — на запасний елемент, щоб
+  // фокус не впав на <body> і Tab не почався з початку сторінки
   useEffect(() => {
     const opener =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null
+    const fallback = fallbackFocusRef?.current ?? null
     firstStarRef.current?.focus()
-    return () => opener?.focus()
-  }, [])
+    return () => {
+      if (opener?.isConnected) opener.focus()
+      else if (fallback?.isConnected) fallback.focus()
+    }
+  }, [fallbackFocusRef])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

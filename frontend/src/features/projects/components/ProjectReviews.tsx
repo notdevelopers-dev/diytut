@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { RetryNotice } from '@/components/feedback'
 import { RatingStars } from '@/features/organizations/components/OrganizationReviews'
 import { formatRating, reviewsLabel } from '@/features/organizations/reviews'
@@ -30,6 +30,8 @@ export const ProjectReviews = ({
 }) => {
   const { data: attendance } = useMyProjectAttendance(projectId, isParticipant)
   const [isReviewing, setIsReviewing] = useState(false)
+  // Сюди повертаємо фокус після відгуку: кнопки «Залишити відгук» тоді вже немає
+  const titleRef = useRef<HTMLHeadingElement>(null)
   // Відгук — лише за участь із годинами понад 0 (R-28) і лише один
   const canReview =
     isParticipant &&
@@ -55,6 +57,8 @@ export const ProjectReviews = ({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2
           id="project-reviews-title"
+          ref={titleRef}
+          tabIndex={-1}
           className="text-xl font-normal text-black"
         >
           Відгуки волонтерів
@@ -92,6 +96,7 @@ export const ProjectReviews = ({
           attendanceId={attendance.id}
           projectTitle={projectTitle}
           onClose={() => setIsReviewing(false)}
+          fallbackFocusRef={titleRef}
         />
       )}
 
