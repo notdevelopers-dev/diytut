@@ -15,7 +15,7 @@ import { NotificationBell } from '@/features/notifications'
 import { useAuth } from '@/features/auth/hooks'
 import {
   canEditOrganization,
-  getOrgRoleLabel,
+  getMembershipRoleLabel,
   getOrgStatusLabel,
 } from '@/features/organizations/utils'
 import {
@@ -374,7 +374,7 @@ export const RootLayout = () => {
                       {org.name}
                     </span>
                     <span className="truncate text-sm text-ink-muted">
-                      {getOrgRoleLabel(org.role)}
+                      {getMembershipRoleLabel(org)}
                       {getOrgStatusLabel(org.status) &&
                         ` · ${getOrgStatusLabel(org.status)}`}
                     </span>
@@ -408,7 +408,7 @@ export const RootLayout = () => {
                       key={o.id}
                       icon={organizationIcon}
                       label={o.name}
-                      note={`Переключитися · ${getOrgRoleLabel(o.role)}`}
+                      note={`Переключитися · ${getMembershipRoleLabel(o)}`}
                       onClick={() => openOrganization(o.id)}
                     />
                   ))}
@@ -505,7 +505,7 @@ export const RootLayout = () => {
                         }
                         note={
                           organizations.length > 1
-                            ? `Переключитися · ${getOrgRoleLabel(o.role)}`
+                            ? `Переключитися · ${getMembershipRoleLabel(o)}`
                             : o.name
                         }
                         onClick={() => openOrganization(o.id)}

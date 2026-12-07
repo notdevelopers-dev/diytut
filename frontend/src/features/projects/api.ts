@@ -10,6 +10,7 @@ import type {
   ProjectDetail,
   ProjectJoinRequest,
   ProjectJoinRequestStatus,
+  TagSuggestion,
 } from '@/types/project'
 
 export interface FetchProjectsParams {
@@ -177,5 +178,80 @@ export const createProject = async (
   payload: ProjectPayload,
 ): Promise<Project> => {
   const { data } = await apiClient.post<Project>('/projects', payload)
+  return data
+}
+
+/**
+ * Підказки хештегів за початком q (без «#»; порожній — найпопулярніші). Лише хештеги
+ * проєктів каталогу, популярні першими
+ */
+export const fetchTagSuggestions = async (
+  q: string,
+  limit = 8,
+): Promise<TagSuggestion[]> => {
+  const { data } = await apiClient.get<TagSuggestion[]>('/projects/tags', {
+    params: { ...(q ? { q } : {}), limit },
+  })
+  return data
+}
+
+/** Додати або замінити обкладинку проєкту: JPEG, PNG чи WebP до 10 МБ, від 800×400 px */
+export const uploadProjectPhoto = async (
+  projectId: number,
+  file: File,
+): Promise<ProjectDetail> => {
+  const body = new FormData()
+  body.append('file', file)
+  // Явний multipart: інакше типовий для apiClient application/json змусив би axios
+  // перетворити FormData на JSON. Межу (boundary) браузер допише сам
+  const { data } = await apiClient.post<ProjectDetail>(
+    `/projects/${projectId}/photo`,
+    body,
+    { headers: { 'Content-Type': 'multipart/form-data' } },
+  )
+  return data
+}
+
+/**
+ * Зміна проєкту (PATCH /projects/{id}): лише передані поля. null стирає поле, яке в
+ * чернетці може бути порожнім (description, starts_at, ends_at, city_id, address,
+ * capacity, volunteer_hours)
+ */
+export type ProjectPatch = {
+  [K in keyof Omit<ProjectPayload, 'organization_id' | 'status'>]?:
+    ProjectPayload[K] | null
+}
+
+export const updateProject = async (
+  projectId: number,
+  patch: ProjectPatch,
+): Promise<ProjectDetail> => {
+  const { data } = await apiClient.patch<ProjectDetail>(
+    `/projects/${projectId}`,
+    patch,
+  )
+  return data
+}
+
+/**
+ * Опублікувати чернетку: повна перевірка полів, як під час створення опублікованого
+ * проєкту. Бракує полів — 422 з помилками полів, і чернетка лишається чернеткою
+ */
+export const publishProject = async (
+  projectId: number,
+): Promise<ProjectDetail> => {
+  const { data } = await apiClient.post<ProjectDetail>(
+    `/projects/${projectId}/publish`,
+  )
+  return data
+}
+
+/** Прибрати обкладинку; проєкт без фото — не помилка */
+export const deleteProjectPhoto = async (
+  projectId: number,
+): Promise<ProjectDetail> => {
+  const { data } = await apiClient.delete<ProjectDetail>(
+    `/projects/${projectId}/photo`,
+  )
   return data
 }

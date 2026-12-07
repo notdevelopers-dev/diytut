@@ -6,20 +6,27 @@ import {
 } from '@tanstack/react-query'
 import { AUTH_ME_QUERY_KEY } from '@/features/auth/hooks'
 import { USER_SCOPED_META } from '@/lib/query-client'
+import { uniqueBy } from '@/lib/unique'
 import type {
   JoinRequestDecision,
   OrganizationJoinRequest,
 } from '@/types/organization'
+import type { ProjectStatus } from '@/types/project'
 import {
   createJoinRequest,
   createOrganization,
   fetchIncomingJoinRequests,
   fetchMyJoinRequest,
   fetchMyOrganization,
+  fetchMyOrganizationProjects,
   fetchMyOrganizations,
+  ORGANIZATION_PROJECTS_PAGE_SIZE,
   fetchOrganization,
+  fetchOrganizationFeedbacks,
   fetchOrganizations,
+  ORGANIZATION_FEEDBACKS_PAGE_SIZE,
   fetchIgnoredUsers,
+  resubmitOrganization,
   reviewJoinRequest,
   unignoreUser,
   updateMyOrganization,
@@ -96,6 +103,15 @@ export const useUpdateOrganization = (organizationId?: number) => {
   })
 }
 
+/** Повторна подача відхиленої організації: після неї статус знову pending */
+export const useResubmitOrganization = () => {
+  const invalidate = useInvalidateOrganizationData()
+  return useMutation({
+    mutationFn: resubmitOrganization,
+    onSettled: invalidate,
+  })
+}
+
 /** Публічна сторінка організації /organizations/:id */
 export const useOrganization = (organizationId: number) =>
   useQuery({
@@ -106,6 +122,26 @@ export const useOrganization = (organizationId: number) =>
     retry: false,
     // Учасникам бекенд віддає точні час і адресу проєктів (R-22)
     meta: USER_SCOPED_META,
+  })
+
+/** Відгуки про організацію з «Показати ще»: довантажувати є що, поки показано менше за total */
+export const useOrganizationFeedbacks = (organizationId: number) =>
+  useInfiniteQuery({
+    queryKey: ['organizations', 'feedbacks', organizationId],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      fetchOrganizationFeedbacks(organizationId, pageParam),
+    getNextPageParam: (lastPage, _pages, lastOffset) =>
+      lastOffset + ORGANIZATION_FEEDBACKS_PAGE_SIZE < lastPage.total
+        ? lastOffset + ORGANIZATION_FEEDBACKS_PAGE_SIZE
+        : undefined,
+    enabled: Number.isInteger(organizationId) && organizationId > 0,
+    select: (data) => ({
+      items: data.pages.flatMap((page) => page.items),
+      total: data.pages.at(-1)?.total ?? 0,
+      averageRating: data.pages[0]?.average_rating ?? null,
+      distribution: data.pages[0]?.rating_distribution ?? {},
+    }),
   })
 
 export const MY_ORGANIZATIONS_QUERY_KEY = ['organizations', 'mine'] as const
@@ -209,3 +245,42 @@ export const useUnignoreUser = (organizationId: number | undefined) => {
       }),
   })
 }
+
+/**
+ * Проєкти кабінету з фільтром статусу й пошуком за назвою (на бекенді); «Показати ще»
+ * довантажує наступні 20. Ключ під ['organizations', ...]: зміни проєктів і членства
+ * скидають його разом з іншими даними організацій.
+ */
+export const useMyOrganizationProjects = (
+  organizationId: number | undefined,
+  status: ProjectStatus | null,
+  search: string,
+) =>
+  useInfiniteQuery({
+    queryKey: [
+      'organizations',
+      'me',
+      'projects',
+      organizationId,
+      status,
+      search,
+    ],
+    queryFn: ({ pageParam }) =>
+      fetchMyOrganizationProjects(organizationId!, status, search, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, _pages, lastOffset) =>
+      lastOffset + ORGANIZATION_PROJECTS_PAGE_SIZE < lastPage.total
+        ? lastOffset + ORGANIZATION_PROJECTS_PAGE_SIZE
+        : undefined,
+    enabled: Boolean(organizationId),
+    meta: USER_SCOPED_META,
+    // Проєкт, створений між сторінками, зсуває offset, і останній проєкт попередньої
+    // сторінки приходить ще раз
+    select: (data) => ({
+      items: uniqueBy(
+        data.pages.flatMap((page) => page.items),
+        (project) => project.id,
+      ),
+      total: data.pages.at(-1)?.total ?? 0,
+    }),
+  })

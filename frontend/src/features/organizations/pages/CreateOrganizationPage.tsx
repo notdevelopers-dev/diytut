@@ -16,8 +16,13 @@ import {
 } from '@/components/ui/Typography'
 import { inputClass, textareaClass } from '@/components/ui/formStyles'
 import { useCities } from '@/features/cities/hooks'
+import { OrganizationLinksFields } from '@/features/organizations/components/OrganizationLinksFields'
+import { cleanLinks, hasLinkErrors } from '@/features/organizations/links'
 import { useCreateOrganization } from '@/features/organizations/hooks'
-import { ORGANIZATION_FIELD_LABELS } from '@/features/organizations/utils'
+import {
+  ORGANIZATION_FIELD_LABELS,
+  REVIEW_TERM,
+} from '@/features/organizations/utils'
 import { switchToOrganization } from '@/features/users/profileMode'
 import { PHONE_PREFIX, isValidPhone, normalizePhone } from '@/lib/phone'
 
@@ -33,9 +38,16 @@ export const CreateOrganizationPage = () => {
   const [cityId, setCityId] = useState<number | ''>('')
   const [edrpou, setEdrpou] = useState('')
   const [description, setDescription] = useState('')
+  const [website, setWebsite] = useState('')
+  const [socialLinks, setSocialLinks] = useState<string[]>([])
 
   const [phoneError, setPhoneError] = useState<string | null>(null)
   const [edrpouError, setEdrpouError] = useState<string | null>(null)
+  // Помилки посилань від бекенду; попередню перевірку робить OrganizationLinksFields
+  const [linkErrors, setLinkErrors] = useState<{
+    website?: string
+    social_links?: string
+  }>({})
 
   // Стан для гарних сповіщень
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -95,6 +107,8 @@ export const CreateOrganizationPage = () => {
       return
     }
 
+    if (hasLinkErrors(website, socialLinks)) return
+
     setIsSubmitting(true)
 
     try {
@@ -105,6 +119,8 @@ export const CreateOrganizationPage = () => {
         city_id: Number(cityId),
         description: description.trim(),
         edrpou: edrpou.trim() || null,
+        website: website.trim() || null,
+        social_links: cleanLinks(socialLinks),
       }
 
       const created = await createMutation.mutateAsync(payload)
@@ -112,7 +128,9 @@ export const CreateOrganizationPage = () => {
       switchToOrganization(created.id)
 
       // Якщо бекенд зберіг успішно:
-      setSuccessMessage('Організацію успішно створено! Переходимо в кабінет...')
+      setSuccessMessage(
+        `Організацію створено й подано на перевірку (${REVIEW_TERM}). Переходимо в кабінет...`,
+      )
       // isSubmitting лишається true до переходу, щоб не можна було відправити форму вдруге
       timerRef.current = setTimeout(() => {
         void navigate('/profile', { replace: true })
@@ -120,19 +138,26 @@ export const CreateOrganizationPage = () => {
     } catch (err: unknown) {
       setIsSubmitting(false)
       // 401 сюди не доходить: його обробляє interceptor в lib/api-client.ts
-      // Телефон і ЄДРПОУ мають місце для помилки під полем, решта — у плашці над формою
+      // Телефон, ЄДРПОУ й посилання мають місце для помилки під полем, решта — у плашці над формою
       const fieldErrors = getApiFieldErrors(err)
       if (fieldErrors.phone) setPhoneError(fieldErrors.phone)
       if (fieldErrors.edrpou) setEdrpouError(fieldErrors.edrpou)
+      setLinkErrors({
+        website: fieldErrors.website,
+        social_links: fieldErrors.social_links,
+      })
+      const underFields = ['phone', 'edrpou', 'website', 'social_links']
       const isShownUnderField = (field: string | undefined) =>
-        (field === 'phone' || field === 'edrpou') && Boolean(fieldErrors[field])
+        field !== undefined &&
+        underFields.includes(field) &&
+        Boolean(fieldErrors[field])
       const rest = getApiErrors(err).filter(
         (item) => !isShownUnderField(apiErrorField(item)),
       )
       const options = { fields: ORGANIZATION_FIELD_LABELS }
       setErrorMessage(
         formatApiErrors(rest, options) ??
-          (fieldErrors.phone || fieldErrors.edrpou
+          (underFields.some((field) => fieldErrors[field])
             ? null
             : getApiErrorMessage(
                 err,
@@ -253,8 +278,29 @@ export const CreateOrganizationPage = () => {
                 placeholder="00000000 (8 цифр, якщо зареєстрована ГО)"
                 className={inputClass('md', Boolean(edrpouError))}
               />
-              {edrpouError && <FieldError>{edrpouError}</FieldError>}
+              {edrpouError ? (
+                <FieldError>{edrpouError}</FieldError>
+              ) : (
+                <span className="text-[10px] text-gray-500">
+                  Необов’язково: не всі ініціативи зареєстровані
+                </span>
+              )}
             </div>
+
+            <OrganizationLinksFields
+              website={website}
+              onWebsiteChange={(value) => {
+                setWebsite(value)
+                setLinkErrors((e) => ({ ...e, website: undefined }))
+              }}
+              links={socialLinks}
+              onLinksChange={(links) => {
+                setSocialLinks(links)
+                setLinkErrors((e) => ({ ...e, social_links: undefined }))
+              }}
+              errors={linkErrors}
+              disabled={isSubmitting}
+            />
 
             <div className="flex flex-col gap-1">
               <FieldLabel>
@@ -277,6 +323,7 @@ export const CreateOrganizationPage = () => {
               isSubmitting ||
               Boolean(phoneError) ||
               Boolean(edrpouError) ||
+              hasLinkErrors(website, socialLinks) ||
               cities.length === 0
             }
             className="mt-8 flex h-11 w-56 cursor-pointer items-center justify-center rounded-xl bg-main text-sm font-medium text-black shadow-[0px_3px_4px_0px_rgba(26,44,74,0.25)] transition-all hover:bg-main-hover active:scale-95 disabled:bg-gray-300 disabled:cursor-not-allowed"

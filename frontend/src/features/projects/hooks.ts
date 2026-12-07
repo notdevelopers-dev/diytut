@@ -32,6 +32,7 @@ import {
   fetchProject,
   fetchProjectJoinRequests,
   fetchProjects,
+  fetchTagSuggestions,
   PROJECT_REQUESTS_PAGE_SIZE,
 } from './api'
 
@@ -144,6 +145,21 @@ export const useCategories = () =>
     queryFn: fetchCategories,
     // Список змінюється лише з деплоєм
     staleTime: Infinity,
+  })
+
+/**
+ * Підказки хештегів для форми проєкту. prefix уже без «#» і відкладений (useDebounce),
+ * тож запит іде після паузи в наборі, а не на кожну літеру; повторні префікси беруться
+ * з кешу. Хештеги каталогу змінюються повільно, тож хвилина свіжості достатня.
+ */
+export const useTagSuggestions = (prefix: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ['projects', 'tag-suggestions', prefix],
+    queryFn: () => fetchTagSuggestions(prefix),
+    enabled,
+    staleTime: 60 * 1000,
+    // Поки йде запит для нового префікса, лишаємо попередні підказки, щоб список не блимав
+    placeholderData: keepPreviousData,
   })
 
 /**

@@ -4,7 +4,7 @@ import circlePlusIcon from '@/assets/icons/organization/circle-plus.svg'
 import facePlusIcon from '@/assets/icons/organization/face-plus.svg'
 import meatballIcon from '@/assets/icons/organization/meatball.svg'
 import { useMyProfile } from '@/features/users/hooks'
-import { getOrgRoleLabel } from '@/features/organizations/utils'
+import { getMembershipRoleLabel } from '@/features/organizations/utils'
 import type { OrgRole } from '@/types/common'
 import { InfoPill, SearchField, SectionTitle, SoonButton } from './shared'
 import { UserAvatar } from '@/components/ui/UserAvatar'
@@ -21,7 +21,9 @@ interface MemberCardData {
   name: string
   phone: string | null
   email: string | null
-  role: OrgRole
+  /** Ключ вбудованої ролі; null — власна роль організації */
+  role: OrgRole | null
+  role_name: string
   /** Дата вступу; бекенд її ще не віддає */
   joinedAt: string | null
 }
@@ -40,9 +42,9 @@ const MemberCard = ({ member }: { member: MemberCardData }) => (
 
     <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
       <span
-        className={`flex h-8 w-[165px] items-center justify-center rounded-[5px] text-base text-black ${ROLE_TONE[member.role]}`}
+        className={`flex h-8 w-[165px] items-center justify-center rounded-[5px] text-base text-black ${member.role ? ROLE_TONE[member.role] : 'bg-main'}`}
       >
-        {getOrgRoleLabel(member.role)}
+        {getMembershipRoleLabel(member)}
       </span>
       <span className="flex items-center gap-2 text-xs text-black">
         Приєднався
@@ -74,10 +76,12 @@ const MemberCard = ({ member }: { member: MemberCardData }) => (
  */
 export const MembersSection = ({
   role,
+  roleName,
   canReview,
   requestsCount,
 }: {
-  role: OrgRole | undefined
+  role: OrgRole | null | undefined
+  roleName: string | undefined
   canReview: boolean
   requestsCount: number
 }) => {
@@ -85,13 +89,14 @@ export const MembersSection = ({
   const { data: profile } = useMyProfile()
 
   const me: MemberCardData | null =
-    profile && role
+    profile && (role || roleName)
       ? {
           userId: profile.id,
           name: `${profile.first_name} ${profile.last_name}`.trim(),
           phone: profile.phone,
           email: profile.email,
-          role,
+          role: role ?? null,
+          role_name: roleName ?? '',
           joinedAt: null,
         }
       : null

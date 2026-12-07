@@ -34,8 +34,12 @@ export interface CategoryItem {
   name: string
 }
 
-/** Статус проєкту (app.models.project.ProjectStatusEnum) */
-export type ProjectStatus = 'draft' | 'published' | 'completed' | 'cancelled'
+/**
+ * Статус проєкту (app.models.project.ProjectStatusEnum). hidden — приховав адміністратор
+ * платформи; такий проєкт бачать лише учасники організації (кабінет)
+ */
+export type ProjectStatus =
+  'draft' | 'published' | 'completed' | 'cancelled' | 'hidden'
 
 /** Елемент GET /api/projects (app.schemas.projects.ProjectListItem) */
 export interface Project {
@@ -65,6 +69,17 @@ export interface Project {
   categories: ProjectCategory[]
   /** Хештеги без «#», уже нормалізовані бекендом */
   tags: string[]
+  /** Обкладинка (R-13): відносна адреса на кшталт /media/projects/<uuid>.webp; null — без фото */
+  cover_url: string | null
+  /** Причина приховування адміністратором; лише в кабінеті організації, інакше null */
+  hidden_reason?: string | null
+}
+
+/** Підказка хештегу з GET /api/projects/tags (app.schemas.projects.TagSuggestion) */
+export interface TagSuggestion {
+  tag: string
+  /** Скільки проєктів каталогу мають цей хештег */
+  projects_count: number
 }
 
 /** Стан кнопки на картці (app.schemas.join_requests.ProjectJoinRequestStatusRead) */

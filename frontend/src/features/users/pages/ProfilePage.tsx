@@ -6,7 +6,7 @@ import { useCities } from '@/features/cities'
 import { useMyOrganization } from '@/features/organizations/hooks'
 import {
   canEditOrganization,
-  getOrgRoleLabel,
+  getMembershipRoleLabel,
   getOrgStatusLabel,
 } from '@/features/organizations/utils'
 import addOrganizationIcon from '@/assets/icons/menu/add-organization.svg'
@@ -15,7 +15,8 @@ import logoutIcon from '@/assets/icons/menu/logout.svg'
 import organizationIcon from '@/assets/icons/menu/organization.svg'
 import profileIcon from '@/assets/icons/menu/profile.svg'
 import settingsIcon from '@/assets/icons/menu/settings.svg'
-import { getApiErrorMessage } from '@/lib/errors'
+import { getApiErrorMessage, getApiFieldErrors } from '@/lib/errors'
+import { kyivAge } from '@/lib/kyiv-time'
 import { USER_FIELD_LABELS } from '@/features/users/utils'
 import { isValidPhone, normalizePhone } from '@/lib/phone'
 import type { Gender, VolunteerProfile } from '../api'
@@ -50,13 +51,29 @@ const GENDER_LABELS: Record<Gender, string> = {
 /** Ті самі обмеження, що й у бекенду: 3–30 символів, латиниця, цифри, «_» і «.» */
 const NICKNAME_PATTERN = /^[A-Za-z0-9_.]{3,30}$/
 
-/** Найпізніша дата народження, за якої вже виповнилося 18 років (вимога бекенду) */
-const MAX_BIRTH_DATE = (() => {
-  const today = new Date()
-  const month = String(today.getMonth() + 1).padStart(2, '0')
-  const day = String(today.getDate()).padStart(2, '0')
-  return `${today.getFullYear() - 18}-${month}-${day}`
-})()
+/** Вікові межі бекенду (app.schemas.users): з 14 років, до 18 — лише зі згодою батьків */
+const MIN_AGE = 14
+const ADULT_AGE = 18
+
+const PARENTAL_CONSENT_MISSING = `Згоду батьків під час реєстрації не надавали, тому вік має бути від ${ADULT_AGE} років`
+
+/**
+ * Помилка дати народження в анкеті або null. Згоду батьків дають лише під час реєстрації
+ * (PATCH /api/users/me її не приймає), тож без неї бекенд не прийме вік до 18.
+ * Порожню дату перевіряє handleSubmit.
+ */
+const birthDateProblem = (
+  birthDate: string,
+  hasParentalConsent: boolean,
+): string | null => {
+  if (!birthDate) return null
+  const age = kyivAge(birthDate)
+  if (age < MIN_AGE) {
+    return `Платформою можуть користуватися особи від ${MIN_AGE} років`
+  }
+  if (age < ADULT_AGE && !hasParentalConsent) return PARENTAL_CONSENT_MISSING
+  return null
+}
 
 /** 2026-11-05 → 05.11.2026 */
 const formatDate = (isoDate: string): string => {
@@ -265,7 +282,16 @@ export const ProfilePage = () => {
   const [form, setForm] = useState<ProfileForm | null>(null)
   const [phoneError, setPhoneError] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
+  // Помилка бекенду для дати народження (показуємо під полем); зникає, щойно дату змінили
+  const [birthDateApiError, setBirthDateApiError] = useState<string | null>(
+    null,
+  )
   const [isSaved, setIsSaved] = useState(false)
+
+  const birthDateLocalError = form
+    ? birthDateProblem(form.birth_date, profile?.parental_consent ?? false)
+    : null
+  const birthDateError = birthDateLocalError ?? birthDateApiError
 
   const handleLogout = () => {
     setProfileMode('volunteer')
@@ -279,6 +305,7 @@ export const ProfilePage = () => {
     setForm(toForm(profile))
     setPhoneError(null)
     setFormError(null)
+    setBirthDateApiError(null)
     setIsSaved(false)
     setIsEditing(true)
   }
@@ -293,6 +320,7 @@ export const ProfilePage = () => {
     setForm(toForm(profile))
     setPhoneError(null)
     setFormError(null)
+    setBirthDateApiError(null)
     setIsSaved(false)
     setIsEditing(true)
   }
@@ -306,6 +334,7 @@ export const ProfilePage = () => {
   const cancelEditing = () => {
     setPhoneError(null)
     setFormError(null)
+    setBirthDateApiError(null)
     setIsEditing(false)
   }
 
@@ -324,6 +353,7 @@ export const ProfilePage = () => {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setFormError(null)
+    setBirthDateApiError(null)
     if (!form) return
 
     if (!form.first_name.trim() || !form.last_name.trim()) {
@@ -334,10 +364,12 @@ export const ProfilePage = () => {
       setFormError('Нікнейм: від 3 до 30 символів — латиниця, цифри, «_» і «.»')
       return
     }
-    if (!form.birth_date || form.birth_date > MAX_BIRTH_DATE) {
-      setFormError('Платформою можуть користуватися особи від 18 років')
+    if (!form.birth_date) {
+      setFormError('Вкажіть дату народження')
       return
     }
+    // Текст уже показано під полем
+    if (birthDateLocalError) return
     if (!isValidPhone(form.phone)) {
       setPhoneError('Введіть коректний номер телефону (+380XXXXXXXXX)')
       return
@@ -363,6 +395,14 @@ export const ProfilePage = () => {
       setIsEditing(false)
       setIsSaved(true)
     } catch (err: unknown) {
+      // Бекенд перевіряє вік ще раз (parental_consent_required тощо): показуємо під полем
+      const birthDateApi = getApiFieldErrors(err, {
+        parental_consent_required: PARENTAL_CONSENT_MISSING,
+      }).birth_date
+      if (birthDateApi) {
+        setBirthDateApiError(birthDateApi)
+        return
+      }
       setFormError(
         getApiErrorMessage(
           err,
@@ -456,16 +496,23 @@ export const ProfilePage = () => {
                   className={`h-10 ${editFieldClass()}`}
                 />
               </EditField>
-              <EditField label="Дата народження" htmlFor="profile-birth-date">
+              <EditField
+                label="Дата народження"
+                htmlFor="profile-birth-date"
+                hint={birthDateError}
+                hintIsError
+              >
                 <input
                   id="profile-birth-date"
-                  title="Платформою можуть користуватися особи від 18 років"
                   type="date"
                   required
-                  max={MAX_BIRTH_DATE}
                   value={form.birth_date}
-                  onChange={(e) => updateForm({ birth_date: e.target.value })}
-                  className={`h-10 ${editFieldClass()}`}
+                  onChange={(e) => {
+                    updateForm({ birth_date: e.target.value })
+                    setBirthDateApiError(null)
+                  }}
+                  aria-invalid={Boolean(birthDateError)}
+                  className={`h-10 ${editFieldClass(Boolean(birthDateError))}`}
                 />
               </EditField>
             </div>
@@ -477,6 +524,7 @@ export const ProfilePage = () => {
                 disabled={
                   isSubmitting ||
                   Boolean(phoneError) ||
+                  Boolean(birthDateLocalError) ||
                   !form.city_id ||
                   cities.length === 0
                 }
@@ -641,7 +689,7 @@ export const ProfilePage = () => {
                 </ValuePill>
               </FieldRow>
               <FieldRow label="Ваша роль">
-                <ValuePill>{getOrgRoleLabel(org.role)}</ValuePill>
+                <ValuePill>{getMembershipRoleLabel(org)}</ValuePill>
               </FieldRow>
               <FieldRow label="Опис">
                 <ValuePill multiline>
@@ -804,7 +852,7 @@ export const ProfilePage = () => {
               <span className="text-lg font-bold">
                 {orgData?.name ?? activeOrg.name}
               </span>
-              <Chip tone="role">Роль: {getOrgRoleLabel(activeOrg.role)}</Chip>
+              <Chip tone="role">Роль: {getMembershipRoleLabel(activeOrg)}</Chip>
               {getOrgStatusLabel(activeOrg.status) && (
                 <Chip>{getOrgStatusLabel(activeOrg.status)}</Chip>
               )}

@@ -5,13 +5,13 @@ import lockIcon from '@/assets/icons/project/lock.svg'
 import lockOpenIcon from '@/assets/icons/project/lock-open.svg'
 import placeIcon from '@/assets/icons/project/place.svg'
 import timeIcon from '@/assets/icons/project/time.svg'
-import cameraIcon from '@/assets/icons/camera.svg'
 import { useAuth } from '@/features/auth/hooks'
 import { useCities } from '@/features/cities/hooks'
 import {
   useMyOrganizations,
   useOrganization,
 } from '@/features/organizations/hooks'
+import { ProjectCover } from '@/features/projects/components/ProjectCover'
 import { ProjectJoinAction } from '@/features/projects/components/ProjectJoinAction'
 import {
   useCategories,
@@ -33,6 +33,8 @@ const STATUS_NOTES: Partial<Record<ProjectStatus, string>> = {
   draft: 'Чернетка: проєкт бачать лише учасники організації',
   completed: 'Проєкт завершено',
   cancelled: 'Проєкт скасовано',
+  // Прихований проєкт бачать лише учасники організації; сюди веде сповіщення project_hidden
+  hidden: 'Проєкт приховано адміністратором: волонтери його не бачать',
 }
 
 const boxClass = 'rounded-[5px] border border-[#DCECFF]'
@@ -176,6 +178,28 @@ export const ProjectViewPage = () => {
           className="rounded-[5px] border border-main bg-[#DCECFF] px-3 py-2 text-center text-sm text-black"
         >
           {statusNote}
+          {project.status === 'hidden' && project.hidden_reason && (
+            <span
+              data-testid="project-hidden-reason"
+              className="mt-1 block break-words whitespace-pre-line"
+            >
+              Причина: {project.hidden_reason}
+            </span>
+          )}
+          {/* Організатор переходить зі сторінки чернетки до її редагування (SCRUM-160) */}
+          {project.status === 'draft' &&
+            isOrganizer &&
+            membership?.status !== 'blocked' && (
+              <>
+                {' · '}
+                <Link
+                  to={`/organization/projects/${project.id}/edit`}
+                  className="font-medium text-main no-underline hover:underline"
+                >
+                  Редагувати
+                </Link>
+              </>
+            )}
         </p>
       )}
 
@@ -226,10 +250,11 @@ export const ProjectViewPage = () => {
           </ul>
         </div>
 
-        {/* Фото: поки статична заглушка, завантаження фото ще в розробці (SCRUM-172) */}
-        <div className="flex h-[139px] items-center justify-center rounded-[5px] border border-[#8B99AA] bg-[#C2D4EA] md:mt-[37px]">
-          <img src={cameraIcon} alt="" width={75} height={75} />
-        </div>
+        <ProjectCover
+          url={project.cover_url}
+          className="h-[139px] md:mt-[37px]"
+          iconSize={75}
+        />
 
         {/* Час і місце: замок для всіх, крім учасників (R-22), і кнопка участі */}
         <aside

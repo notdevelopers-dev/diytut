@@ -18,6 +18,34 @@ export interface OrganizationDetail extends OrganizationListItem {
   edrpou: string | null
   /** Опубліковані проєкти організації */
   projects: Project[]
+  /** Середня оцінка відгуків волонтерів про її проєкти; `null`, якщо відгуків немає */
+  average_rating: number | null
+  reviews_count: number
+  /** Підтверджені волонтерські години в її проєктах (Decimal рядком, напр. "12.50") */
+  volunteer_hours: string
+  volunteers_count: number
+}
+
+/** Відгук волонтера на сторінці організації (OrganizationFeedbackItem) */
+export interface OrganizationFeedback {
+  id: number
+  attendance_id: number
+  /** 1–5 */
+  rating: number
+  comment: string | null
+  created_at: string
+  /** Лише ім'я з ініціалом прізвища; `null`, якщо автор видалив акаунт */
+  author: { name: string } | null
+  project: { id: number; title: string }
+}
+
+/** GET /api/organizations/{id}/feedbacks (OrganizationFeedbackPage) */
+export interface OrganizationFeedbackPage {
+  average_rating: number | null
+  total: number
+  /** Скільки відгуків з кожною оцінкою: ключі "1"…"5" є завжди */
+  rating_distribution: Record<string, number>
+  items: OrganizationFeedback[]
 }
 
 /**
@@ -63,8 +91,33 @@ export interface OrganizationMembership {
   id: number
   name: string
   status: OrgStatus
-  role: OrgRole
+  /** Ключ вбудованої ролі; null — власна роль організації. Для підпису — role_name */
+  role: OrgRole | null
+  role_id: number
+  role_name: string
+  /**
+   * Права ролі в порядку бекенду (app.models.OrgPermissionEnum). Перевіряйте доступ за
+   * ними, а не за `role`: права адміністратора можна змінити
+   */
+  permissions: OrgPermission[]
 }
+
+/** Право учасника в організації (app.models.organization.OrgPermissionEnum) */
+export type OrgPermission =
+  | 'edit_organization'
+  | 'review_requests'
+  | 'manage_members'
+  | 'assign_roles'
+  | 'manage_projects'
+  | 'cancel_projects'
+  | 'credit_hours'
+  | 'leave_reviews'
+
+/** Чи має учасник організації право (без членства — ні) */
+export const hasOrgPermission = (
+  membership: Pick<OrganizationMembership, 'permissions'> | null | undefined,
+  permission: OrgPermission,
+) => Boolean(membership?.permissions.includes(permission))
 
 /** Волонтер у списку ігнору організації (app.schemas.join_requests.IgnoredUserRead) */
 export interface IgnoredUser {
