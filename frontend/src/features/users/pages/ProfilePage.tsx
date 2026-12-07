@@ -6,7 +6,6 @@ import { useCities } from '@/features/cities'
 import { EXPERIENCE_LABELS } from '@/features/projects/utils'
 import { useMyOrganization } from '@/features/organizations/hooks'
 import addOrganizationIcon from '@/assets/icons/menu/add-organization.svg'
-import closeIcon from '@/assets/icons/menu/close.svg'
 import logoutIcon from '@/assets/icons/menu/logout.svg'
 import organizationIcon from '@/assets/icons/menu/organization.svg'
 import { getApiErrorMessage, getApiFieldErrors } from '@/lib/errors'
@@ -55,6 +54,9 @@ const GENDER_LABELS: Record<Gender, string> = {
   male: 'Чоловіча',
 }
 
+/** Найдовша біографія, яку приймає бекенд */
+const BIO_MAX_LENGTH = 2000
+
 /** Ті самі обмеження, що й у бекенду: 3–30 символів, латиниця, цифри, «_» і «.» */
 const NICKNAME_PATTERN = /^[A-Za-z0-9_.]{3,30}$/
 
@@ -99,7 +101,7 @@ const toForm = (profile: VolunteerProfile): ProfileForm => ({
   bio: profile.bio ?? '',
 })
 
-/** Поле форми редагування (макет «profile edit page», трохи збільшене): блакитне поле 40px висотою. */
+/** Поле форми редагування: блакитне, як і в інших формах сайту */
 const editFieldClass = (invalid = false) =>
   `w-full rounded-[7px] border bg-[#DCECFF] px-4 text-sm text-black focus:ring-2 focus:ring-main/40 focus:outline-none ${
     invalid ? 'border-red-500' : 'border-main'
@@ -132,11 +134,6 @@ const EditField = ({
       </span>
     )}
   </div>
-)
-
-/** Аватар, згенерований з id користувача: фото профілю бекенд не зберігає (R-02) */
-const ProfileAvatar = ({ userId }: { userId: number | string | undefined }) => (
-  <UserAvatar userId={userId} size={128} className="size-32" />
 )
 
 export const ProfilePage = () => {
@@ -317,77 +314,106 @@ export const ProfilePage = () => {
 
   const roleLabel = user?.role === 'admin' ? 'Адміністратор' : 'Волонтер'
 
-  // Режим редагування — окремий екран за макетом «profile edit page»
+  // Редагування анкети — окрема сторінка в загальному макеті сайту (з шапкою й меню):
+  // зверху кремова шапка, поля в двох картках, дії — у смузі, що лишається видимою внизу
   if (isEditing && form) {
+    const isSaveDisabled =
+      isSubmitting ||
+      Boolean(phoneError) ||
+      Boolean(birthDateLocalError) ||
+      !form.city_id ||
+      cities.length === 0
     return (
-      // Як «Редагувати організацію»: окремий екран поверх шапки сайту (без логотипа й меню)
-      <div className="fixed inset-0 z-40 flex flex-col justify-between overflow-y-auto bg-[#F7FBFF]">
-        <div className="w-full">
-          <div className="flex w-full items-center justify-between gap-4 px-8 pt-6 pb-4">
-            <h1 className="font-head text-2xl font-normal text-main sm:text-3xl">
-              Редагувати профіль
-            </h1>
-            <button
-              type="button"
-              onClick={cancelEditing}
-              disabled={isSubmitting}
-              aria-label="Скасувати редагування"
-              title="Скасувати"
-              className="flex h-[46px] w-[55px] shrink-0 cursor-pointer items-center justify-center rounded-[11px] bg-[#F8B26C] transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <img src={closeIcon} alt="" width={35} height={35} />
-            </button>
+      <div className="flex flex-col">
+        <PageHeader label="Редагування профілю">
+          <div className="flex items-center gap-4 sm:gap-6">
+            <UserAvatar
+              userId={profile?.id ?? user?.id}
+              size={80}
+              className="size-16 shrink-0 rounded-full ring-4 ring-white sm:size-20"
+            />
+            <div className="flex min-w-0 flex-col gap-1">
+              <nav aria-label="Навігаційний ланцюжок" className="text-sm">
+                <ol
+                  className={`flex flex-wrap items-center gap-1.5 ${pageHeaderMutedClass}`}
+                >
+                  <li>
+                    <button
+                      type="button"
+                      onClick={cancelEditing}
+                      disabled={isSubmitting}
+                      className={`cursor-pointer underline-offset-2 hover:text-black hover:underline ${pageHeaderMutedClass}`}
+                    >
+                      Особистий кабінет
+                    </button>
+                  </li>
+                  <li aria-hidden="true">›</li>
+                  <li aria-current="page" className="text-black">
+                    Редагування
+                  </li>
+                </ol>
+              </nav>
+              <h1 className="font-head text-3xl text-black sm:text-4xl">
+                Редагувати профіль
+              </h1>
+            </div>
           </div>
-          <div className="h-1 bg-main" />
-        </div>
+        </PageHeader>
 
         <form
           onSubmit={handleSubmit}
           noValidate
-          className="mx-auto flex w-full max-w-[1040px] flex-col gap-8 px-4 py-8 sm:px-8"
+          aria-label="Анкета волонтера"
+          className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-3 pt-5 sm:px-8"
         >
-          <div className="flex justify-center">
-            <ProfileAvatar userId={profile?.id ?? user?.id} />
-          </div>
-
           {formError && (
-            <div className="rounded-lg bg-red-100 p-3 text-center text-sm text-red-700">
+            <div
+              role="alert"
+              className="rounded-xl bg-red-100 px-4 py-3 text-sm text-red-700"
+            >
               {formError}
             </div>
           )}
           {citiesError && (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-center text-sm font-medium text-red-700">
+            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
               {citiesError}
             </div>
           )}
 
-          <div className="mx-auto grid w-full max-w-[420px] gap-x-12 gap-y-5 lg:max-w-none lg:grid-cols-[minmax(0,320px)_1fr_minmax(0,320px)]">
-            {/* Ліва колонка */}
-            <div className="flex flex-col gap-5">
-              <EditField label="Ім’я" htmlFor="profile-first-name">
-                <input
-                  id="profile-first-name"
-                  type="text"
-                  required
-                  value={form.first_name}
-                  onChange={(e) => updateForm({ first_name: e.target.value })}
-                  className={`h-10 ${editFieldClass()}`}
-                />
-              </EditField>
-              <EditField label="Прізвище" htmlFor="profile-last-name">
-                <input
-                  id="profile-last-name"
-                  type="text"
-                  required
-                  value={form.last_name}
-                  onChange={(e) => updateForm({ last_name: e.target.value })}
-                  className={`h-10 ${editFieldClass()}`}
-                />
-              </EditField>
-              <EditField label="Нікнейм" htmlFor="profile-nickname">
+          <div className="grid items-start gap-5 lg:grid-cols-2">
+            <section aria-labelledby="edit-about-title" className={cardClass}>
+              <h2 id="edit-about-title" className={cardTitleClass}>
+                Про вас
+              </h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <EditField label="Ім’я" htmlFor="profile-first-name">
+                  <input
+                    id="profile-first-name"
+                    type="text"
+                    required
+                    value={form.first_name}
+                    onChange={(e) => updateForm({ first_name: e.target.value })}
+                    className={`h-10 ${editFieldClass()}`}
+                  />
+                </EditField>
+                <EditField label="Прізвище" htmlFor="profile-last-name">
+                  <input
+                    id="profile-last-name"
+                    type="text"
+                    required
+                    value={form.last_name}
+                    onChange={(e) => updateForm({ last_name: e.target.value })}
+                    className={`h-10 ${editFieldClass()}`}
+                  />
+                </EditField>
+              </div>
+              <EditField
+                label="Нікнейм"
+                htmlFor="profile-nickname"
+                hint="3–30 символів: латиниця, цифри, «_» і «.»"
+              >
                 <input
                   id="profile-nickname"
-                  title="3–30 символів: латиниця, цифри, «_» і «.»"
                   type="text"
                   required
                   maxLength={30}
@@ -396,73 +422,31 @@ export const ProfilePage = () => {
                   className={`h-10 ${editFieldClass()}`}
                 />
               </EditField>
-              <EditField
-                label="Дата народження"
-                htmlFor="profile-birth-date"
-                hint={birthDateError}
-                hintIsError
-              >
-                <input
-                  id="profile-birth-date"
-                  type="date"
-                  required
-                  value={form.birth_date}
-                  onChange={(e) => {
-                    updateForm({ birth_date: e.target.value })
-                    setBirthDateApiError(null)
-                  }}
-                  aria-invalid={Boolean(birthDateError)}
-                  className={`h-10 ${editFieldClass(Boolean(birthDateError))}`}
-                />
-              </EditField>
-            </div>
-
-            {/* «Зберегти» посередині (на телефоні — під полями) */}
-            <div className="order-last flex items-center justify-center pt-2 lg:order-none lg:pt-0">
-              <button
-                type="submit"
-                disabled={
-                  isSubmitting ||
-                  Boolean(phoneError) ||
-                  Boolean(birthDateLocalError) ||
-                  !form.city_id ||
-                  cities.length === 0
-                }
-                className="h-[52px] w-[200px] cursor-pointer rounded-full bg-main text-base font-medium text-black shadow-[0px_3px_4px_0px_rgba(26,44,74,0.25)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {isSubmitting ? 'Збереження...' : 'Зберегти'}
-              </button>
-            </div>
-
-            {/* Права колонка */}
-            <div className="flex flex-col gap-5">
-              {/* Значення відповідають GenderEnum бекенду */}
-              <EditField label="Стать" htmlFor="profile-gender">
-                <select
-                  id="profile-gender"
-                  value={form.gender}
-                  onChange={(e) =>
-                    updateForm({ gender: e.target.value as Gender })
-                  }
-                  className={`h-10 ${editFieldClass()}`}
-                >
-                  <option value="prefer_not_to_say">Волію не вказувати</option>
-                  <option value="female">Жіноча</option>
-                  <option value="male">Чоловіча</option>
-                </select>
-              </EditField>
               {/* Порожня біографія зберігається як null */}
-              <EditField label="Біографія" htmlFor="profile-bio">
+              <EditField
+                label="Про себе"
+                htmlFor="profile-bio"
+                hint={`${form.bio.length} / ${BIO_MAX_LENGTH}`}
+              >
                 <textarea
                   id="profile-bio"
-                  rows={1}
-                  maxLength={2000}
-                  placeholder="Біографія"
+                  rows={5}
+                  maxLength={BIO_MAX_LENGTH}
+                  placeholder="Що вам цікаво, чим можете допомогти"
                   value={form.bio}
                   onChange={(e) => updateForm({ bio: e.target.value })}
-                  className={`min-h-10 resize-y py-2 ${editFieldClass()}`}
+                  className={`resize-y py-2 ${editFieldClass()}`}
                 />
               </EditField>
+            </section>
+
+            <section
+              aria-labelledby="edit-personal-title"
+              className={cardClass}
+            >
+              <h2 id="edit-personal-title" className={cardTitleClass}>
+                Особисті дані
+              </h2>
               <EditField
                 label="Телефон"
                 htmlFor="profile-phone"
@@ -476,9 +460,48 @@ export const ProfilePage = () => {
                   placeholder="+380"
                   value={form.phone}
                   onChange={handlePhoneChange}
+                  aria-invalid={Boolean(phoneError)}
                   className={`h-10 ${editFieldClass(Boolean(phoneError))}`}
                 />
               </EditField>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <EditField
+                  label="Дата народження"
+                  htmlFor="profile-birth-date"
+                  hint={birthDateError}
+                  hintIsError
+                >
+                  <input
+                    id="profile-birth-date"
+                    type="date"
+                    required
+                    value={form.birth_date}
+                    onChange={(e) => {
+                      updateForm({ birth_date: e.target.value })
+                      setBirthDateApiError(null)
+                    }}
+                    aria-invalid={Boolean(birthDateError)}
+                    className={`h-10 ${editFieldClass(Boolean(birthDateError))}`}
+                  />
+                </EditField>
+                {/* Значення відповідають GenderEnum бекенду */}
+                <EditField label="Стать" htmlFor="profile-gender">
+                  <select
+                    id="profile-gender"
+                    value={form.gender}
+                    onChange={(e) =>
+                      updateForm({ gender: e.target.value as Gender })
+                    }
+                    className={`h-10 ${editFieldClass()}`}
+                  >
+                    <option value="prefer_not_to_say">
+                      Волію не вказувати
+                    </option>
+                    <option value="female">Жіноча</option>
+                    <option value="male">Чоловіча</option>
+                  </select>
+                </EditField>
+              </div>
               <EditField
                 label="Місто"
                 htmlFor="profile-city"
@@ -507,16 +530,40 @@ export const ProfilePage = () => {
                   )}
                   {cities.map((city) => (
                     <option key={city.id} value={city.id}>
-                      {city.name} {city.region ? `(${city.region})` : ''}
+                      {city.name}
+                      {city.region && city.region !== city.name
+                        ? ` (${city.region})`
+                        : ''}
                     </option>
                   ))}
                 </select>
               </EditField>
-            </div>
+              <p className="text-xs text-[#5F6F82]">
+                Пошту {profile?.email ? `(${profile.email}) ` : ''}тут не
+                змінити: вона прив’язана до входу.
+              </p>
+            </section>
+          </div>
+
+          {/* Дії завжди під рукою: смуга прилипає до низу екрана, поки форма прокручується */}
+          <div className="sticky bottom-0 z-10 -mx-3 flex flex-wrap items-center justify-end gap-3 border-t border-[#DCECFF] bg-white/95 px-3 py-3 backdrop-blur sm:-mx-8 sm:px-8">
+            <button
+              type="button"
+              onClick={cancelEditing}
+              disabled={isSubmitting}
+              className="h-10 cursor-pointer rounded-full px-5 text-sm text-[#5F6F82] transition hover:bg-[#F7FBFF] hover:text-black disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Скасувати
+            </button>
+            <button
+              type="submit"
+              disabled={isSaveDisabled}
+              className={`${actionButtonClass.primary} h-11 px-6`}
+            >
+              {isSubmitting ? 'Збереження...' : 'Зберегти зміни'}
+            </button>
           </div>
         </form>
-
-        <div className="h-14 w-full shrink-0 border-t-2 border-info bg-[#DCECFF]" />
       </div>
     )
   }
