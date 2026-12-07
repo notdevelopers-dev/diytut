@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { RetryNotice } from '@/components/feedback'
 import { EXPERIENCE_LABELS } from '@/features/projects/utils'
 import type { VolunteerProfile } from '../api'
 import { useMyHoursHistory } from '../hooks'
@@ -127,17 +128,14 @@ export const LevelBlock = ({ profile }: { profile: VolunteerProfile }) => {
             <div className="h-10 rounded-[5px] bg-[#DCECFF]" />
             <div className="h-10 rounded-[5px] bg-[#DCECFF]" />
           </div>
-        ) : history.isError || !history.data ? (
-          <div className="flex flex-wrap items-center gap-3 rounded-[5px] border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-            Не вдалося завантажити історію
-            <button
-              type="button"
-              onClick={() => void history.refetch()}
-              className="cursor-pointer rounded-[5px] bg-main px-3 py-1 text-xs text-black hover:bg-main-hover"
-            >
-              Спробувати знову
-            </button>
-          </div>
+        ) : !history.data ? (
+          // Велика помилка — лише без даних: невдале «Показати ще» не ховає вже
+          // показаних записів
+          <RetryNotice
+            message="Не вдалося завантажити історію."
+            onRetry={() => void history.refetch()}
+            isRetrying={history.isFetching}
+          />
         ) : history.data.total === 0 ? (
           <p
             data-testid="hours-history-empty"
@@ -179,7 +177,15 @@ export const LevelBlock = ({ profile }: { profile: VolunteerProfile }) => {
                 )
               })}
             </ul>
-            {history.hasNextPage && (
+            {history.isFetchNextPageError && (
+              <RetryNotice
+                variant="inline"
+                message="Не вдалося завантажити наступні записи."
+                onRetry={() => void history.fetchNextPage()}
+                isRetrying={history.isFetchingNextPage}
+              />
+            )}
+            {history.hasNextPage && !history.isFetchNextPageError && (
               <button
                 type="button"
                 onClick={() => void history.fetchNextPage()}
