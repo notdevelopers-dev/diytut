@@ -209,11 +209,24 @@ export const RootLayout = () => {
                   title={isOrgMode ? 'Кабінет організації' : 'Мій профіль'}
                   className="flex shrink-0 rounded-full transition-transform hover:scale-105 active:scale-95"
                 >
-                  <UserAvatar
-                    userId={user?.id}
-                    size={54}
-                    className="size-11 sm:size-[54px]"
-                  />
+                  {/* У режимі організації — її іконка, як у картці меню, а не особистий аватар */}
+                  {isOrgMode ? (
+                    <span className="flex size-11 items-center justify-center rounded-full bg-main sm:size-[54px]">
+                      <img
+                        src={organizationIcon}
+                        alt=""
+                        width={30}
+                        height={30}
+                        className="size-6 brightness-0 invert sm:size-[30px]"
+                      />
+                    </span>
+                  ) : (
+                    <UserAvatar
+                      userId={user?.id}
+                      size={54}
+                      className="size-11 sm:size-[54px]"
+                    />
+                  )}
                 </Link>
                 {/* Жовта кнопка трьох рисочок (☰) */}
                 <button
