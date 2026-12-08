@@ -115,10 +115,7 @@ export const MyApplicationsPage = () => {
             </EmptyNote>
           </div>
         ) : (
-          <section
-            aria-label="Заявки"
-            className={`${cardClass} @container gap-0 py-2 sm:py-2`}
-          >
+          <section aria-label="Заявки" className={`${cardClass} @container`}>
             <ul
               className={`${cardListClass} transition-opacity ${
                 isPlaceholderData ? 'opacity-60' : ''
@@ -140,7 +137,7 @@ export const MyApplicationsPage = () => {
                     key={request.id}
                     data-testid="my-request-row"
                     data-status={request.status}
-                    className="flex flex-col gap-3 py-4"
+                    className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0"
                   >
                     <div className="flex flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:gap-4">
                       <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -210,7 +207,7 @@ export const MyApplicationsPage = () => {
 
             {/* Загальної кількості бекенд не віддає: лише сторінки вперед і назад */}
             {(offset > 0 || data?.hasMore) && (
-              <div className="flex items-center justify-between gap-3 border-t border-main-light pt-3 pb-2 text-sm text-muted-strong">
+              <div className="flex items-center justify-between gap-3 border-t border-main-light pt-4 text-sm text-muted-strong">
                 <span>
                   Показано {offset + 1}–{offset + items.length}
                 </span>

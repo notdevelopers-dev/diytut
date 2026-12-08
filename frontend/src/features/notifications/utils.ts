@@ -1,3 +1,5 @@
+import { chipClass } from '@/components/ui'
+import type { ChipTone } from '@/components/ui'
 import { pluralUk } from '@/lib/plural'
 import type {
   NotificationAudience,
@@ -33,11 +35,12 @@ const TYPE_META: Record<NotificationType, { label: string; tone: Tone }> = {
   project_photo_removed: { label: 'Фото видалено', tone: 'danger' },
 }
 
-const TONE_CLASSES: Record<Tone, string> = {
-  info: 'border-main bg-[#DCECFF] text-[#2f6fb8]',
-  success: 'border-[#7BC74D] bg-[#E9F9DD] text-[#3E7A1C]',
-  danger: 'border-[#E14848] bg-[#FDECEC] text-[#B42323]',
-  neutral: 'border-[#C2D4EA] bg-white text-[#5F6F82]',
+/** Тони позначки типу — ті самі «пігулки», що й на решті сайту */
+const TONE_CHIPS: Record<Tone, ChipTone> = {
+  info: 'info',
+  success: 'success',
+  danger: 'danger',
+  neutral: 'muted',
 }
 
 /** Тип, якого ця збірка ще не знає, — нейтральна позначка: суть і так у title */
@@ -45,7 +48,7 @@ const FALLBACK_META = { label: 'Сповіщення', tone: 'neutral' } as cons
 
 export const getTypeMeta = (type: string) => {
   const meta = TYPE_META[type as NotificationType] ?? FALLBACK_META
-  return { label: meta.label, className: TONE_CLASSES[meta.tone] }
+  return { label: meta.label, className: chipClass(TONE_CHIPS[meta.tone]) }
 }
 
 /** Чи показується в audience сповіщення кабінету cabinetId (null — особистого) */

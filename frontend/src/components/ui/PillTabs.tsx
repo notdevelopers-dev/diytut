@@ -5,8 +5,8 @@ import { pillTabId, pillTabPanelId } from './pillTabIds'
 export interface PillTab<T extends string> {
   id: T
   label: string
-  /** Число в «пігулці» поруч із назвою; undefined — не показуємо */
-  count?: number
+  /** Число в «пігулці» поруч із назвою («50+», якщо всього не знати); undefined — не показуємо */
+  count?: number | string
 }
 
 /**
