@@ -1,12 +1,26 @@
 import { useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
+import { Mail } from 'lucide-react'
+import {
+  actionButtonClass,
+  cardClass,
+  cardTitleClass,
+  EmptyNote,
+  PageHeader,
+  pageContainerClass,
+  pageHeaderMutedClass,
+} from '@/components/ui'
 import { Accordion } from '@/components/ui/Accordion'
-import { getStaticPage } from '@/content/staticPages'
+import { getStaticPage, STATIC_PAGES } from '@/content/staticPages'
+import { SUPPORT_EMAIL } from '@/features/organizations/utils'
+
+const textLinkClass =
+  'font-medium text-black underline underline-offset-2 hover:text-main'
 
 /**
- * Шаблон текстової сторінки (SCRUM-135, SCRUM-157): жовта смуга із заголовком, як на
- * інших сторінках, і вміст із src/content/staticPages.ts — абзаци, списки, питання з
- * відповідями (акордеон) і посилання.
+ * Шаблон текстової сторінки (SCRUM-135, SCRUM-157): кремова шапка із заголовком і
+ * вступом, вміст із src/content/staticPages.ts — абзаци, списки, питання з відповідями
+ * (акордеон) і посилання; збоку — інші такі сторінки й пошта підтримки.
  */
 export const StaticPage = ({ path }: { path: string }) => {
   const page = getStaticPage(path)
@@ -18,78 +32,141 @@ export const StaticPage = ({ path }: { path: string }) => {
 
   if (!page) {
     return (
-      <div className="flex flex-col items-start gap-3 px-8 py-10">
-        <h1 className="text-2xl text-black">Сторінку не знайдено</h1>
-        <Link to="/" className="text-main underline">
-          На головну
-        </Link>
+      <div className={`${pageContainerClass} py-8`}>
+        <div className={cardClass}>
+          <EmptyNote
+            title="Сторінку не знайдено"
+            text="Можливо, посилання застаріло."
+          >
+            <Link to="/" className={`${actionButtonClass.primary} mt-2`}>
+              На головну
+            </Link>
+          </EmptyNote>
+        </div>
       </div>
     )
   }
 
   return (
-    <article className="flex flex-col">
-      <div className="border-y border-info bg-cream px-8 py-1">
-        <h1 className="text-3xl font-normal text-black">{page.title}</h1>
-      </div>
+    <article className="pb-12">
+      <PageHeader>
+        <h1 className="font-head text-3xl text-black sm:text-4xl">
+          {page.title}
+        </h1>
+        <p className={`max-w-3xl text-base sm:text-lg ${pageHeaderMutedClass}`}>
+          {page.lead}
+        </p>
+      </PageHeader>
 
-      <div className="flex w-full max-w-3xl flex-col gap-8 px-8 py-8">
-        <p className="text-lg text-black">{page.lead}</p>
+      <div
+        className={`${pageContainerClass} mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_280px]`}
+      >
+        <div className="flex max-w-3xl min-w-0 flex-col gap-10">
+          {page.sections.map((section) => (
+            <section key={section.heading} className="flex flex-col gap-3">
+              <h2 className="text-xl font-bold text-black sm:text-2xl">
+                {section.heading}
+              </h2>
+              {section.paragraphs?.map((text) => (
+                <p key={text} className="text-base leading-relaxed text-black">
+                  {text}
+                </p>
+              ))}
+              {section.items && (
+                <ul className="flex flex-col gap-2">
+                  {section.items.map((item) => (
+                    <li
+                      key={item}
+                      className="flex gap-3 text-base leading-relaxed text-black"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="mt-2.5 size-2 shrink-0 rounded-full bg-main"
+                      />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {section.questions && (
+                <Accordion
+                  items={section.questions.map((item) => ({
+                    id: item.id,
+                    title: item.question,
+                    content: item.answer,
+                  }))}
+                />
+              )}
+              {section.links && (
+                <ul className="flex flex-col gap-2">
+                  {section.links.map((link) => (
+                    <li key={link.href}>
+                      {link.href.startsWith('/') ? (
+                        <Link to={link.href} className={textLinkClass}>
+                          {link.label}
+                        </Link>
+                      ) : (
+                        <a href={link.href} className={textLinkClass}>
+                          {link.label}
+                        </a>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ))}
+        </div>
 
-        {page.sections.map((section) => (
-          <section key={section.heading} className="flex flex-col gap-3">
-            <h2 className="font-head text-2xl font-normal text-main">
-              {section.heading}
+        {/* Інші текстові сторінки — щоб не повертатися до футера */}
+        <aside className="flex flex-col gap-5 lg:sticky lg:top-4">
+          {/* На телефоні ті самі посилання — у футері одразу нижче */}
+          <nav
+            aria-labelledby="static-pages-nav"
+            className={`${cardClass} max-lg:hidden`}
+          >
+            <h2 id="static-pages-nav" className={cardTitleClass}>
+              Довідка
             </h2>
-            {section.paragraphs?.map((text) => (
-              <p key={text} className="text-base leading-relaxed text-black">
-                {text}
-              </p>
-            ))}
-            {section.items && (
-              <ul className="flex flex-col gap-2">
-                {section.items.map((item) => (
-                  <li
-                    key={item}
-                    className="flex gap-3 text-base leading-relaxed text-black"
+            <ul className="-mx-2 flex flex-col">
+              {STATIC_PAGES.map((item) => (
+                <li key={item.path}>
+                  <NavLink
+                    to={item.path}
+                    className={({ isActive }) =>
+                      `block rounded-lg px-2 py-1.5 text-sm no-underline transition-colors ${
+                        isActive
+                          ? 'bg-main-light font-medium text-black'
+                          : 'text-muted-strong hover:bg-main-faint hover:text-black'
+                      }`
+                    }
                   >
-                    <span
-                      aria-hidden="true"
-                      className="mt-2.5 size-2 shrink-0 rounded-full bg-main"
-                    />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {section.questions && (
-              <Accordion
-                items={section.questions.map((item) => ({
-                  id: item.id,
-                  title: item.question,
-                  content: item.answer,
-                }))}
+                    {item.title}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <section aria-labelledby="static-pages-support" className={cardClass}>
+            <h2 id="static-pages-support" className={cardTitleClass}>
+              Не знайшли відповіді?
+            </h2>
+            <a
+              href={`mailto:${SUPPORT_EMAIL}`}
+              className="flex min-w-0 items-start gap-2 text-sm text-black no-underline hover:text-main hover:underline"
+            >
+              <Mail
+                aria-hidden="true"
+                className="size-4 shrink-0 text-muted-strong"
               />
-            )}
-            {section.links && (
-              <ul className="flex flex-col gap-2">
-                {section.links.map((link) => (
-                  <li key={link.href}>
-                    {link.href.startsWith('/') ? (
-                      <Link to={link.href} className="text-main underline">
-                        {link.label}
-                      </Link>
-                    ) : (
-                      <a href={link.href} className="text-main underline">
-                        {link.label}
-                      </a>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
+              {/* Переносимо після «@», а не посеред слова */}
+              <span className="min-w-0">
+                {SUPPORT_EMAIL.split('@')[0]}@<wbr />
+                {SUPPORT_EMAIL.split('@')[1]}
+              </span>
+            </a>
           </section>
-        ))}
+        </aside>
       </div>
     </article>
   )
