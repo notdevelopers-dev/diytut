@@ -259,6 +259,13 @@ async def resubmit_organization(
     return OrganizationProfile.from_membership(membership)
 
 
+@router.delete("/{organization_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_organization(
+    organization_id: OrganizationId, db_session: DbSessionDep, user_id: CurrentUserId
+) -> None:
+    await service.delete_organization(db_session, user_id, organization_id)
+
+
 @router.post("/{organization_id}/join-requests", status_code=status.HTTP_201_CREATED)
 async def create_join_request(
     organization_id: OrganizationId,
