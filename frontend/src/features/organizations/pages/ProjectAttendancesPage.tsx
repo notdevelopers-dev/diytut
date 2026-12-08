@@ -9,6 +9,7 @@ import {
   cardTitleClass,
   chipClass,
   ConfirmDialog,
+  EmptyNote,
   pageColumnsClass,
   pageContainerClass,
   StatTile,
@@ -18,7 +19,6 @@ import { useAuth } from '@/features/auth/hooks'
 import { useCities } from '@/features/cities/hooks'
 import { OrgProjectHeader } from '@/features/organizations/components/OrgProjectHeader'
 import { VolunteerFeedbackForm } from '@/features/organizations/components/VolunteerFeedbackForm'
-import { EmptyState } from '@/features/organizations/components/dashboard/shared'
 import { useMyOrganizations } from '@/features/organizations/hooks'
 import { PartialAttendanceError } from '@/features/projects/api'
 import {
@@ -354,25 +354,27 @@ export const ProjectAttendancesPage = () => {
           isLoading={false}
         />
         <div className={`${pageContainerClass} py-5`}>
-          <EmptyState
-            title={
-              status === 404
-                ? 'Проєкт не знайдено'
-                : 'Не вдалося завантажити проєкт'
-            }
-            text={
-              status === 404
-                ? 'Можливо, його видалено або він належить іншій організації.'
-                : 'Оновіть сторінку або спробуйте пізніше.'
-            }
-          >
-            <Link
-              to="/organization/dashboard"
-              className="text-sm text-black underline"
+          <div className={cardClass}>
+            <EmptyNote
+              title={
+                status === 404
+                  ? 'Проєкт не знайдено'
+                  : 'Не вдалося завантажити проєкт'
+              }
+              text={
+                status === 404
+                  ? 'Можливо, його видалено або він належить іншій організації.'
+                  : 'Оновіть сторінку або спробуйте пізніше.'
+              }
             >
-              До панелі організації
-            </Link>
-          </EmptyState>
+              <Link
+                to="/organization/dashboard"
+                className="text-sm text-black underline"
+              >
+                До панелі організації
+              </Link>
+            </EmptyNote>
+          </div>
         </div>
       </div>
     )
@@ -535,7 +537,8 @@ export const ProjectAttendancesPage = () => {
         data-testid="attendance-row"
         className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0"
       >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        {/* Рядок за шириною картки, а не екрана: поруч із бічною карткою місця менше */}
+        <div className="flex flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:justify-between">
           <VolunteerInfo
             participant={participant}
             city={city}
@@ -543,7 +546,7 @@ export const ProjectAttendancesPage = () => {
           />
 
           {isEditingThis ? (
-            <div className="flex flex-col gap-1 sm:items-end">
+            <div className="flex flex-col gap-1 @2xl:items-end">
               <div className="flex flex-wrap items-center gap-2">
                 <HoursField
                   label={`Нові години: ${name}`}
@@ -591,7 +594,7 @@ export const ProjectAttendancesPage = () => {
               )}
             </div>
           ) : (
-            <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+            <div className="flex flex-wrap items-center gap-2 @2xl:flex-nowrap">
               <span
                 data-testid="attendance-credited"
                 className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-3 text-sm whitespace-nowrap text-black ${
@@ -629,12 +632,12 @@ export const ProjectAttendancesPage = () => {
                   Виправити
                 </button>
               )}
-              <span className="flex shrink-0 sm:w-[180px] sm:justify-end">
+              <span className="flex shrink-0 @2xl:w-[150px] @2xl:justify-end">
                 {canLeaveFeedback &&
                   (participant.has_volunteer_feedback ? (
                     <span
                       data-testid="feedback-left"
-                      className="inline-flex h-7 items-center gap-1 rounded-full border border-main-light px-3 text-sm whitespace-nowrap text-muted-strong"
+                      className="inline-flex h-7 items-center gap-1 text-sm whitespace-nowrap text-muted-strong"
                     >
                       <Check aria-hidden="true" width={14} height={14} />
                       Відгук залишено
@@ -695,12 +698,12 @@ export const ProjectAttendancesPage = () => {
         isRetrying={attendancesQuery.isFetching}
       />
     ) : listError && getErrorStatus(listError) === 403 ? (
-      <EmptyState
+      <EmptyNote
         title="Підтвердження участі недоступне"
         text="Сторінка доступна учасникам організації з правом нараховувати години або залишати відгуки про волонтерів."
       />
     ) : participants.length === 0 ? (
-      <EmptyState
+      <EmptyNote
         title="Учасників немає"
         text="Тут з’являться волонтери, чиї заявки на проєкт прийнято."
       >
@@ -710,7 +713,7 @@ export const ProjectAttendancesPage = () => {
         >
           До заявок на проєкт
         </Link>
-      </EmptyState>
+      </EmptyNote>
     ) : null
 
   const awaitingFeedback = attended.length - feedbackCount
@@ -786,7 +789,7 @@ export const ProjectAttendancesPage = () => {
                       </p>
                     )}
                   </div>
-                  <ul className={cardListClass}>
+                  <ul className={`${cardListClass} @container`}>
                     {pending.map(renderParticipant)}
                   </ul>
                 </section>
@@ -817,7 +820,7 @@ export const ProjectAttendancesPage = () => {
                       </p>
                     )}
                   </div>
-                  <ul className={cardListClass}>
+                  <ul className={`${cardListClass} @container`}>
                     {confirmed.map(renderParticipant)}
                   </ul>
                 </section>

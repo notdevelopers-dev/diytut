@@ -6,6 +6,7 @@ import {
   cardClass,
   cardListClass,
   cardTitleClass,
+  EmptyNote,
   pageColumnsClass,
   pageContainerClass,
   pillTabId,
@@ -19,7 +20,6 @@ import {
   applicantName,
   formatDateTime,
 } from '@/features/organizations/components/dashboard/format'
-import { EmptyState } from '@/features/organizations/components/dashboard/shared'
 import { OrgProjectHeader } from '@/features/organizations/components/OrgProjectHeader'
 import {
   ProjectRequestCard,
@@ -173,25 +173,27 @@ export const ProjectJoinRequestsPage = () => {
           isLoading={false}
         />
         <div className={`${pageContainerClass} py-5`}>
-          <EmptyState
-            title={
-              status === 404
-                ? 'Проєкт не знайдено'
-                : 'Не вдалося завантажити проєкт'
-            }
-            text={
-              status === 404
-                ? 'Можливо, його видалено або він належить іншій організації.'
-                : 'Оновіть сторінку або спробуйте пізніше.'
-            }
-          >
-            <Link
-              to="/organization/dashboard"
-              className="text-sm text-black underline"
+          <div className={cardClass}>
+            <EmptyNote
+              title={
+                status === 404
+                  ? 'Проєкт не знайдено'
+                  : 'Не вдалося завантажити проєкт'
+              }
+              text={
+                status === 404
+                  ? 'Можливо, його видалено або він належить іншій організації.'
+                  : 'Оновіть сторінку або спробуйте пізніше.'
+              }
             >
-              До панелі організації
-            </Link>
-          </EmptyState>
+              <Link
+                to="/organization/dashboard"
+                className="text-sm text-black underline"
+              >
+                До панелі організації
+              </Link>
+            </EmptyNote>
+          </div>
         </div>
       </div>
     )
@@ -254,12 +256,13 @@ export const ProjectJoinRequestsPage = () => {
         <div className={pageColumnsClass}>
           <section
             aria-labelledby="requests-title"
-            className={`${cardClass} min-w-0`}
+            className={`${cardClass} @container min-w-0`}
           >
-            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-              <h2 id="requests-title" className={cardTitleClass}>
-                Заявки
-              </h2>
+            <h2 id="requests-title" className={cardTitleClass}>
+              Заявки
+            </h2>
+            {/* Фільтри списку разом: статус ліворуч, пошук праворуч, якщо картка досить широка */}
+            <div className="flex flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:justify-between">
               <PillTabs
                 tabs={REQUEST_TABS}
                 value={tab}
@@ -267,19 +270,21 @@ export const ProjectJoinRequestsPage = () => {
                 label="Заявки за статусом"
                 idPrefix="requests"
               />
+              <label className="flex h-10 w-full items-center gap-2 rounded-full border border-main-light bg-main-faint px-4 focus-within:border-main focus-within:ring-2 focus-within:ring-main/30 @2xl:w-56 @2xl:shrink-0">
+                <Search
+                  aria-hidden="true"
+                  className="size-4 text-muted-strong"
+                />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Ім’я чи текст листа"
+                  aria-label="Пошук серед заявок"
+                  className="h-full min-w-0 flex-1 bg-transparent text-sm text-black placeholder:text-muted-strong focus:outline-none"
+                />
+              </label>
             </div>
-
-            <label className="flex h-10 w-full items-center gap-2 rounded-full border border-main-light bg-main-faint px-4 focus-within:border-main focus-within:ring-2 focus-within:ring-main/30 md:max-w-sm">
-              <Search aria-hidden="true" className="size-4 text-muted-strong" />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Пошук за ім’ям чи листом"
-                aria-label="Пошук серед заявок"
-                className="h-full min-w-0 flex-1 bg-transparent text-sm text-black placeholder:text-muted-strong focus:outline-none"
-              />
-            </label>
 
             <div
               role="tabpanel"
@@ -292,7 +297,7 @@ export const ProjectJoinRequestsPage = () => {
                   Завантаження…
                 </p>
               ) : listError ? (
-                <EmptyState
+                <EmptyNote
                   title={
                     getErrorStatus(listError) === 403
                       ? 'Розгляд заявок недоступний'
@@ -306,7 +311,7 @@ export const ProjectJoinRequestsPage = () => {
                 />
               ) : tab === 'ignored' ? (
                 ignored.length === 0 ? (
-                  <EmptyState
+                  <EmptyNote
                     title={query ? 'Нічого не знайдено' : 'Ігнорованих немає'}
                     text="Сюди потрапляють волонтери, чиї заявки відхилено з ігнором. Вони не можуть подавати заявки на проєкти вашої організації."
                   />
@@ -361,7 +366,7 @@ export const ProjectJoinRequestsPage = () => {
                   </ul>
                 )
               ) : requests.length === 0 ? (
-                <EmptyState
+                <EmptyNote
                   title={emptyTitle}
                   text={
                     tab === 'pending'

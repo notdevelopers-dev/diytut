@@ -6,6 +6,7 @@ import {
   Hourglass,
   Info,
   Lock,
+  ShieldCheck,
   type LucideIcon,
   Mail,
   MapPin,
@@ -15,6 +16,8 @@ import {
 import {
   actionButtonClass,
   Breadcrumbs,
+  Chip,
+  type ChipTone,
   cardClass,
   cardTitleClass,
   chipClass,
@@ -48,13 +51,24 @@ import { getErrorStatus } from '@/lib/errors'
 import { hasOrgPermission } from '@/types/organization'
 import type { ProjectStatus } from '@/types/project'
 
-/** Позначка для проєкту, на який заявки вже не приймаються */
+/** Позначка біля назви проєкту, на який заявки вже не приймаються */
+const STATUS_CHIPS: Partial<
+  Record<ProjectStatus, { label: string; tone: ChipTone }>
+> = {
+  draft: { label: 'Чернетка', tone: 'plain' },
+  completed: { label: 'Завершено', tone: 'success' },
+  cancelled: { label: 'Скасовано', tone: 'muted' },
+  hidden: { label: 'Приховано', tone: 'danger' },
+}
+
+/**
+ * Пояснення під шапкою — лише там, де однієї позначки мало: хто бачить чернетку
+ * й чому проєкт приховано (сюди веде сповіщення project_hidden)
+ */
 const STATUS_NOTES: Partial<Record<ProjectStatus, string>> = {
-  draft: 'Чернетка: проєкт бачать лише учасники організації',
-  completed: 'Проєкт завершено',
-  cancelled: 'Проєкт скасовано',
-  // Прихований проєкт бачать лише учасники організації; сюди веде сповіщення project_hidden
-  hidden: 'Проєкт приховано адміністратором: волонтери його не бачать',
+  draft:
+    'Чернетку бачать лише учасники організації. Волонтери побачать проєкт після публікації.',
+  hidden: 'Проєкт приховав адміністратор платформи: волонтери його не бачать.',
 }
 
 /**
@@ -155,7 +169,10 @@ export const ProjectViewPage = () => {
   const canOpenAttendances =
     hasOrgPermission(membership, 'credit_hours') ||
     hasOrgPermission(membership, 'leave_reviews')
+  const statusChip = STATUS_CHIPS[project.status]
   const statusNote = STATUS_NOTES[project.status]
+  // Заявки приймає лише опублікований проєкт
+  const isOpen = project.status === 'published'
   const isJoinLoading =
     isAuthLoading ||
     (canHaveRequests && (isMembershipsLoading || joinStatuses.isLoading))
@@ -199,9 +216,13 @@ export const ProjectViewPage = () => {
         <div className="flex flex-col gap-2">
           <p
             data-testid="project-organizer"
-            className="flex h-11 items-center justify-center rounded-full bg-success text-sm font-medium text-black"
+            className="flex items-center gap-2 text-sm text-black"
           >
-            Ви організатор
+            <ShieldCheck
+              aria-hidden="true"
+              className="size-4 shrink-0 text-success-strong"
+            />
+            Ви організатор цього проєкту
           </p>
           {organizerLinks.map((link) => (
             <Link
@@ -215,7 +236,7 @@ export const ProjectViewPage = () => {
         </div>
       )
     }
-    if (statusNote) return null
+    if (!isOpen) return null
     return (
       <ProjectJoinAction
         projectId={project.id}
@@ -236,25 +257,27 @@ export const ProjectViewPage = () => {
   // Місця потрібні, поки проєкт набирає учасників
   const showSeats = project.status === 'published' && capacity !== null
   // Прихований час і адреса: поки йде набір, їх відкриває схвалена заявка
-  const hiddenValue = statusNote ? 'Лише для учасників' : 'Після підтвердження'
+  const hiddenValue = isOpen ? 'Після підтвердження' : 'Лише для учасників'
 
   return (
     <div data-testid="project-view-page" className="flex flex-col">
       <PageHeader>
-        <Breadcrumbs
-          items={[
-            { label: 'Проєкти', to: '/projects' },
-            { label: project.title },
-          ]}
-        />
+        <Breadcrumbs items={[{ label: 'Усі проєкти', to: '/projects' }]} />
         <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex min-w-0 flex-col gap-3">
-            <h1
-              id="project-title"
-              className="font-head text-3xl break-words text-black sm:text-4xl"
-            >
-              {project.title}
-            </h1>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <h1
+                id="project-title"
+                className="font-head text-3xl break-words text-black sm:text-4xl"
+              >
+                {project.title}
+              </h1>
+              {statusChip && (
+                <Chip tone={statusChip.tone} testId="project-status">
+                  {statusChip.label}
+                </Chip>
+              )}
+            </div>
             <p className={`text-sm ${pageHeaderMutedClass}`}>
               <Link
                 to={`/organizations/${project.organization_id}`}
@@ -283,9 +306,7 @@ export const ProjectViewPage = () => {
                 Рівень: {EXPERIENCE_LABELS[project.experience_level]}
               </li>
               {project.is_adult_only && (
-                <li className="inline-flex h-6 items-center rounded-full border border-danger bg-white px-3 text-xs font-medium text-black">
-                  18+
-                </li>
+                <li className={`${chipClass('danger')} font-medium`}>18+</li>
               )}
             </ul>
           </div>
@@ -363,14 +384,14 @@ export const ProjectViewPage = () => {
                 </DetailRow>
               )}
               {showSeats && (
-                <DetailRow icon={Users} label="Місця">
+                <DetailRow icon={Users} label="Вільні місця">
                   {freeSeats === 0
                     ? 'Усі місця зайнято'
-                    : `Вільно ${freeSeats} з ${capacity}`}
+                    : `${freeSeats} з ${capacity}`}
                 </DetailRow>
               )}
             </dl>
-            {!showDetails && !statusNote && (
+            {!showDetails && isOpen && (
               <p className="flex items-start gap-2 rounded-lg bg-main-faint px-3 py-2 text-sm text-black">
                 <Lock
                   aria-hidden="true"
@@ -444,15 +465,15 @@ export const ProjectViewPage = () => {
               )}
             </section>
 
-            {/* Відгуки волонтерів і середня оцінка (SCRUM-151) */}
-            <ProjectReviews
-              projectId={project.id}
-              projectTitle={project.title}
-              isParticipant={
-                project.status === 'completed' &&
-                joinStatus?.status === 'accepted'
-              }
-            />
+            {/* Відгуки волонтерів і середня оцінка (SCRUM-151): їх залишають лише після
+                завершення, тож до того порожньої картки не показуємо */}
+            {project.status === 'completed' && (
+              <ProjectReviews
+                projectId={project.id}
+                projectTitle={project.title}
+                isParticipant={joinStatus?.status === 'accepted'}
+              />
+            )}
           </div>
         </div>
       </div>

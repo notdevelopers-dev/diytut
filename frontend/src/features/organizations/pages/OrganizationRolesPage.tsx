@@ -7,13 +7,11 @@ import {
   Breadcrumbs,
   cardClass,
   cardTitleClass,
-  chipClass,
   ConfirmDialog,
   pageColumnsClass,
   pageContainerClass,
   PageHeader,
   pageHeaderMutedClass,
-  StatTile,
 } from '@/components/ui'
 import {
   useCreateOrganizationRole,
@@ -310,7 +308,6 @@ export const OrganizationRolesPage = () => {
               label: 'Учасники організації',
               to: '/organization/dashboard?tab=members',
             },
-            { label: 'Ролі й права' },
           ]}
         />
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -321,7 +318,7 @@ export const OrganizationRolesPage = () => {
             <p className={`text-sm ${pageHeaderMutedClass}`}>
               {membership?.name ?? 'Організація'}
               {roles &&
-                ` · ${roles.length} ${pluralUk(roles.length, 'роль', 'ролі', 'ролей')}`}
+                ` · ${roles.length} ${pluralUk(roles.length, 'роль', 'ролі', 'ролей')} · власних ${customCount} з ${MAX_CUSTOM_ROLES}`}
             </p>
           </div>
           {createButton}
@@ -413,20 +410,17 @@ export const OrganizationRolesPage = () => {
                         className={`${cardClass} ${isEditingThis ? 'border-main' : ''}`}
                       >
                         <div className="flex items-start justify-between gap-3">
-                          <div className="flex min-w-0 flex-col gap-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h2
-                                className={`inline-flex h-8 max-w-full items-center truncate rounded-full px-4 text-base font-medium text-black ${roleTone(role)}`}
-                              >
-                                {role.name}
-                              </h2>
-                              {!isCustom && (
-                                <span className={chipClass('muted')}>
-                                  Вбудована
-                                </span>
-                              )}
-                            </div>
+                          <div className="flex min-w-0 flex-col gap-0.5">
+                            {/* Колір — той самий, що в позначці ролі в списку учасників */}
+                            <h2 className="flex min-w-0 items-center gap-2 text-lg font-bold text-black">
+                              <span
+                                aria-hidden="true"
+                                className={`size-3 shrink-0 rounded-full ${roleTone(role)}`}
+                              />
+                              <span className="truncate">{role.name}</span>
+                            </h2>
                             <span className="text-sm text-muted-strong">
+                              {!isCustom && 'Вбудована · '}
                               {role.members_count}{' '}
                               {pluralUk(
                                 role.members_count,
@@ -522,13 +516,13 @@ export const OrganizationRolesPage = () => {
                         ) : (
                           <ul
                             aria-label={`Права ролі ${role.name}`}
-                            className="flex flex-wrap gap-1.5"
+                            className="grid gap-x-6 gap-y-1.5 text-sm text-black sm:grid-cols-2"
                           >
                             {role.permissions.map((p) => (
-                              <li key={p} className={chipClass('info')}>
+                              <li key={p} className="flex items-start gap-2">
                                 <Check
                                   aria-hidden="true"
-                                  className="mr-1 size-3.5"
+                                  className="mt-0.5 size-4 shrink-0 text-success-strong"
                                 />
                                 {PERMISSION_LABELS[p]}
                               </li>
@@ -562,18 +556,6 @@ export const OrganizationRolesPage = () => {
             <h2 id="roles-about-title" className={cardTitleClass}>
               Як працюють ролі
             </h2>
-            {roles && (
-              <dl className="grid grid-cols-2 gap-2">
-                <StatTile
-                  label="Власних ролей"
-                  value={`${customCount} з ${MAX_CUSTOM_ROLES}`}
-                />
-                <StatTile
-                  label="Учасників"
-                  value={roles.reduce((sum, r) => sum + r.members_count, 0)}
-                />
-              </dl>
-            )}
             {!canCreateMore && (
               <p id="roles-limit-note" className="text-sm text-danger-strong">
                 Більше власних ролей створити не можна: видаліть непотрібну.
