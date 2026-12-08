@@ -661,8 +661,9 @@ def _participation(
         Project.has_current_status(ProjectStatusEnum.completed),
         and_(hidden, Project.ends_at <= func.now()),
     )
-    # 0 годин — підтверджена неявка: такий проєкт волонтер не пройшов
-    condition = or_(Attendance.hours > 0, and_(Attendance.id.is_(None), accepted, finished))
+    # Підтверджена участь, зокрема неявка з 0 годин: про неї волонтерові приходить сповіщення,
+    # тож у його історії вона теж є. Без підтвердження — схвалена заявка на проєкт, що минув
+    condition = or_(Attendance.id.is_not(None), and_(accepted, finished))
     # За початком, а не за ends_at: завершений кнопкою проєкт має ends_at у майбутньому й стояв
     # би вище за ті, що насправді скінчилися пізніше. Завершити можна лише після початку, тож
     # starts_at тут завжди в минулому, і це та сама дата, яку показує список

@@ -224,16 +224,17 @@ def test_completed_projects_with_hours_latest_first(
 
     items = my_projects(client, "completed")
 
-    assert ids(items) == [closed_early, unconfirmed, confirmed, hidden]
-    assert [item["hours"] for item in items] == [None, None, "2.50", None]
-    # Підтверджена участь — лише в confirmed: за нею залишають відгук про проєкт
+    # Неявка (0 годин) теж у списку: про неї волонтерові приходить сповіщення
+    assert ids(items) == [closed_early, unconfirmed, no_show, confirmed, hidden]
+    assert [item["hours"] for item in items] == [None, None, "0.00", "2.50", None]
+    # Підтверджена участь — у no_show і confirmed; відгук за неявкою залишити не можна
     attendance_ids = [item["attendance_id"] for item in items]
-    assert attendance_ids[2] is not None
-    assert attendance_ids[:2] == [None, None] and attendance_ids[3] is None
+    assert attendance_ids[2] is not None and attendance_ids[3] is not None
+    assert attendance_ids[:2] == [None, None] and attendance_ids[4] is None
     # Статус з урахуванням часу: опублікований проєкт, подія якого минула, уже завершений
     statuses = [item["project"]["status"] for item in items]
-    assert statuses == ["completed", "completed", "completed", "hidden"]
-    project = items[2]["project"]
+    assert statuses == ["completed", "completed", "completed", "completed", "hidden"]
+    project = items[3]["project"]
     assert project["title"] == "Прибирання парку"
     assert project["organization"] == {"id": org_id, "name": "Благодійний фонд"}
     # Волонтер — підтверджений учасник, тож точний час йому видно (R-22)
