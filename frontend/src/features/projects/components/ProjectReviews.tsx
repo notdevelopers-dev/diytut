@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import { RetryNotice } from '@/components/feedback'
-import { cardClass, cardListClass, cardTitleClass } from '@/components/ui'
 import { RatingStars } from '@/features/organizations/components/OrganizationReviews'
 import { formatRating, reviewsLabel } from '@/features/organizations/reviews'
 import { ProjectReviewForm } from '@/features/projects/components/ProjectReviewForm'
@@ -51,13 +50,16 @@ export const ProjectReviews = ({
   } = useProjectFeedbacks(projectId)
 
   return (
-    <section aria-labelledby="project-reviews-title" className={cardClass}>
+    <section
+      aria-labelledby="project-reviews-title"
+      className="flex flex-col gap-3 md:max-w-[673px]"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2
           id="project-reviews-title"
           ref={titleRef}
           tabIndex={-1}
-          className={cardTitleClass}
+          className="text-xl font-normal text-black"
         >
           Відгуки волонтерів
         </h2>
@@ -75,7 +77,7 @@ export const ProjectReviews = ({
       {canReview && (
         <div
           data-testid="project-review-cta"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-main-light px-4 py-3"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-[5px] border border-main bg-[#DCECFF] px-3 py-2"
         >
           <p className="text-sm text-black">
             Ви брали участь у цьому проєкті. Як усе пройшло?
@@ -83,7 +85,7 @@ export const ProjectReviews = ({
           <button
             type="button"
             onClick={() => setIsReviewing(true)}
-            className="h-9 cursor-pointer rounded-full bg-main px-5 text-sm font-medium text-black transition-colors hover:bg-main-hover"
+            className="h-8 cursor-pointer rounded-[5px] bg-main px-4 text-sm text-black hover:bg-main-hover"
           >
             Залишити відгук
           </button>
@@ -100,8 +102,8 @@ export const ProjectReviews = ({
 
       {isLoading ? (
         <div className="flex animate-pulse flex-col gap-2" aria-busy="true">
-          <div className="h-[72px] rounded-lg bg-main-light" />
-          <div className="h-[72px] rounded-lg bg-main-light" />
+          <div className="h-[72px] rounded-[5px] bg-[#DCECFF]" />
+          <div className="h-[72px] rounded-[5px] bg-[#DCECFF]" />
         </div>
       ) : !data ? (
         // Велика помилка — лише без даних: невдале «Показати ще» не ховає вже
@@ -114,24 +116,24 @@ export const ProjectReviews = ({
       ) : data.total === 0 ? (
         <p
           data-testid="project-reviews-empty"
-          className="text-sm text-muted-strong"
+          className="rounded-[5px] border border-[#DCECFF] bg-white px-3 py-3 text-sm text-[#5F6F82]"
         >
           Відгуків поки немає. Їх залишають учасники після завершення проєкту.
         </p>
       ) : (
         <>
-          <ul className={cardListClass}>
+          <ul className="flex flex-col gap-2">
             {data.items.map((review) => (
               <li
                 key={review.id}
                 data-testid="project-review"
-                className="py-3 first:pt-0 last:pb-0"
+                className="rounded-[5px] border border-[#DCECFF] bg-white p-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <RatingStars rating={review.rating} />
                   <time
                     dateTime={review.created_at}
-                    className="text-xs text-muted-strong"
+                    className="text-xs text-[#5F6F82]"
                   >
                     {reviewDate.format(new Date(review.created_at))}
                   </time>
@@ -160,7 +162,7 @@ export const ProjectReviews = ({
               type="button"
               onClick={() => void fetchNextPage()}
               disabled={isFetchingNextPage}
-              className="mx-auto h-9 cursor-pointer rounded-full border border-main bg-white px-5 text-sm text-black hover:bg-main-faint disabled:cursor-wait disabled:opacity-60"
+              className="mx-auto h-8 cursor-pointer rounded-[5px] bg-main px-6 text-sm text-black hover:bg-main-hover disabled:cursor-wait disabled:opacity-60"
             >
               {isFetchingNextPage ? 'Завантаження…' : 'Показати ще'}
             </button>

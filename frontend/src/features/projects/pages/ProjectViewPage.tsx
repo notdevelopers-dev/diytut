@@ -1,31 +1,10 @@
-import { type ReactNode, useMemo } from 'react'
+import { useMemo } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import {
-  CalendarDays,
-  Clock3,
-  Hourglass,
-  Info,
-  Lock,
-  ShieldCheck,
-  type LucideIcon,
-  Mail,
-  MapPin,
-  Phone,
-  Users,
-} from 'lucide-react'
-import {
-  actionButtonClass,
-  Breadcrumbs,
-  Chip,
-  type ChipTone,
-  cardClass,
-  cardTitleClass,
-  chipClass,
-  pageColumnsClass,
-  pageContainerClass,
-  PageHeader,
-  pageHeaderMutedClass,
-} from '@/components/ui'
+import calendarIcon from '@/assets/icons/project/calendar.svg'
+import lockIcon from '@/assets/icons/project/lock.svg'
+import lockOpenIcon from '@/assets/icons/project/lock-open.svg'
+import placeIcon from '@/assets/icons/project/place.svg'
+import timeIcon from '@/assets/icons/project/time.svg'
 import { useAuth } from '@/features/auth/hooks'
 import { useCities } from '@/features/cities/hooks'
 import {
@@ -51,30 +30,18 @@ import { getErrorStatus } from '@/lib/errors'
 import { hasOrgPermission } from '@/types/organization'
 import type { ProjectStatus } from '@/types/project'
 
-/** Позначка біля назви проєкту, на який заявки вже не приймаються */
-const STATUS_CHIPS: Partial<
-  Record<ProjectStatus, { label: string; tone: ChipTone }>
-> = {
-  draft: { label: 'Чернетка', tone: 'plain' },
-  completed: { label: 'Завершено', tone: 'success' },
-  cancelled: { label: 'Скасовано', tone: 'muted' },
-  hidden: { label: 'Приховано', tone: 'danger' },
-}
-
-/**
- * Пояснення під шапкою — лише там, де однієї позначки мало: хто бачить чернетку
- * й чому проєкт приховано (сюди веде сповіщення project_hidden)
- */
+/** Позначка для проєкту, на який заявки вже не приймаються */
 const STATUS_NOTES: Partial<Record<ProjectStatus, string>> = {
-  draft:
-    'Чернетку бачать лише учасники організації. Волонтери побачать проєкт після публікації.',
-  hidden: 'Проєкт приховав адміністратор платформи: волонтери його не бачать.',
+  draft: 'Чернетка: проєкт бачать лише учасники організації',
+  completed: 'Проєкт завершено',
+  cancelled: 'Проєкт скасовано',
+  // Прихований проєкт бачать лише учасники організації; сюди веде сповіщення project_hidden
+  hidden: 'Проєкт приховано адміністратором: волонтери його не бачать',
 }
 
-/**
- * Сторінка проєкту /projects/:id (SCRUM-147): кремова шапка з назвою, організацією й
- * сферами, опис і відгуки в картках, а збоку — час і місце, участь і контакти.
- */
+const boxClass = 'rounded-[5px] border border-[#DCECFF]'
+
+/** Сторінка проєкту /projects/:id за макетом Figma «Project public page» (SCRUM-147). */
 export const ProjectViewPage = () => {
   const { id } = useParams()
   const projectId = Number(id)
@@ -105,15 +72,14 @@ export const ProjectViewPage = () => {
 
   if (isLoading) {
     return (
-      <div aria-busy="true" className="flex animate-pulse flex-col">
-        <PageHeader>
-          <div className="h-4 w-40 rounded-full bg-black/10" />
-          <div className="h-9 w-2/3 max-w-md rounded-lg bg-black/10" />
-          <div className="h-4 w-56 rounded-full bg-black/10" />
-        </PageHeader>
-        <div className={`${pageContainerClass} ${pageColumnsClass} py-5`}>
-          <div className="h-48 rounded-xl bg-main-light" />
-          <div className="h-80 rounded-xl bg-main-light" />
+      <div
+        aria-busy="true"
+        className="mx-auto w-full max-w-5xl animate-pulse px-3 py-4 sm:px-4 sm:py-6"
+      >
+        <div className="grid gap-4 md:grid-cols-[213px_1fr_223px]">
+          <div className="h-[216px] rounded-[5px] bg-[#DCECFF]" />
+          <div className="h-[139px] rounded-[5px] bg-[#DCECFF]" />
+          <div className="h-[216px] rounded-[5px] bg-[#DCECFF]" />
         </div>
       </div>
     )
@@ -123,30 +89,33 @@ export const ProjectViewPage = () => {
     // Чернетку чужої організації бекенд віддає як 404, як і неіснуючий проєкт
     const notFound = getErrorStatus(error) === 404 || !(projectId > 0)
     return (
-      <div className={`${pageContainerClass} py-8`}>
+      <div className="mx-auto w-full max-w-5xl px-3 py-8 sm:px-4">
         <div
           data-testid={notFound ? 'not-found-state' : 'error-state'}
-          className={`mx-auto flex max-w-xl flex-col items-center gap-2 rounded-xl border p-8 text-center ${
-            notFound ? 'border-main-light bg-white' : 'border-red-300 bg-red-50'
+          className={`rounded-[5px] border p-8 text-center ${
+            notFound ? 'border-main bg-[#DCECFF]' : 'border-red-300 bg-red-50'
           }`}
         >
-          <p className="text-lg font-bold text-black">
+          <p className="mb-1 text-base font-bold text-black">
             {notFound ? 'Проєкт не знайдено' : 'Не вдалося завантажити проєкт'}
           </p>
-          <p className="mb-2 text-sm text-muted-strong">
+          <p className="mb-4 text-sm text-black/70">
             {notFound
               ? 'Можливо, його ще не опубліковано або посилання застаріло.'
               : 'Перевірте з’єднання й спробуйте ще раз.'}
           </p>
           {notFound ? (
-            <Link to="/projects" className={actionButtonClass.primary}>
+            <Link
+              to="/projects"
+              className="inline-block rounded-[5px] bg-main px-4 py-2 text-sm text-black no-underline hover:bg-main-hover"
+            >
               До каталогу проєктів
             </Link>
           ) : (
             <button
               type="button"
               onClick={() => void refetch()}
-              className={actionButtonClass.primary}
+              className="cursor-pointer rounded-[5px] bg-main px-4 py-2 text-sm text-black hover:bg-main-hover"
             >
               Спробувати знову
             </button>
@@ -169,10 +138,7 @@ export const ProjectViewPage = () => {
   const canOpenAttendances =
     hasOrgPermission(membership, 'credit_hours') ||
     hasOrgPermission(membership, 'leave_reviews')
-  const statusChip = STATUS_CHIPS[project.status]
   const statusNote = STATUS_NOTES[project.status]
-  // Заявки приймає лише опублікований проєкт
-  const isOpen = project.status === 'published'
   const isJoinLoading =
     isAuthLoading ||
     (canHaveRequests && (isMembershipsLoading || joinStatuses.isLoading))
@@ -186,57 +152,16 @@ export const ProjectViewPage = () => {
     : [cityName, project.address].filter(Boolean).join(', ')
   const organizationName = organization?.name
 
-  const isBlocked = membership?.status === 'blocked'
-  // Посилання кабінету для організатора замість кнопки участі
-  const organizerLinks = isBlocked
-    ? []
-    : [
-        project.status === 'draft' &&
-          hasOrgPermission(membership, 'manage_projects') && {
-            to: `/organization/projects/${project.id}/edit`,
-            label: 'Редагувати чернетку',
-          },
-        project.status !== 'draft' &&
-          isOrganizer && {
-            to: `/organization/projects/${project.id}/join-requests`,
-            label: 'Вхідні запити',
-          },
-        // Після події організатор підтверджує участь і години (SCRUM-162)
-        project.status === 'completed' &&
-          canOpenAttendances && {
-            to: `/organization/projects/${project.id}/attendances`,
-            label: 'Участь і години',
-          },
-      ].filter((link) => link !== false)
-
   const joinAction = (() => {
+    if (statusNote) return null
     // Організатори не подають заявок на свій проєкт (бекенд відповідає 409)
     if (isOrganizer) {
       return (
-        <div className="flex flex-col gap-2">
-          <p
-            data-testid="project-organizer"
-            className="flex items-center gap-2 text-sm text-black"
-          >
-            <ShieldCheck
-              aria-hidden="true"
-              className="size-4 shrink-0 text-success-strong"
-            />
-            Ви організатор цього проєкту
-          </p>
-          {organizerLinks.map((link) => (
-            <Link
-              key={link.to}
-              to={link.to}
-              className={`${actionButtonClass.secondary} justify-center`}
-            >
-              {link.label}
-            </Link>
-          ))}
-        </div>
+        <p className="mx-auto flex h-8 w-full max-w-[185px] items-center justify-center rounded-[11px] bg-[#B5F291] text-sm text-black">
+          Ви організатор
+        </p>
       )
     }
-    if (!isOpen) return null
     return (
       <ProjectJoinAction
         projectId={project.id}
@@ -248,258 +173,243 @@ export const ProjectViewPage = () => {
     )
   })()
 
-  const headerMeta = [days, project.is_online ? 'Онлайн' : cityName].filter(
-    Boolean,
-  )
-  const capacity = project.capacity
-  const freeSeats =
-    capacity === null ? null : Math.max(capacity - project.accepted_count, 0)
-  // Місця потрібні, поки проєкт набирає учасників
-  const showSeats = project.status === 'published' && capacity !== null
-  // Прихований час і адреса: поки йде набір, їх відкриває схвалена заявка
-  const hiddenValue = isOpen ? 'Після підтвердження' : 'Лише для учасників'
-
   return (
-    <div data-testid="project-view-page" className="flex flex-col">
-      <PageHeader>
-        <Breadcrumbs items={[{ label: 'Усі проєкти', to: '/projects' }]} />
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-          <div className="flex min-w-0 flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <h1
-                id="project-title"
-                className="font-head text-3xl break-words text-black sm:text-4xl"
-              >
-                {project.title}
-              </h1>
-              {statusChip && (
-                <Chip tone={statusChip.tone} testId="project-status">
-                  {statusChip.label}
-                </Chip>
+    <div
+      data-testid="project-view-page"
+      className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-3 py-4 sm:px-4 sm:py-6"
+    >
+      {statusNote && (
+        <p
+          data-testid="project-status-note"
+          className="rounded-[5px] border border-main bg-[#DCECFF] px-3 py-2 text-center text-sm text-black"
+        >
+          {statusNote}
+          {project.status === 'hidden' && project.hidden_reason && (
+            <span
+              data-testid="project-hidden-reason"
+              className="mt-1 block break-words whitespace-pre-line"
+            >
+              Причина: {project.hidden_reason}
+            </span>
+          )}
+          {/* Організатор переходить зі сторінки чернетки до її редагування (SCRUM-160) */}
+          {project.status === 'draft' &&
+            isOrganizer &&
+            membership?.status !== 'blocked' && (
+              <>
+                {' · '}
+                <Link
+                  to={`/organization/projects/${project.id}/edit`}
+                  className="font-medium text-main no-underline hover:underline"
+                >
+                  Редагувати
+                </Link>
+              </>
+            )}
+          {/* Після події організатор підтверджує участь і години (SCRUM-162) */}
+          {project.status === 'completed' &&
+            canOpenAttendances &&
+            membership?.status !== 'blocked' && (
+              <>
+                {' · '}
+                <Link
+                  to={`/organization/projects/${project.id}/attendances`}
+                  className="font-medium text-main no-underline hover:underline"
+                >
+                  Участь і години
+                </Link>
+              </>
+            )}
+        </p>
+      )}
+
+      <section
+        aria-labelledby="project-title"
+        className="grid gap-4 md:grid-cols-[213px_minmax(0,1fr)_223px] md:items-start"
+      >
+        {/* Ліва колонка: назва, організація, дата, тривалість, вимоги й сфери */}
+        <div className="flex min-w-0 flex-col gap-2">
+          <h1
+            id="project-title"
+            className="rounded-[5px] bg-[#DCECFF] px-3 py-1 text-center text-xl font-normal break-words text-black"
+          >
+            {project.title}
+          </h1>
+          <Link
+            to={`/organizations/${project.organization_id}`}
+            title="Сторінка організації"
+            className={`${boxClass} truncate px-2 py-0.5 text-center text-base text-black no-underline hover:bg-white hover:underline`}
+          >
+            {organizationName ?? 'Організація'}
+          </Link>
+          {days && (
+            <p
+              className={`${boxClass} flex items-center gap-2 px-2 py-0.5 text-[15px] text-black`}
+            >
+              <img src={calendarIcon} alt="" width={24} height={24} />
+              <span className="min-w-0 flex-1 text-center">{days}</span>
+            </p>
+          )}
+          {workHours && (
+            <p className="flex items-center justify-between gap-2 text-[10px] text-black">
+              Тривалість роботи
+              <span className={`${boxClass} px-3`}>{workHours}</span>
+            </p>
+          )}
+          <ul className="flex flex-wrap gap-2" aria-label="Вимоги">
+            {project.is_adult_only && (
+              <li className="rounded-[5px] border border-[#E14848] px-7 text-base leading-[19px] text-black">
+                18+
+              </li>
+            )}
+            <li
+              className={`${boxClass} px-3 text-xs leading-[19px] text-black`}
+            >
+              Рівень: {EXPERIENCE_LABELS[project.experience_level]}
+            </li>
+          </ul>
+        </div>
+
+        <ProjectCover
+          url={project.cover_url}
+          className="h-[139px] md:mt-[37px]"
+          iconSize={75}
+        />
+
+        {/* Час і місце: замок для всіх, крім учасників (R-22), і кнопка участі */}
+        <aside
+          aria-label="Час і місце"
+          data-testid="project-details"
+          data-state={showDetails ? 'visible' : 'hidden'}
+          className="flex flex-col items-center gap-3 rounded-[5px] border border-main bg-[#DCECFF] px-[18px] py-3"
+        >
+          <img
+            src={showDetails ? lockOpenIcon : lockIcon}
+            alt=""
+            width={showDetails ? 62 : 59}
+            height={showDetails ? 62 : 59}
+          />
+          {showDetails ? (
+            <div className="flex w-full flex-col gap-2 text-sm text-black">
+              {time && (
+                <p className="flex items-center gap-3 rounded-[5px] bg-[#F7FBFF] px-1.5 py-1">
+                  <img src={timeIcon} alt="" width={19} height={19} />
+                  {time}
+                </p>
+              )}
+              {place && (
+                <p className="flex items-start gap-2 rounded-[5px] bg-[#F7FBFF] px-1.5 py-1 break-words">
+                  <img
+                    src={placeIcon}
+                    alt=""
+                    width={16}
+                    height={16}
+                    className="mt-0.5 shrink-0"
+                  />
+                  <span className="min-w-0">{place}</span>
+                </p>
               )}
             </div>
-            <p className={`text-sm ${pageHeaderMutedClass}`}>
-              <Link
-                to={`/organizations/${project.organization_id}`}
-                title="Сторінка організації"
-                className="font-medium text-black underline-offset-2 hover:underline"
-              >
-                {organizationName ?? 'Організація'}
-              </Link>
-              {headerMeta.map((item) => (
-                <span key={item}> · {item}</span>
-              ))}
-            </p>
-            <ul aria-label="Сфери й вимоги" className="flex flex-wrap gap-2">
-              {project.categories.map((category) => (
-                <li key={category}>
-                  <Link
-                    to={projectsCatalogUrl({ category })}
-                    title="Показати проєкти цієї сфери"
-                    className={`${chipClass('info')} no-underline transition-colors hover:bg-main-light-hover`}
-                  >
-                    {categoryNames.get(category) ?? category}
-                  </Link>
-                </li>
-              ))}
-              <li className={chipClass('plain')}>
-                Рівень: {EXPERIENCE_LABELS[project.experience_level]}
-              </li>
-              {project.is_adult_only && (
-                <li className={`${chipClass('danger')} font-medium`}>18+</li>
-              )}
-            </ul>
-          </div>
-          {project.cover_url && (
-            <ProjectCover
-              url={project.cover_url}
-              className="aspect-video w-full shrink-0 rounded-xl border border-info lg:w-[360px]"
-              iconSize={56}
-            />
-          )}
-        </div>
-      </PageHeader>
-
-      <div className={`${pageContainerClass} flex flex-col gap-5 py-5`}>
-        {statusNote && (
-          <p
-            data-testid="project-status-note"
-            className="flex items-start gap-3 rounded-xl border border-main/40 bg-main-light px-4 py-3 text-sm text-black"
-          >
-            <Info
-              aria-hidden="true"
-              className="mt-0.5 size-4 shrink-0 text-black"
-            />
-            <span className="min-w-0">
-              {statusNote}
-              {project.status === 'hidden' && project.hidden_reason && (
-                <span
-                  data-testid="project-hidden-reason"
-                  className="mt-1 block break-words whitespace-pre-line"
-                >
-                  Причина: {project.hidden_reason}
+          ) : (
+            <p className="text-center text-[15px] text-black">
+              Точний час та місце після підтвердження
+              {!project.is_online && cityName && (
+                <span className="mt-1 block text-xs text-[#5F6F82]">
+                  {cityName}
                 </span>
               )}
-            </span>
-          </p>
+              {project.is_online && (
+                <span className="mt-1 block text-xs text-[#5F6F82]">
+                  Онлайн
+                </span>
+              )}
+            </p>
+          )}
+          {joinAction && <div className="w-full">{joinAction}</div>}
+        </aside>
+
+        {/* Сфери під фото, як у макеті */}
+        {project.categories.length > 0 && (
+          <ul className="flex flex-wrap gap-2 md:col-span-2" aria-label="Сфери">
+            {project.categories.map((category) => (
+              <li key={category}>
+                <Link
+                  to={projectsCatalogUrl({ category })}
+                  title="Показати проєкти цієї сфери"
+                  className={`${boxClass} block px-6 py-1 text-xs font-medium text-black no-underline hover:bg-white`}
+                >
+                  {categoryNames.get(category) ?? category}
+                </Link>
+              </li>
+            ))}
+          </ul>
         )}
+      </section>
 
-        <div className={pageColumnsClass}>
-          {/* Час і місце: замок для всіх, крім учасників (R-22), участь і контакти.
-              У розмітці першою, щоб на телефоні кнопка участі була одразу під шапкою */}
-          <aside
-            aria-labelledby="project-details-title"
-            data-testid="project-details"
-            data-state={showDetails ? 'visible' : 'hidden'}
-            className={`${cardClass} lg:sticky lg:top-4 lg:col-start-2 lg:row-start-1`}
-          >
-            <h2 id="project-details-title" className={cardTitleClass}>
-              Час і місце
-            </h2>
-            <dl className="flex flex-col gap-3">
-              {days && (
-                <DetailRow icon={CalendarDays} label="Дата">
-                  {days}
-                </DetailRow>
-              )}
-              <DetailRow icon={Clock3} label="Час">
-                {showDetails ? (
-                  (time ?? '—')
-                ) : (
-                  <span className="text-muted-strong">{hiddenValue}</span>
-                )}
-              </DetailRow>
-              <DetailRow icon={MapPin} label="Місце">
-                {showDetails
-                  ? place || '—'
-                  : project.is_online
-                    ? 'Онлайн'
-                    : (cityName ?? (
-                        <span className="text-muted-strong">{hiddenValue}</span>
-                      ))}
-              </DetailRow>
-              {workHours && (
-                <DetailRow icon={Hourglass} label="Тривалість роботи">
-                  {workHours}
-                </DetailRow>
-              )}
-              {showSeats && (
-                <DetailRow icon={Users} label="Вільні місця">
-                  {freeSeats === 0
-                    ? 'Усі місця зайнято'
-                    : `${freeSeats} з ${capacity}`}
-                </DetailRow>
-              )}
-            </dl>
-            {!showDetails && isOpen && (
-              <p className="flex items-start gap-2 rounded-lg bg-main-faint px-3 py-2 text-sm text-black">
-                <Lock
-                  aria-hidden="true"
-                  className="mt-0.5 size-4 shrink-0 text-muted-strong"
-                />
-                Точний час і адресу побачите після підтвердження заявки
-              </p>
-            )}
-            {joinAction && (
-              <div className="border-t border-main-light pt-4">
-                {joinAction}
-              </div>
-            )}
-            {/* Контакти організації: до неї звертаються з питаннями про подію */}
-            {organization && (
-              <div className="flex flex-col gap-2 border-t border-main-light pt-4 text-sm">
-                <h3 className="text-sm font-bold text-black">
-                  Контакти організатора
-                </h3>
-                <a
-                  href={`mailto:${organization.email}`}
-                  className="flex min-w-0 items-center gap-2 text-black no-underline hover:underline"
-                >
-                  <Mail
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-muted-strong"
-                  />
-                  <span className="truncate">{organization.email}</span>
-                </a>
-                <a
-                  href={`tel:${organization.phone}`}
-                  className="flex items-center gap-2 text-black no-underline hover:underline"
-                >
-                  <Phone
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-muted-strong"
-                  />
-                  {organization.phone}
-                </a>
-              </div>
-            )}
-          </aside>
+      <hr className="-mx-3 border-0 border-t-2 border-[#DCECFF] sm:-mx-4" />
 
-          <div className="flex min-w-0 flex-col gap-5 lg:col-start-1 lg:row-start-1">
-            <section
-              aria-labelledby="project-about-title"
-              className={cardClass}
-            >
-              <h2 id="project-about-title" className={cardTitleClass}>
-                Про проєкт
-              </h2>
-              <p className="max-w-[75ch] text-base leading-relaxed break-words whitespace-pre-line text-black">
-                {project.description || (
-                  <span className="text-muted-strong">Опису ще немає</span>
-                )}
-              </p>
-              {project.tags.length > 0 && (
-                <ul className="flex flex-wrap gap-2" aria-label="Хештеги">
-                  {project.tags.map((tag) => (
-                    <li key={tag}>
-                      <Link
-                        to={projectsCatalogUrl({ tag })}
-                        title="Показати проєкти з цим хештегом"
-                        className={`${chipClass('muted')} no-underline transition-colors hover:bg-main-faint hover:text-black`}
-                      >
-                        #{tag}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            {/* Відгуки волонтерів і середня оцінка (SCRUM-151): їх залишають лише після
-                завершення, тож до того порожньої картки не показуємо */}
-            {project.status === 'completed' && (
-              <ProjectReviews
-                projectId={project.id}
-                projectTitle={project.title}
-                isParticipant={joinStatus?.status === 'accepted'}
-              />
-            )}
-          </div>
+      <section
+        aria-label="Опис"
+        className="flex flex-col gap-1 md:max-w-[673px]"
+      >
+        <div
+          className={`${boxClass} min-h-[57px] px-2.5 py-1 text-[11px] break-words whitespace-pre-line text-black`}
+        >
+          {project.description || (
+            <span className="text-[#8B99AA]">Опису ще немає</span>
+          )}
         </div>
-      </div>
+        {project.tags.length > 0 && (
+          <ul className="flex flex-wrap gap-x-4 gap-y-1" aria-label="Хештеги">
+            {project.tags.map((tag) => (
+              <li key={tag}>
+                <Link
+                  to={projectsCatalogUrl({ tag })}
+                  title="Показати проєкти з цим хештегом"
+                  className="text-xs text-[#8B99AA] no-underline hover:text-black hover:underline"
+                >
+                  #{tag}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* Відгуки волонтерів і середня оцінка (SCRUM-151) */}
+      <ProjectReviews
+        projectId={project.id}
+        projectTitle={project.title}
+        isParticipant={
+          project.status === 'completed' && joinStatus?.status === 'accepted'
+        }
+      />
+
+      {/* Контакти організації внизу сторінки */}
+      {organization && (
+        <section
+          aria-label="Контакти"
+          className="-mx-3 -mb-4 flex flex-col gap-2 border-t-2 border-info bg-[#DCECFF] px-3 py-3 sm:-mx-4 sm:-mb-6 sm:flex-row sm:items-center sm:gap-3 sm:px-[51px]"
+        >
+          <p className="rounded-[5px] border border-main px-4 text-center text-xs leading-[20px] text-black sm:w-[163px]">
+            Контакти
+          </p>
+          <a
+            href={`mailto:${organization.email}`}
+            className="truncate rounded-[5px] border border-main px-4 text-xs leading-[20px] font-medium text-[#5F6F82] no-underline hover:text-black sm:w-[275px]"
+          >
+            {organization.email}
+          </a>
+          <a
+            href={`tel:${organization.phone}`}
+            className="truncate rounded-[5px] border border-main px-4 text-xs leading-[20px] font-medium text-[#5F6F82] no-underline hover:text-black sm:w-[147px]"
+          >
+            {organization.phone}
+          </a>
+        </section>
+      )}
     </div>
   )
 }
-
-/** Рядок бічної картки: значок, підпис і значення */
-const DetailRow = ({
-  icon: Icon,
-  label,
-  children,
-}: {
-  icon: LucideIcon
-  label: string
-  children: ReactNode
-}) => (
-  <div className="flex items-start gap-3">
-    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-main-light">
-      <Icon aria-hidden="true" className="size-[18px] text-black" />
-    </span>
-    <div className="min-w-0">
-      <dt className="text-xs text-muted-strong">{label}</dt>
-      <dd className="text-sm font-medium break-words text-black">{children}</dd>
-    </div>
-  </div>
-)
 
 export default ProjectViewPage

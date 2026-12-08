@@ -23,32 +23,26 @@ import {
 import { useNowUntil } from '@/hooks/useNowUntil'
 import type { ProjectJoinRequestStatus } from '@/types/project'
 
-/**
- * Класи кнопки й позначок: на всю ширину картки в каталозі (нижчі) і бічної картки
- * на сторінці проєкту. waiting — «Запит очікує» й «Запит відхилено»
- */
+/** Класи кнопки й позначок: маленькі на картці, 185×32 на сторінці проєкту (Figma) */
 const VARIANTS = {
   card: {
-    wrap: 'flex flex-col gap-1.5',
-    pill: 'flex h-9 w-full items-center justify-center gap-1.5 rounded-full text-sm font-medium',
-    waiting: 'bg-main-faint text-muted-strong',
+    pill: 'mx-auto flex items-center gap-1.5 rounded-[5px] px-4 py-1 text-xs',
     button:
-      'flex h-9 w-full cursor-pointer items-center justify-center rounded-full border border-main/40 bg-main-light text-sm font-medium text-black transition-colors hover:bg-main-light-hover',
-    link: 'mx-auto block cursor-pointer text-xs text-muted-strong underline underline-offset-2 hover:text-black disabled:cursor-wait',
-    hint: 'text-center text-xs text-muted-strong',
-    skeleton: 'h-9 w-full animate-pulse rounded-full bg-main-light',
-    icon: 16,
+      'mx-auto block cursor-pointer rounded-[5px] bg-[#B5F291] px-5 py-1 text-center text-xs text-black transition-colors hover:bg-[#a3e47c]',
+    link: 'mx-auto block cursor-pointer text-[10px] text-[#8B99AA] underline hover:text-black disabled:cursor-wait',
+    hint: 'text-center text-[10px] text-[#8B99AA]',
+    skeleton: 'mx-auto h-6 w-28 animate-pulse rounded-[5px] bg-[#C2D4EA]',
+    icon: 14,
   },
   page: {
-    wrap: 'flex flex-col gap-2',
-    pill: 'flex h-11 w-full items-center justify-center gap-2 rounded-full text-sm font-medium',
-    waiting: 'bg-main-light text-muted-cream',
+    pill: 'mx-auto flex h-8 w-full max-w-[185px] items-center justify-center gap-2 rounded-[11px] text-base',
     button:
-      'flex h-11 w-full cursor-pointer items-center justify-center rounded-full bg-main text-sm font-medium text-black transition-colors hover:bg-main-hover',
-    link: 'mx-auto block cursor-pointer text-sm text-muted-strong underline underline-offset-2 hover:text-black disabled:cursor-wait',
-    hint: 'text-center text-xs text-muted-strong',
-    skeleton: 'h-11 w-full animate-pulse rounded-full bg-main-light',
-    icon: 18,
+      'mx-auto block h-8 w-full max-w-[185px] cursor-pointer rounded-[11px] bg-main text-center text-base text-black transition-colors hover:bg-main-hover',
+    link: 'mx-auto block cursor-pointer text-xs text-[#5F6F82] underline hover:text-black disabled:cursor-wait',
+    hint: 'text-center text-xs text-[#5F6F82]',
+    skeleton:
+      'mx-auto h-8 w-full max-w-[185px] animate-pulse rounded-[11px] bg-[#C2D4EA]',
+    icon: 21,
   },
 } as const
 
@@ -75,9 +69,7 @@ export const ProjectJoinAction = ({
   variant = 'card',
 }: ProjectJoinActionProps) => {
   const {
-    wrap: wrapClass,
     pill: pillClass,
-    waiting: waitingClass,
     button: buttonClass,
     link: linkButtonClass,
     hint: hintClass,
@@ -158,7 +150,7 @@ export const ProjectJoinAction = ({
             <p
               data-testid="project-join"
               data-state="pending"
-              className={`${pillClass} ${waitingClass}`}
+              className={`${pillClass} bg-[#C2D4EA] text-[#8B99AA]`}
             >
               <img src={clockIcon} alt="" width={iconSize} height={iconSize} />
               Запит очікує
@@ -172,7 +164,7 @@ export const ProjectJoinAction = ({
             <p
               data-testid="project-join"
               data-state="member"
-              className={`${pillClass} bg-success text-black`}
+              className={`${pillClass} bg-[#B5F291] text-black`}
             >
               <img
                 src={memberCheckIcon}
@@ -205,7 +197,7 @@ export const ProjectJoinAction = ({
             <p
               data-testid="project-join"
               data-state="rejected"
-              className={`${pillClass} ${waitingClass}`}
+              className={`${pillClass} bg-[#C2D4EA] text-[#8B99AA]`}
             >
               Запит відхилено
             </p>
@@ -235,7 +227,7 @@ export const ProjectJoinAction = ({
   })()
 
   return (
-    <div className={wrapClass}>
+    <div className="flex flex-col gap-1">
       {content}
       {isModalOpen && (
         <JoinRequestModal

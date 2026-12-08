@@ -1,6 +1,5 @@
+import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarDays, Clock, MapPin } from 'lucide-react'
-import { chipClass } from '@/components/ui'
 import { ProjectCover } from '@/features/projects/components/ProjectCover'
 import { ProjectJoinAction } from '@/features/projects/components/ProjectJoinAction'
 import {
@@ -30,12 +29,10 @@ const formatHours = (hours: string | null) => {
   return `${value.toLocaleString('uk-UA', { maximumFractionDigits: 2 })} год`
 }
 
-/** Хештег під карткою: тихий текст, що веде до фільтра */
-const tagClass =
-  'cursor-pointer rounded text-xs text-muted-strong no-underline hover:text-black hover:underline focus-visible:outline-2 focus-visible:outline-main'
+const badgeClass = 'rounded-[5px] px-1.5 py-0.5 text-[10px] leading-tight'
 
-/** Сфера проєкту — синя «пігулка», що вмикає фільтр */
-const categoryClass = `${chipClass('info')} cursor-pointer no-underline transition-colors hover:bg-main-light-hover focus-visible:outline-2 focus-visible:outline-main`
+const clickableBadge =
+  'block cursor-pointer no-underline transition-colors hover:brightness-95 focus-visible:outline-2 focus-visible:outline-blue-500'
 
 interface ProjectCardProps {
   project: Project
@@ -63,10 +60,7 @@ interface ProjectCardProps {
   statusLabel?: string
 }
 
-/**
- * Картка проєкту в каталозі, пошуку й на сторінці організації: обкладинка, організація,
- * назва, коли й де, короткий опис, сфери й рівень, хештеги та дія внизу.
- */
+/** Картка проєкту за макетом Figma («Projects section») із бейджами з задачі. */
 export const ProjectCard = ({
   project,
   organizationName,
@@ -80,139 +74,138 @@ export const ProjectCard = ({
   action,
   statusLabel,
 }: ProjectCardProps) => {
+  const [isDescriptionOpen, setIsDescriptionOpen] = useState(false)
+  const descriptionId = useId()
+
   // Точний час бачать лише учасники (R-22), а день події — усі
   const date = formatDay(project.starts_on)
   const hours = formatHours(project.volunteer_hours)
   const location = project.is_online ? 'Онлайн' : cityName
-  const projectUrl = `/projects/${project.id}`
 
   return (
     <article
       data-testid="project-card"
-      className="flex h-full flex-col overflow-hidden rounded-xl border border-main-light bg-white transition-shadow hover:shadow-[0_4px_16px_rgba(15,40,80,0.08)]"
+      className="flex h-full flex-col gap-2 rounded-[5px] border border-main bg-[#DCECFF] p-2"
     >
       <div className="relative">
-        {/* Обкладинка теж веде на проєкт, але для клавіатури досить посилання в назві */}
-        <Link to={projectUrl} tabIndex={-1} aria-hidden="true">
-          <ProjectCover
-            url={project.cover_url}
-            className="aspect-[130/63] border-b border-main-light"
-            iconSize={28}
-            isLazy
-          />
-        </Link>
+        <ProjectCover
+          url={project.cover_url}
+          className="aspect-[130/63]"
+          iconSize={25}
+          isLazy
+        />
         {statusLabel && (
           <span
             data-testid="project-status-badge"
-            className={`${chipClass('plain')} absolute top-2 left-2 font-medium shadow-sm`}
+            className="absolute top-1.5 left-1.5 rounded-[5px] bg-peach px-1.5 py-0.5 text-[11px] font-medium text-black shadow-sm"
           >
             {statusLabel}
           </span>
         )}
       </div>
 
-      <div className="flex flex-1 flex-col gap-3 p-4">
-        <div className="flex flex-col gap-1">
-          {showOrganization && (
-            <Link
-              to={`/organizations/${project.organization_id}`}
-              title="Сторінка організації"
-              className="self-start truncate text-xs text-muted-strong no-underline hover:text-black hover:underline"
-            >
-              {organizationName ?? 'Організація'}
-            </Link>
-          )}
-          <h2 className="text-base leading-snug font-bold break-words text-black">
-            <Link
-              to={projectUrl}
-              className="text-black no-underline hover:text-main hover:underline"
-            >
-              {project.title}
-            </Link>
-          </h2>
-        </div>
+      {showOrganization && (
+        <Link
+          to={`/organizations/${project.organization_id}`}
+          title="Сторінка організації"
+          className="block truncate rounded-[5px] bg-[#F7FBFF] px-2 py-0.5 text-center text-[11px] text-black no-underline transition-colors hover:bg-white hover:underline"
+        >
+          {organizationName ?? 'Організація'}
+        </Link>
+      )}
 
-        {(date || location || hours) && (
-          <ul
-            className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-strong"
-            aria-label="Коли й де"
-          >
-            {date && (
-              <li className="inline-flex items-center gap-1">
-                <CalendarDays aria-hidden="true" className="size-3.5" />
-                {date}
-              </li>
-            )}
-            {location && (
-              <li className="inline-flex items-center gap-1">
-                <MapPin aria-hidden="true" className="size-3.5" />
-                {location}
-              </li>
-            )}
-            {hours && (
-              <li className="inline-flex items-center gap-1">
-                <Clock aria-hidden="true" className="size-3.5" />
-                {hours}
-              </li>
-            )}
-          </ul>
-        )}
+      <h2 className="rounded-[5px] bg-[#F7FBFF] px-2 py-0.5 text-center text-sm font-normal break-words text-black">
+        <Link
+          to={`/projects/${project.id}`}
+          className="text-black no-underline hover:underline"
+        >
+          {project.title}
+        </Link>
+      </h2>
 
-        {/* Повний опис — на сторінці проєкту; тут два рядки, щоб картки були рівні */}
-        {project.description && (
-          <p className="line-clamp-2 text-sm break-words text-muted-strong">
-            {project.description}
-          </p>
-        )}
-
-        <ul className="flex flex-wrap gap-1.5" aria-label="Сфери й вимоги">
-          {categoryNames &&
-            project.categories.map((category) => (
-              <li key={category}>
-                <FilterBadge
-                  className={categoryClass}
-                  label={categoryNames.get(category) ?? category}
-                  title="Показати проєкти цієї сфери"
-                  to={projectsCatalogUrl({ category })}
-                  onClick={onCategoryClick && (() => onCategoryClick(category))}
-                />
-              </li>
-            ))}
-          <li className={chipClass('plain')}>
-            {EXPERIENCE_LABELS[project.experience_level]}
-          </li>
-          {project.is_adult_only && (
-            <li className={`${chipClass('danger')} font-medium`}>18+</li>
-          )}
+      {categoryNames && project.categories.length > 0 && (
+        <ul className="flex flex-wrap gap-1" aria-label="Сфери">
+          {project.categories.map((category) => (
+            <li key={category}>
+              <FilterBadge
+                className={`${badgeClass} bg-main text-black`}
+                label={categoryNames.get(category) ?? category}
+                title="Показати проєкти цієї сфери"
+                to={projectsCatalogUrl({ category })}
+                onClick={onCategoryClick && (() => onCategoryClick(category))}
+              />
+            </li>
+          ))}
         </ul>
+      )}
 
-        {project.tags.length > 0 && (
-          <ul className="flex flex-wrap gap-x-2 gap-y-0.5" aria-label="Теги">
-            {project.tags.map((tag) => (
-              <li key={tag}>
-                <FilterBadge
-                  className={tagClass}
-                  label={`#${tag}`}
-                  title="Показати проєкти з цим хештегом"
-                  to={projectsCatalogUrl({ tag })}
-                  onClick={onTagClick && (() => onTagClick(tag))}
-                />
-              </li>
-            ))}
-          </ul>
+      <ul className="flex flex-wrap gap-1" aria-label="Деталі проєкту">
+        {project.is_adult_only && (
+          <li className={`${badgeClass} bg-peach font-medium text-black`}>
+            18+
+          </li>
         )}
+        <li className={`${badgeClass} bg-info text-black`}>
+          {EXPERIENCE_LABELS[project.experience_level]}
+        </li>
+        {location && (
+          <li className={`${badgeClass} bg-[#F7FBFF] text-black`}>
+            {location}
+          </li>
+        )}
+        {date && (
+          <li className={`${badgeClass} bg-[#F7FBFF] text-black`}>{date}</li>
+        )}
+        {hours && (
+          <li className={`${badgeClass} bg-[#F7FBFF] text-black`}>{hours}</li>
+        )}
+      </ul>
 
-        <div className="mt-auto pt-1">
-          {action ?? (
-            <ProjectJoinAction
-              projectId={project.id}
-              projectTitle={project.title}
-              status={joinStatus}
-              isLoading={isJoinStatusLoading}
-            />
-          )}
-        </div>
+      {project.tags.length > 0 && (
+        <ul className="flex flex-wrap gap-1" aria-label="Теги">
+          {project.tags.map((tag) => (
+            <li key={tag}>
+              <FilterBadge
+                className={`${badgeClass} border border-main bg-[#F7FBFF] text-black`}
+                label={`#${tag}`}
+                title="Показати проєкти з цим хештегом"
+                to={projectsCatalogUrl({ tag })}
+                onClick={onTagClick && (() => onTagClick(tag))}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {/* «Опис» за макетом: невелике посилання праворуч, що розгортає опис */}
+      <div className="mt-auto flex flex-col gap-1">
+        <button
+          type="button"
+          onClick={() => setIsDescriptionOpen((open) => !open)}
+          aria-expanded={isDescriptionOpen}
+          aria-controls={descriptionId}
+          className="ml-auto cursor-pointer border-b border-[#8B99AA] text-[10px] text-[#8B99AA] hover:text-black"
+        >
+          {isDescriptionOpen ? 'Сховати опис' : 'Опис'}
+        </button>
+        <p
+          id={descriptionId}
+          hidden={!isDescriptionOpen}
+          // Висота обмежена, щоб відкритий опис не розтягував увесь ряд сітки
+          className="max-h-32 overflow-y-auto rounded-[5px] bg-[#F7FBFF] px-2 py-1 text-[11px] break-words whitespace-pre-line text-black"
+        >
+          {project.description}
+        </p>
       </div>
+
+      {action ?? (
+        <ProjectJoinAction
+          projectId={project.id}
+          projectTitle={project.title}
+          status={joinStatus}
+          isLoading={isJoinStatusLoading}
+        />
+      )}
     </article>
   )
 }
@@ -221,19 +214,16 @@ export const ProjectCard = ({
 export const ProjectCardSkeleton = () => (
   <div
     aria-hidden="true"
-    className="flex h-full animate-pulse flex-col overflow-hidden rounded-xl border border-main-light bg-white"
+    className="flex h-full animate-pulse flex-col gap-2 rounded-[5px] border border-main bg-[#DCECFF] p-2"
   >
-    <div className="aspect-[130/63] bg-main-light" />
-    <div className="flex flex-1 flex-col gap-3 p-4">
-      <div className="h-3 w-24 rounded-full bg-main-light" />
-      <div className="h-5 w-4/5 rounded-full bg-main-light" />
-      <div className="h-3 w-2/3 rounded-full bg-main-light" />
-      <div className="flex gap-1.5">
-        <div className="h-6 w-16 rounded-full bg-main-light" />
-        <div className="h-6 w-20 rounded-full bg-main-light" />
-      </div>
-      <div className="mt-auto h-9 rounded-full bg-main-light" />
+    <div className="aspect-[130/63] rounded-[5px] bg-[#C2D4EA]" />
+    <div className="h-[18px] rounded-[5px] bg-[#F7FBFF]" />
+    <div className="h-[22px] rounded-[5px] bg-[#F7FBFF]" />
+    <div className="flex gap-1">
+      <div className="h-4 w-14 rounded-[5px] bg-[#F7FBFF]" />
+      <div className="h-4 w-16 rounded-[5px] bg-[#F7FBFF]" />
     </div>
+    <div className="mx-auto mt-auto h-6 w-28 rounded-[5px] bg-[#B5F291]/60" />
   </div>
 )
 
@@ -254,11 +244,16 @@ const FilterBadge = ({
   onClick,
 }: FilterBadgeProps) =>
   onClick ? (
-    <button type="button" onClick={onClick} title={title} className={className}>
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      className={`${className} ${clickableBadge}`}
+    >
       {label}
     </button>
   ) : (
-    <Link to={to} title={title} className={className}>
+    <Link to={to} title={title} className={`${className} ${clickableBadge}`}>
       {label}
     </Link>
   )

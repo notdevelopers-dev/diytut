@@ -68,10 +68,3 @@ export const SUPPORT_EMAIL = 'diytut-support@googlegroups.com'
 
 /** Скільки триває перевірка організації (REVIEW_TERM бекенду) */
 export const REVIEW_TERM = 'до 3 робочих днів'
-
-/** Перша літера назви для «логотипа» організації: власних логотипів поки немає */
-export const organizationMonogram = (name: string) =>
-  name
-    .replace(/^[^\p{L}\p{N}]+/u, '')
-    .charAt(0)
-    .toUpperCase() || '?'
