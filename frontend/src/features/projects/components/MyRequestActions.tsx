@@ -46,10 +46,10 @@ const formatCountdown = (seconds: number) => {
   return days > 0 ? `${days} д ${clock}` : clock
 }
 
-/** Кнопки дій однакового розміру: текст уміщається й стоїть по центру */
+/** Кнопки дій у рядку заявки: «пігулки», як решта кнопок сайту */
 const actionButton =
-  'mx-auto flex h-7 w-[148px] cursor-pointer items-center justify-center rounded-[5px] text-sm whitespace-nowrap text-black transition-colors'
-const outlineButton = `${actionButton} border border-[#E14848] bg-white hover:bg-[#E14848]/10 disabled:cursor-wait`
+  'flex h-9 cursor-pointer items-center justify-center rounded-full px-4 text-sm font-medium whitespace-nowrap text-black transition-colors'
+const outlineButton = `${actionButton} border border-danger bg-white hover:bg-danger/10 disabled:cursor-wait`
 
 interface MyRequestActionsProps {
   request: MyProjectJoinRequest
@@ -58,7 +58,7 @@ interface MyRequestActionsProps {
 }
 
 /**
- * Дії в рядку «Мої заявки» за макетом Figma: скасувати заявку чи участь, відлік до
+ * Дії в рядку «Мої заявки»: скасувати заявку чи участь, відлік до
  * повторної заявки або «Подати знову». Лише для останньої заявки на проєкт: старіші
  * лишаються історією.
  */
@@ -116,7 +116,7 @@ export const MyRequestActions = ({
       return isAccepted ? (
         <p
           data-testid="my-request-cancel-closed"
-          className="text-center text-xs text-[#5F6F82]"
+          className="max-w-56 text-xs text-muted-strong"
         >
           {CANCEL_CLOSED_TEXT}
         </p>
@@ -156,11 +156,12 @@ export const MyRequestActions = ({
 
   if (reapplyAt > now) {
     return (
-      <div data-testid="my-request-countdown" className="text-center text-sm">
-        <p className="text-xs whitespace-nowrap text-black">
-          Повторна заявка через:
-        </p>
-        <p className="mx-auto mt-0.5 flex h-6 w-fit items-center rounded-[5px] bg-[#C2D4EA] px-3 tabular-nums">
+      <div
+        data-testid="my-request-countdown"
+        className="flex items-center gap-2 text-xs text-muted-strong"
+      >
+        <p className="whitespace-nowrap">Повторна заявка через</p>
+        <p className="flex h-6 items-center rounded-full bg-main-light px-2.5 text-black tabular-nums">
           {formatCountdown(Math.ceil((reapplyAt - now) / 1000))}
         </p>
       </div>
