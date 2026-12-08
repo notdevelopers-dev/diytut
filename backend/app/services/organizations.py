@@ -1,7 +1,7 @@
 from collections.abc import Callable
 
 from fastapi import HTTPException
-from sqlalchemy import ColumnElement, Select, func, or_, select
+from sqlalchemy import ColumnElement, Select, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -348,6 +348,36 @@ async def update_organization(
         if violated_constraint(error) == EDRPOU_UNIQUE:
             raise errors.edrpou_taken() from error
         raise
+
+
+async def delete_organization(db_session: AsyncSession, user_id: int, organization_id: int) -> None:
+    """Видалення відхиленої організації її власником (issue #130), назавжди.
+
+    Лише власник (інакше 403), не учасник — 404, лише в статусі rejected (інакше 409), як і
+    для повторної подачі. Відхилена організація ніколи не була схвалена: розглядають лише
+    pending, а схвалена відхиленою не стає. Тож опублікованих проєктів, заявок, участі й
+    відгуків у неї немає, а учасник лише власник: видаляються чернетки проєктів, членство,
+    ролі й сама організація. Сповіщення її кабінету видаляє каскад, а журнал адміністратора
+    лишається з назвою (organization_id стає NULL).
+    """
+    membership = await get_user_membership(db_session, user_id, organization_id, lock=True)
+    if membership is None:
+        raise errors.membership_not_found(organization_id)
+    if not membership.role.is_owner:
+        raise errors.not_organization_owner()
+    if membership.organization.status != OrgStatusEnum.rejected:
+        raise errors.organization_not_rejected()
+
+    # Залежні записи першими: зовнішні ключі на організацію без каскаду
+    await db_session.execute(delete(Project).where(Project.organization_id == organization_id))
+    await db_session.execute(
+        delete(OrganizationMember).where(OrganizationMember.organization_id == organization_id)
+    )
+    await db_session.execute(
+        delete(OrganizationRole).where(OrganizationRole.organization_id == organization_id)
+    )
+    await db_session.execute(delete(Organization).where(Organization.id == organization_id))
+    await db_session.commit()
 
 
 async def resubmit_organization(

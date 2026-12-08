@@ -356,7 +356,7 @@ def not_organization_owner() -> HTTPException:
     return api_error(
         status.HTTP_403_FORBIDDEN,
         ErrorCode.NOT_ORGANIZATION_OWNER,
-        "Only the organization owner can resubmit it for review",
+        "Only the organization owner can resubmit or delete it",
     )
 
 
@@ -364,7 +364,7 @@ def organization_not_rejected() -> HTTPException:
     return api_error(
         status.HTTP_409_CONFLICT,
         ErrorCode.ORGANIZATION_NOT_REJECTED,
-        "Only a rejected organization can be resubmitted for review",
+        "Only a rejected organization can be resubmitted or deleted",
     )
 
 
