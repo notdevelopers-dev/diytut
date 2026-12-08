@@ -20,7 +20,7 @@ const FOOTER_COLUMNS: { title: string; paths: string[] }[] = [
 const CURRENT_YEAR = new Date().getFullYear()
 
 export const SiteFooter = () => (
-  <footer className="w-full border-t-2 border-info bg-[#DCECFF]">
+  <footer className="w-full border-t-2 border-info bg-main-light">
     <div className="grid grid-cols-1 gap-x-8 gap-y-6 px-8 py-8 min-[400px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-[repeat(4,minmax(0,1fr))_max-content]">
       {FOOTER_COLUMNS.map((column) => (
         <nav
@@ -28,9 +28,7 @@ export const SiteFooter = () => (
           aria-label={column.title}
           className="flex flex-col gap-2"
         >
-          <h2 className="text-base font-medium text-[#8B99AA]">
-            {column.title}
-          </h2>
+          <h2 className="text-base font-medium text-muted">{column.title}</h2>
           <ul className="flex flex-col gap-1.5">
             {column.paths.map((path) => (
               <li key={path}>
@@ -47,7 +45,7 @@ export const SiteFooter = () => (
       ))}
 
       <div className="flex flex-col gap-2">
-        <h2 className="text-base font-medium text-[#8B99AA]">Зв’язок</h2>
+        <h2 className="text-base font-medium text-muted">Зв’язок</h2>
         <a
           href={`mailto:${SUPPORT_EMAIL}`}
           className="text-sm break-words text-[#5F6F82] no-underline transition-colors hover:text-main"

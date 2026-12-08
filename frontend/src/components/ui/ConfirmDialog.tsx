@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useEffectEvent, useId, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -36,14 +36,17 @@ export const ConfirmDialog = ({
   const id = useId()
   const cancelRef = useRef<HTMLButtonElement>(null)
 
+  const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key === 'Escape' && !isPending) onCancel()
+  })
+  // Лише при відкритті: батьки передають onCancel новою функцією щоразу, і з нею в
+  // залежностях фокус стрибав би на «Скасувати» з кожним їхнім рендером
   useEffect(() => {
     cancelRef.current?.focus()
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isPending) onCancel()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [isPending, onCancel])
+    const listener = (e: KeyboardEvent) => onKeyDown(e)
+    document.addEventListener('keydown', listener)
+    return () => document.removeEventListener('keydown', listener)
+  }, [])
 
   return createPortal(
     <div
@@ -84,9 +87,7 @@ export const ConfirmDialog = ({
             onClick={onConfirm}
             disabled={isPending}
             className={`h-8 cursor-pointer rounded-[5px] px-4 text-sm whitespace-nowrap hover:brightness-95 disabled:cursor-wait disabled:opacity-60 ${
-              tone === 'danger'
-                ? 'bg-[#E14848] text-white'
-                : 'bg-main text-black'
+              tone === 'danger' ? 'bg-danger text-white' : 'bg-main text-black'
             }`}
           >
             {isPending && pendingLabel ? pendingLabel : confirmLabel}

@@ -2,7 +2,8 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import searchIcon from '@/assets/icons/menu/search.svg'
-import { SEARCH_MAX_LENGTH } from '@/features/organizations/api'
+import { parseSearchQuery } from '@/features/projects/hooks'
+import { SEARCH_MAX_LENGTH, withSearchQuery } from '@/lib/search'
 
 /** Запит із адреси сторінки результатів; на інших сторінках — null */
 const searchPageQuery = ({
@@ -40,9 +41,9 @@ export const HeaderSearch = ({ className = '' }: { className?: string }) => {
       void navigate('/projects')
       return
     }
-    const params = new URLSearchParams({ q }).toString()
-    const onlyTags = q.split(/\s+/).every((word) => word.startsWith('#'))
-    void navigate(onlyTags ? `/projects?${params}` : `/search?${params}`)
+    const { search, tags } = parseSearchQuery(q)
+    const onlyTags = search === '' && tags.length > 0
+    void navigate(withSearchQuery(onlyTags ? '/projects' : '/search', q))
   }
 
   return (

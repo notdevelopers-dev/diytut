@@ -16,9 +16,6 @@ import type {
   OrganizationMembership,
 } from '@/types/organization'
 
-/** Найдовший запит пошуку, який приймає бекенд (Query max_length) */
-export const SEARCH_MAX_LENGTH = 200
-
 export interface FetchOrganizationsParams {
   city_id?: number | null
   /** Пошук за назвою й описом (без урахування регістру) */

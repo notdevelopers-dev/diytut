@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { inputClass } from '@/components/ui/formStyles'
 import { CityCombobox } from '@/features/cities/components/CityCombobox'
@@ -11,12 +11,12 @@ import {
   ORGANIZATIONS_PAGE_SIZE,
   useOrganizations,
 } from '@/features/organizations/hooks'
-import { SEARCH_MAX_LENGTH } from '@/features/organizations/api'
 import { useDebounce } from '@/hooks/useDebounce'
 import {
-  OWN_FILTERS_UPDATE,
   useFiltersRemountKey,
+  useWriteFiltersToUrl,
 } from '@/hooks/useFiltersRemountKey'
+import { SEARCH_MAX_LENGTH } from '@/lib/search'
 
 /**
  * Пошук каталог дописує в адресу (/organizations?q=…): так на нього веде сторінка
@@ -28,7 +28,7 @@ export const OrganizationsCatalogPage = () => {
 }
 
 const OrganizationsCatalog = () => {
-  const [searchParams, setSearchParams] = useSearchParams()
+  const [searchParams] = useSearchParams()
   const [searchInput, setSearchInput] = useState(() =>
     (searchParams.get('q') ?? '').slice(0, SEARCH_MAX_LENGTH),
   )
@@ -39,14 +39,7 @@ const OrganizationsCatalog = () => {
   const filtersSearch = query
     ? new URLSearchParams({ q: query }).toString()
     : ''
-  useEffect(() => {
-    if (filtersSearch !== searchParams.toString()) {
-      setSearchParams(filtersSearch, {
-        replace: true,
-        state: OWN_FILTERS_UPDATE,
-      })
-    }
-  }, [filtersSearch, searchParams, setSearchParams])
+  useWriteFiltersToUrl(filtersSearch)
 
   const { cities, isLoading: isCitiesLoading, error: citiesError } = useCities()
   const {
@@ -158,7 +151,7 @@ const OrganizationsCatalog = () => {
       ) : !isLoading && organizations.length === 0 ? (
         <div
           data-testid="empty-state"
-          className="rounded-[5px] border border-main bg-[#DCECFF] p-10 text-center"
+          className="rounded-[5px] border border-main bg-main-light p-10 text-center"
         >
           <p className="mb-1 text-base font-bold text-black">
             Організацій не знайдено
