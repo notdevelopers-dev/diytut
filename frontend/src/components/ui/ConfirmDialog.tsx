@@ -1,10 +1,14 @@
 import { useEffect, useId, useRef } from 'react'
 import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 /**
  * Підтвердження дії у стилі сайту замість системного window.confirm: біла картка
  * в блакитній рамці, кнопки «Скасувати» й дії. Закривається Escape, кліком поза
  * вікном і «Скасувати» (поки дія не виконується).
+ *
+ * Вікно рендериться в body: інакше воно успадковує стилі місця, звідки його відкрили
+ * (у «Моїх заявках» — центрування з клітинки таблиці).
  */
 export const ConfirmDialog = ({
   title,
@@ -41,7 +45,7 @@ export const ConfirmDialog = ({
     return () => document.removeEventListener('keydown', onKey)
   }, [isPending, onCancel])
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4 backdrop-blur-xs"
       onClick={(e) => {
@@ -53,7 +57,7 @@ export const ConfirmDialog = ({
         aria-modal="true"
         aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-text`}
-        className="flex w-full max-w-[420px] flex-col gap-4 rounded-[5px] border border-main bg-white p-5 shadow-xl"
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-[460px] flex-col gap-4 overflow-y-auto rounded-[5px] border border-main bg-white p-5 text-left shadow-xl"
       >
         <h2 id={`${id}-title`} className="text-xl font-normal text-black">
           {title}
@@ -61,13 +65,17 @@ export const ConfirmDialog = ({
         <div id={`${id}-text`} className="text-sm text-black">
           {children}
         </div>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        {/*
+          Підписи не переносяться: кнопка має сталу висоту, і другий рядок обрізався б.
+          Якщо обидві не влазять в один рядок, дія переходить вище, як на телефоні
+        */}
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap-reverse sm:justify-end">
           <button
             ref={cancelRef}
             type="button"
             onClick={onCancel}
             disabled={isPending}
-            className="h-8 cursor-pointer rounded-[5px] border border-main bg-white px-4 text-sm text-black hover:bg-[#F3F8FF] disabled:cursor-not-allowed disabled:opacity-60"
+            className="h-8 cursor-pointer rounded-[5px] border border-main bg-white px-4 text-sm whitespace-nowrap text-black hover:bg-[#F3F8FF] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {cancelLabel}
           </button>
@@ -75,7 +83,7 @@ export const ConfirmDialog = ({
             type="button"
             onClick={onConfirm}
             disabled={isPending}
-            className={`h-8 cursor-pointer rounded-[5px] px-4 text-sm hover:brightness-95 disabled:cursor-wait disabled:opacity-60 ${
+            className={`h-8 cursor-pointer rounded-[5px] px-4 text-sm whitespace-nowrap hover:brightness-95 disabled:cursor-wait disabled:opacity-60 ${
               tone === 'danger'
                 ? 'bg-[#E14848] text-white'
                 : 'bg-main text-black'
@@ -85,6 +93,7 @@ export const ConfirmDialog = ({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
