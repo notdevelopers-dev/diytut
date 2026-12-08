@@ -1,6 +1,12 @@
 import { useMemo } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { ArrowRight } from 'lucide-react'
+import {
+  PageHeader,
+  pageContainerClass,
+  pageHeaderMutedClass,
+} from '@/components/ui'
 import { useCities } from '@/features/cities/hooks'
 import { SEARCH_MAX_LENGTH } from '@/features/organizations/api'
 import {
@@ -24,7 +30,7 @@ import { pluralUk } from '@/lib/plural'
 /** Скільки результатів кожного виду показуємо тут; решта — у каталозі за посиланням */
 const PREVIEW_SIZE = 6
 
-const gridClass = 'grid grid-cols-2 gap-4 md:grid-cols-3'
+const gridClass = 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3'
 
 /** Розділ результатів: заголовок із кількістю, вміст і посилання на весь список */
 const ResultsSection = ({
@@ -41,20 +47,30 @@ const ResultsSection = ({
   moreLink?: { to: string; label: string }
   children: ReactNode
 }) => (
-  <section aria-labelledby={id} className="mb-8" data-testid={id}>
-    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-      <h2 id={id} className="text-xl font-normal text-black">
+  <section
+    aria-labelledby={id}
+    className="flex flex-col gap-3"
+    data-testid={id}
+  >
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <h2
+        id={id}
+        className="flex items-center gap-2 text-xl font-bold text-black"
+      >
         {title}
         {total !== undefined && (
-          <span className="ml-2 text-base text-black/60">({total})</span>
+          <span className="rounded-full bg-main-light px-2.5 py-0.5 text-sm font-medium">
+            {total}
+          </span>
         )}
       </h2>
       {moreLink && (
         <Link
           to={moreLink.to}
-          className="text-sm text-primary underline underline-offset-2 hover:no-underline"
+          className="inline-flex items-center gap-1 text-sm font-medium text-black no-underline hover:text-main hover:underline"
         >
-          {moreLink.label} →
+          {moreLink.label}
+          <ArrowRight aria-hidden="true" className="size-4" />
         </Link>
       )}
     </div>
@@ -62,8 +78,9 @@ const ResultsSection = ({
   </section>
 )
 
+/** Тихе повідомлення замість порожнього списку: без рамки «коробки в коробці» */
 const Notice = ({ children }: { children: ReactNode }) => (
-  <p className="rounded-[5px] border border-main bg-main-light px-4 py-3 text-sm text-black">
+  <p className="rounded-xl border border-dashed border-main-border px-4 py-3 text-sm text-muted-strong">
     {children}
   </p>
 )
@@ -77,13 +94,13 @@ const ErrorNotice = ({
 }) => (
   <div
     role="alert"
-    className="flex flex-wrap items-center gap-3 rounded-[5px] border border-danger/40 bg-danger/5 px-4 py-3 text-sm text-black"
+    className="flex flex-wrap items-center gap-3 rounded-xl border border-danger/40 bg-white px-4 py-3 text-sm text-black"
   >
     <span>Не вдалося завантажити {what}.</span>
     <button
       type="button"
       onClick={onRetry}
-      className="cursor-pointer rounded-[5px] bg-main px-3 py-1 text-sm text-black hover:bg-main-hover"
+      className="h-8 cursor-pointer rounded-full bg-main px-4 text-sm font-medium text-black hover:bg-main-hover"
     >
       Спробувати знову
     </button>
@@ -233,24 +250,22 @@ export const SearchPage = () => {
   const isEmpty = search === '' && tags.length === 0
 
   return (
-    <div
-      data-testid="search-page"
-      className="mx-auto w-full max-w-5xl px-3 py-4 sm:px-4 sm:py-6"
-    >
-      <h1 className="mx-auto mb-2 w-full max-w-[569px] rounded-[5px] bg-main py-0.5 text-center text-2xl font-normal text-black">
-        Пошук
-      </h1>
-
-      {isEmpty ? (
-        <p className="mt-6 text-center text-sm text-black/70">
-          Введіть запит у поле пошуку вгорі: шукаємо серед проєктів і
-          організацій. Можна шукати й за хештегом, напр. «#толока».
-        </p>
-      ) : (
-        <>
-          <p className="mb-6 text-center text-sm break-words text-black/70">
-            Результати за запитом «{query}»
+    <div data-testid="search-page" className="pb-10">
+      <PageHeader>
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-bold text-black sm:text-3xl">
+            {isEmpty ? 'Пошук' : 'Результати пошуку'}
+          </h1>
+          <p className={`text-sm break-words ${pageHeaderMutedClass}`}>
+            {isEmpty
+              ? 'Введіть запит у поле пошуку вгорі: шукаємо серед проєктів і організацій. Можна шукати й за хештегом, напр. «#толока».'
+              : `За запитом «${query}» серед проєктів і організацій`}
           </p>
+        </div>
+      </PageHeader>
+
+      {!isEmpty && (
+        <div className={`${pageContainerClass} mt-6 flex flex-col gap-8`}>
           <ProjectResults query={query} />
           {search ? (
             <OrganizationResults search={search} />
@@ -268,7 +283,7 @@ export const SearchPage = () => {
               </ResultsSection>
             )
           )}
-        </>
+        </div>
       )}
     </div>
   )

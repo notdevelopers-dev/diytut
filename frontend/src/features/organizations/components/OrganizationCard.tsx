@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { ArrowRight, MapPin } from 'lucide-react'
 import type { OrganizationListItem } from '@/types/organization'
 
 interface OrganizationCardProps {
@@ -6,41 +7,63 @@ interface OrganizationCardProps {
   cityName?: string
 }
 
-/** Картка організації в каталозі за макетом Figma («Organisation section»). */
+/** Перша літера назви для «логотипа»: власних логотипів організації поки не мають */
+const monogram = (name: string) =>
+  name
+    .replace(/^[^\p{L}\p{N}]+/u, '')
+    .charAt(0)
+    .toUpperCase() || '?'
+
+/**
+ * Картка організації в каталозі й пошуку: літера-логотип, назва, місто й початок опису.
+ * Уся картка клікабельна через посилання в назві (його ::after накриває картку)
+ */
 export const OrganizationCard = ({
   organization,
   cityName,
 }: OrganizationCardProps) => (
   <article
     data-testid="organization-card"
-    className="flex h-full flex-col gap-2 rounded-[5px] border border-main bg-[#DCECFF] p-3 sm:p-[15px]"
+    className="relative flex h-full flex-col gap-3 rounded-xl border border-main-light bg-white p-4 transition-shadow focus-within:ring-2 focus-within:ring-main/40 hover:shadow-[0_4px_16px_rgba(15,40,80,0.08)] sm:p-5"
   >
-    <h2 className="rounded-[5px] bg-[#F7FBFF] px-2 py-0.5 text-sm font-normal break-words text-black sm:text-center sm:text-base">
-      {organization.name}
-    </h2>
-
-    <p className="mx-0 truncate rounded-[5px] bg-[#F7FBFF] px-2 text-center text-[10px] text-black sm:mx-[17px]">
-      {cityName ?? 'Місто не вказано'}
-    </p>
-
-    {/* Обрізаємо внутрішній текст, а не саму рамку: рамка розтягується до висоти
-        сусідніх карток, і тоді з-під «…» виглядав би шматок наступного рядка */}
-    <div className="mt-2 min-h-[81px] flex-1 rounded-[5px] bg-[#F7FBFF] px-1.5 py-1">
-      <p
-        className={`line-clamp-5 text-[10px] break-words ${
-          organization.description ? 'text-black' : 'text-black/50'
-        }`}
+    <div className="flex items-center gap-3">
+      <span
+        aria-hidden="true"
+        className="flex size-11 shrink-0 items-center justify-center rounded-full bg-main-light text-lg font-bold text-black"
       >
-        {organization.description || 'Опис відсутній'}
-      </p>
+        {monogram(organization.name)}
+      </span>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <h2 className="text-base leading-snug font-bold break-words text-black">
+          <Link
+            to={`/organizations/${organization.id}`}
+            className="text-black no-underline after:absolute after:inset-0 after:rounded-xl hover:text-main focus-visible:outline-none"
+          >
+            {organization.name}
+          </Link>
+        </h2>
+        <span className="inline-flex items-center gap-1 text-xs text-muted-strong">
+          <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
+          {cityName ?? 'Місто не вказано'}
+        </span>
+      </div>
     </div>
 
-    <Link
-      to={`/organizations/${organization.id}`}
-      className="mt-2 block rounded-[5px] bg-[#B5F291] py-0.5 text-center text-xs text-black no-underline transition-colors hover:bg-[#a3e47c] sm:text-[15px]"
+    <p
+      className={`line-clamp-3 flex-1 text-sm break-words ${
+        organization.description ? 'text-muted-strong' : 'text-muted'
+      }`}
+    >
+      {organization.description || 'Організація ще не додала опису.'}
+    </p>
+
+    <span
+      aria-hidden="true"
+      className="inline-flex items-center gap-1 text-sm font-medium text-black"
     >
       Переглянути
-    </Link>
+      <ArrowRight className="size-4" />
+    </span>
   </article>
 )
 
@@ -48,11 +71,17 @@ export const OrganizationCard = ({
 export const OrganizationCardSkeleton = () => (
   <div
     aria-hidden="true"
-    className="flex h-full animate-pulse flex-col gap-2 rounded-[5px] border border-main bg-[#DCECFF] p-3 sm:p-[15px]"
+    className="flex h-full animate-pulse flex-col gap-3 rounded-xl border border-main-light bg-white p-4 sm:p-5"
   >
-    <div className="h-[21px] rounded-[5px] bg-[#F7FBFF]" />
-    <div className="mx-0 h-[11px] rounded-[5px] bg-[#F7FBFF] sm:mx-[17px]" />
-    <div className="mt-2 h-[81px] rounded-[5px] bg-[#F7FBFF]" />
-    <div className="mt-2 h-[22px] rounded-[5px] bg-[#B5F291]/60" />
+    <div className="flex items-center gap-3">
+      <div className="size-11 rounded-full bg-main-light" />
+      <div className="flex flex-1 flex-col gap-1.5">
+        <div className="h-4 w-3/4 rounded-full bg-main-light" />
+        <div className="h-3 w-1/3 rounded-full bg-main-light" />
+      </div>
+    </div>
+    <div className="h-3 rounded-full bg-main-light" />
+    <div className="h-3 w-5/6 rounded-full bg-main-light" />
+    <div className="h-4 w-24 rounded-full bg-main-light" />
   </div>
 )
