@@ -1,18 +1,12 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight, MapPin } from 'lucide-react'
+import { organizationMonogram } from '@/features/organizations/utils'
 import type { OrganizationListItem } from '@/types/organization'
 
 interface OrganizationCardProps {
   organization: OrganizationListItem
   cityName?: string
 }
-
-/** Перша літера назви для «логотипа»: власних логотипів організації поки не мають */
-const monogram = (name: string) =>
-  name
-    .replace(/^[^\p{L}\p{N}]+/u, '')
-    .charAt(0)
-    .toUpperCase() || '?'
 
 /**
  * Картка організації в каталозі й пошуку: літера-логотип, назва, місто й початок опису.
@@ -31,7 +25,7 @@ export const OrganizationCard = ({
         aria-hidden="true"
         className="flex size-11 shrink-0 items-center justify-center rounded-full bg-main-light text-lg font-bold text-black"
       >
-        {monogram(organization.name)}
+        {organizationMonogram(organization.name)}
       </span>
       <div className="flex min-w-0 flex-col gap-0.5">
         <h2 className="text-base leading-snug font-bold break-words text-black">

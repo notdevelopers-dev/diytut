@@ -1,7 +1,18 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Plus, Star } from 'lucide-react'
+import { BadgeCheck, Mail, MapPin, Phone, Plus, Star } from 'lucide-react'
 import { useToast } from '@/components/feedback'
+import {
+  actionButtonClass,
+  Breadcrumbs,
+  cardClass,
+  cardTitleClass,
+  chipClass,
+  EmptyNote,
+  PageHeader,
+  pageContainerClass,
+  StatTile,
+} from '@/components/ui'
 import { useAuth } from '@/features/auth/hooks'
 import { useCities } from '@/features/cities/hooks'
 import { JoinButton } from '@/features/organizations/components/JoinButton'
@@ -15,16 +26,27 @@ import {
   useOrganization,
 } from '@/features/organizations/hooks'
 import { formatRating, reviewsLabel } from '@/features/organizations/reviews'
-import { canManageProjects } from '@/features/organizations/utils'
+import {
+  canManageProjects,
+  organizationMonogram,
+} from '@/features/organizations/utils'
 import { ProjectCard } from '@/features/projects/components/ProjectCard'
 import {
   useCategories,
   useMyProjectRequestStatuses,
 } from '@/features/projects/hooks'
+import { formatHoursValue } from '@/features/users/level'
 import { setActiveOrganization } from '@/features/users/profileMode'
 import { getErrorStatus } from '@/lib/errors'
 
-/** Публічна сторінка організації за макетом Figma («Public org page»). */
+/** Рядок контактів у бічній картці: іконка й значення */
+const contactRowClass =
+  'flex min-w-0 items-center gap-2.5 text-sm break-all text-black no-underline hover:text-main hover:underline'
+
+/**
+ * Публічна сторінка організації: шапка з назвою, перевіркою, оцінкою й вступом; опис і
+ * бічна картка з контактами й цифрами; далі проєкти й відгуки на всю ширину.
+ */
 export const OrganizationViewPage = () => {
   const { id } = useParams()
   const organizationId = Number(id)
@@ -51,8 +73,17 @@ export const OrganizationViewPage = () => {
   const canHaveRequests = isAuthenticated && isProfileComplete
   const { data: memberships, isLoading: isMembershipsLoading } =
     useMyOrganizations(canHaveRequests)
+  const isMember = memberships?.some((m) => m.id === organizationId) ?? false
+  // Учасникові стан заявки не потрібен: бекенд відповів би 404, бо заявки він міг і не
+  // подавати (власник, що створив організацію)
   const { data: joinRequest, isLoading: isJoinRequestLoading } =
-    useMyJoinRequest(organizationId, canHaveRequests && Boolean(organization))
+    useMyJoinRequest(
+      organizationId,
+      canHaveRequests &&
+        Boolean(organization) &&
+        memberships !== undefined &&
+        !isMember,
+    )
   const createJoinRequest = useCreateJoinRequest(organizationId)
   const projectJoinStatuses = useMyProjectRequestStatuses(
     organization?.projects.map((project) => project.id) ?? [],
@@ -76,7 +107,7 @@ export const OrganizationViewPage = () => {
   const joinState: JoinState = (() => {
     // Кеш попереднього користувача не показуємо тому, хто вийшов
     if (!canHaveRequests) return 'default'
-    if (memberships?.some((m) => m.id === organizationId)) return 'member'
+    if (isMember) return 'member'
     switch (joinRequest?.status) {
       case 'pending':
         return 'pending'
@@ -118,12 +149,19 @@ export const OrganizationViewPage = () => {
 
   if (isLoading) {
     return (
-      <div
-        aria-busy="true"
-        className="mx-auto w-full max-w-5xl animate-pulse px-3 py-4 sm:px-4 sm:py-6"
-      >
-        <div className="mx-auto mb-5 h-12 w-full max-w-[405px] rounded-[11px] bg-[#DCECFF]" />
-        <div className="h-16 rounded-[5px] bg-[#DCECFF]" />
+      <div aria-busy="true" className="animate-pulse pb-10">
+        <PageHeader>
+          <div className="flex items-center gap-4">
+            <div className="size-16 rounded-full bg-white/70" />
+            <div className="flex flex-col gap-2">
+              <div className="h-8 w-64 rounded-full bg-white/70" />
+              <div className="h-5 w-40 rounded-full bg-white/70" />
+            </div>
+          </div>
+        </PageHeader>
+        <div className={`${pageContainerClass} mt-5`}>
+          <div className="h-40 rounded-xl bg-white" />
+        </div>
       </div>
     )
   }
@@ -131,110 +169,111 @@ export const OrganizationViewPage = () => {
   if (error || !organization) {
     const notFound = getErrorStatus(error) === 404 || !organizationId
     return (
-      <div className="mx-auto w-full max-w-5xl px-3 py-8 sm:px-4">
+      <div className={`${pageContainerClass} py-8`}>
         <div
           data-testid={notFound ? 'not-found-state' : 'error-state'}
-          className={`rounded-[5px] border p-8 text-center ${
-            notFound ? 'border-main bg-[#DCECFF]' : 'border-red-300 bg-red-50'
-          }`}
+          className={cardClass}
         >
-          <p className="mb-1 text-base font-bold text-black">
-            {notFound
-              ? 'Організацію не знайдено'
-              : 'Не вдалося завантажити організацію'}
-          </p>
-          <p className="mb-4 text-sm text-black/70">
-            {notFound
-              ? 'Можливо, її ще не перевірено або посилання застаріло.'
-              : 'Перевірте з’єднання й спробуйте ще раз.'}
-          </p>
-          {notFound ? (
-            <Link
-              to="/organizations"
-              className="inline-block rounded-[5px] bg-main px-4 py-2 text-sm text-black no-underline hover:bg-main-hover"
-            >
-              До каталогу організацій
-            </Link>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void refetch()}
-              className="cursor-pointer rounded-[5px] bg-main px-4 py-2 text-sm text-black hover:bg-main-hover"
-            >
-              Спробувати знову
-            </button>
-          )}
+          <EmptyNote
+            title={
+              notFound
+                ? 'Організацію не знайдено'
+                : 'Не вдалося завантажити організацію'
+            }
+            text={
+              notFound
+                ? 'Можливо, її ще не перевірено або посилання застаріло.'
+                : 'Перевірте з’єднання й спробуйте ще раз.'
+            }
+          >
+            {notFound ? (
+              <Link
+                to="/organizations"
+                className={`${actionButtonClass.primary} mt-2`}
+              >
+                До каталогу організацій
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void refetch()}
+                className={`${actionButtonClass.primary} mt-2`}
+              >
+                Спробувати знову
+              </button>
+            )}
+          </EmptyNote>
         </div>
       </div>
     )
   }
 
   const cityName = cityNames.get(organization.city_id)
+  const hasRating =
+    organization.average_rating !== null && organization.reviews_count > 0
 
   return (
-    <div
-      data-testid="organization-view-page"
-      className="mx-auto w-full max-w-5xl px-3 py-4 sm:px-4 sm:py-6"
-    >
-      {/* Профіль: назва, перевірка, місто, опис і кнопка вступу */}
-      <section aria-labelledby="organization-name">
-        <div className="mx-auto mb-4 w-full max-w-[405px] text-center">
-          <h1
-            id="organization-name"
-            className="rounded-[11px] border border-[#DCECFF] px-4 py-1.5 font-head text-2xl font-normal break-words text-black"
-          >
-            {organization.name}
-          </h1>
-          <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5">
-            {/* Сторінку бачать лише схвалені організації, тож статус завжди «перевірена» */}
-            <p className="inline-flex items-center gap-1 rounded-[5px] bg-[#B5F291] px-2 py-0.5 text-[11px] text-black">
-              ✓ Перевірена організація
-            </p>
-            {/* Без відгуків оцінки не показуємо: нуль виглядав би як погана оцінка */}
-            {organization.average_rating !== null &&
-              organization.reviews_count > 0 && (
-                <a
-                  href="#organization-reviews"
-                  data-testid="organization-rating"
-                  className="inline-flex items-center gap-1 rounded-[5px] border border-[#DCECFF] bg-white px-2 py-0.5 text-[11px] text-black no-underline hover:border-main"
-                >
-                  <Star
-                    aria-hidden="true"
-                    width={11}
-                    height={11}
-                    className="fill-[#F8B26C] text-[#F8B26C]"
-                  />
-                  {formatRating(organization.average_rating)} ·{' '}
-                  {reviewsLabel(organization.reviews_count)}
-                </a>
-              )}
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-8">
-          <div className="flex flex-col gap-3 sm:w-[192px] sm:shrink-0">
-            <p className="rounded-[5px] border border-[#DCECFF] px-2 text-center text-[11px] text-black">
-              {cityName ?? 'Місто не вказано'}
-            </p>
-            <div className="hidden sm:block">
-              <JoinButton
-                state={joinState}
-                isLoading={isJoinStateLoading}
-                onClick={handleJoinClick}
-              />
+    <div data-testid="organization-view-page" className="pb-10">
+      <PageHeader>
+        <Breadcrumbs
+          items={[{ label: 'Усі організації', to: '/organizations' }]}
+        />
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="flex min-w-0 items-center gap-4">
+            <span
+              aria-hidden="true"
+              className="flex size-16 shrink-0 items-center justify-center rounded-full border border-info bg-white text-2xl font-bold text-black"
+            >
+              {organizationMonogram(organization.name)}
+            </span>
+            <div className="flex min-w-0 flex-col gap-2">
+              <h1
+                id="organization-name"
+                className="text-2xl leading-tight font-bold break-words text-black sm:text-3xl"
+              >
+                {organization.name}
+              </h1>
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Сторінку бачать лише схвалені організації, тож статус завжди «перевірена» */}
+                <span className={chipClass('success')}>
+                  <BadgeCheck aria-hidden="true" className="size-3.5" />
+                  Перевірена організація
+                </span>
+                {/* Без відгуків оцінки не показуємо: нуль виглядав би як погана оцінка */}
+                {hasRating && (
+                  <a
+                    href="#organization-reviews"
+                    data-testid="organization-rating"
+                    className={`${chipClass('plain')} no-underline hover:border-main`}
+                  >
+                    <Star
+                      aria-hidden="true"
+                      className="size-3.5 fill-[#F8B26C] text-[#F8B26C]"
+                    />
+                    {formatRating(organization.average_rating ?? 0)} ·{' '}
+                    {reviewsLabel(organization.reviews_count)}
+                  </a>
+                )}
+                <span className={chipClass('plain')}>
+                  <MapPin aria-hidden="true" className="size-3.5" />
+                  {cityName ?? 'Місто не вказано'}
+                </span>
+              </div>
             </div>
           </div>
-
-          <p
-            className={`min-h-[57px] flex-1 rounded-[5px] border border-[#DCECFF] px-2.5 py-1 text-xs break-words whitespace-pre-line ${
-              organization.description ? 'text-black' : 'text-black/50'
-            }`}
-          >
-            {organization.description || 'Опис відсутній'}
-          </p>
-
-          {/* На мобільному кнопка під описом, праворуч — як у макеті */}
-          <div className="self-end sm:hidden">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {/* Створювати проєкти може учасник з правом manage_projects у цій організації */}
+            {canCreateProject && (
+              <Link
+                to="/organization/projects/create"
+                onClick={() => setActiveOrganization(organizationId)}
+                data-testid="create-project-link"
+                className={`${actionButtonClass.secondary} h-11`}
+              >
+                <Plus aria-hidden="true" className="size-4" />
+                Створити проєкт
+              </Link>
+            )}
             <JoinButton
               state={joinState}
               isLoading={isJoinStateLoading}
@@ -242,92 +281,140 @@ export const OrganizationViewPage = () => {
             />
           </div>
         </div>
-      </section>
+      </PageHeader>
 
-      {/* Проєкти організації */}
-      <section
-        aria-labelledby="organization-projects"
-        className="mt-4 border-t-2 border-[#DCECFF] pt-1"
+      {/* Одна сітка: на телефоні — опис, цифри й контакти, проєкти, відгуки; з lg бічна
+          колонка праворуч на висоту трьох рядів основної */}
+      <div
+        className={`${pageContainerClass} mt-5 grid items-start gap-x-5 gap-y-6 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_340px]`}
       >
-        <h2
-          id="organization-projects"
-          className="mb-6 text-2xl font-normal text-black sm:text-center"
+        <section
+          aria-labelledby="organization-about"
+          className={`${cardClass} lg:col-start-1`}
         >
-          Проєкти
-        </h2>
-
-        {/* Кнопка «Створити проєкт» за макетом Figma: світла плашка з «+» у кружечку */}
-        {canCreateProject && (
-          <div className="mb-4 flex sm:justify-end">
-            <Link
-              to="/organization/projects/create"
-              onClick={() => setActiveOrganization(organizationId)}
-              data-testid="create-project-link"
-              className="inline-flex items-center gap-2 rounded-[5px] bg-[#DCECFF] px-4 py-1.5 text-lg font-normal text-black no-underline transition hover:bg-main/30"
-            >
-              <span
-                aria-hidden="true"
-                className="flex h-5 w-5 items-center justify-center rounded-full bg-main text-white"
-              >
-                <Plus className="h-4 w-4" strokeWidth={3} />
-              </span>
-              Створити проєкт
-            </Link>
-          </div>
-        )}
-
-        {organization.projects.length === 0 ? (
+          <h2 id="organization-about" className={cardTitleClass}>
+            Про організацію
+          </h2>
           <p
-            data-testid="projects-empty"
-            className="rounded-[5px] border border-main bg-[#DCECFF] p-6 text-center text-sm text-black/70"
+            className={`text-sm leading-relaxed break-words whitespace-pre-line ${
+              organization.description ? 'text-black' : 'text-muted-strong'
+            }`}
           >
-            Організація ще не опублікувала проєктів.
+            {organization.description ||
+              'Організація ще не розповіла про себе.'}
           </p>
-        ) : (
-          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-            {organization.projects.map((project) => (
-              <li key={project.id}>
-                <ProjectCard
-                  project={project}
-                  showOrganization={false}
-                  categoryNames={categoryNames}
-                  joinStatus={projectJoinStatuses.statuses.get(project.id)}
-                  isJoinStatusLoading={projectJoinStatuses.isLoading}
-                  cityName={
-                    project.city_id !== null
-                      ? cityNames.get(project.city_id)
-                      : undefined
-                  }
+        </section>
+
+        <aside className="flex flex-col gap-5 lg:sticky lg:top-4 lg:col-start-2 lg:row-span-3 lg:row-start-1">
+          <section aria-labelledby="organization-numbers" className={cardClass}>
+            <h2 id="organization-numbers" className={cardTitleClass}>
+              У цифрах
+            </h2>
+            <dl className="grid grid-cols-2 gap-2">
+              <StatTile
+                label="Волонтерів"
+                value={organization.volunteers_count}
+              />
+              <StatTile
+                label="Відпрацьовано"
+                value={formatHoursValue(organization.volunteer_hours)}
+              />
+              <StatTile
+                label="Проєктів зараз"
+                value={organization.projects.length}
+              />
+              <StatTile
+                label="Оцінка"
+                value={
+                  hasRating
+                    ? formatRating(organization.average_rating ?? 0)
+                    : '—'
+                }
+                hint={
+                  hasRating
+                    ? reviewsLabel(organization.reviews_count)
+                    : 'Відгуків ще немає'
+                }
+              />
+            </dl>
+          </section>
+
+          <section
+            aria-labelledby="organization-contacts"
+            className={cardClass}
+          >
+            <h2 id="organization-contacts" className={cardTitleClass}>
+              Контакти
+            </h2>
+            <div className="flex flex-col gap-3">
+              <a
+                href={`mailto:${organization.email}`}
+                className={contactRowClass}
+              >
+                <Mail
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-strong"
                 />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+                {organization.email}
+              </a>
+              <a href={`tel:${organization.phone}`} className={contactRowClass}>
+                <Phone
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-strong"
+                />
+                {organization.phone}
+              </a>
+            </div>
+          </section>
+        </aside>
 
-      <OrganizationReviews organizationId={organization.id} />
+        <section
+          aria-labelledby="organization-projects"
+          className="flex min-w-0 flex-col gap-3 lg:col-start-1"
+        >
+          <h2
+            id="organization-projects"
+            className="flex items-center gap-2 text-xl font-bold text-black"
+          >
+            Проєкти
+            <span className="rounded-full bg-main-light px-2.5 py-0.5 text-sm font-medium">
+              {organization.projects.length}
+            </span>
+          </h2>
 
-      {/* Контакти: у макеті смуга внизу сторінки */}
-      <section
-        aria-label="Контакти"
-        className="mt-8 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3"
-      >
-        <p className="rounded-[5px] border border-main bg-[#DCECFF] px-4 py-0.5 text-center text-xs font-medium text-black sm:w-[163px]">
-          Контакти
-        </p>
-        <a
-          href={`mailto:${organization.email}`}
-          className="truncate rounded-[5px] border border-main bg-[#DCECFF] px-4 py-0.5 text-center text-xs font-medium text-black/70 no-underline hover:text-black sm:min-w-[275px]"
-        >
-          {organization.email}
-        </a>
-        <a
-          href={`tel:${organization.phone}`}
-          className="rounded-[5px] border border-main bg-[#DCECFF] px-4 py-0.5 text-center text-xs font-medium text-black/70 no-underline hover:text-black sm:min-w-[147px]"
-        >
-          {organization.phone}
-        </a>
-      </section>
+          {organization.projects.length === 0 ? (
+            <p
+              data-testid="projects-empty"
+              className="rounded-xl border border-dashed border-main-border px-4 py-3 text-sm text-muted-strong"
+            >
+              Організація ще не опублікувала проєктів.
+            </p>
+          ) : (
+            <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {organization.projects.map((project) => (
+                <li key={project.id}>
+                  <ProjectCard
+                    project={project}
+                    showOrganization={false}
+                    categoryNames={categoryNames}
+                    joinStatus={projectJoinStatuses.statuses.get(project.id)}
+                    isJoinStatusLoading={projectJoinStatuses.isLoading}
+                    cityName={
+                      project.city_id !== null
+                        ? cityNames.get(project.city_id)
+                        : undefined
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <div className="min-w-0 lg:col-start-1">
+          <OrganizationReviews organizationId={organization.id} />
+        </div>
+      </div>
 
       {isModalOpen && (
         <JoinRequestModal

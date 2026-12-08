@@ -11,16 +11,16 @@ interface JoinButtonProps {
 }
 
 const base =
-  'flex h-8 w-[185px] items-center justify-center gap-2 rounded-[11px] text-base'
+  'flex h-11 min-w-48 items-center justify-center gap-2 rounded-full px-6 text-sm font-medium'
+
+/** «Запит очікує» й «Запит відхилено»: тихі, на білому, щоб не скидалися на кнопку */
+const waiting = 'border border-main-light bg-white text-muted-strong'
 
 /** Кнопка «Стати учасником» на сторінці організації та її стани після заявки. */
 export const JoinButton = ({ state, isLoading, onClick }: JoinButtonProps) => {
   if (isLoading) {
     return (
-      <div
-        aria-hidden="true"
-        className={`${base} animate-pulse bg-[#C2D4EA]`}
-      />
+      <div aria-hidden="true" className={`${base} animate-pulse bg-white/70`} />
     )
   }
 
@@ -29,9 +29,9 @@ export const JoinButton = ({ state, isLoading, onClick }: JoinButtonProps) => {
       <div
         data-testid="join-state"
         data-state="pending"
-        className={`${base} bg-[#C2D4EA] text-[#8B99AA]`}
+        className={`${base} ${waiting}`}
       >
-        <img src={clockIcon} alt="" width={21} height={21} />
+        <img src={clockIcon} alt="" width={18} height={18} />
         Запит очікує
       </div>
     )
@@ -42,9 +42,9 @@ export const JoinButton = ({ state, isLoading, onClick }: JoinButtonProps) => {
       <div
         data-testid="join-state"
         data-state="member"
-        className={`${base} bg-[#B5F291] text-black`}
+        className={`${base} bg-success text-black`}
       >
-        <img src={memberCheckIcon} alt="" width={24} height={24} />
+        <img src={memberCheckIcon} alt="" width={20} height={20} />
         Ви учасник
       </div>
     )
@@ -54,11 +54,11 @@ export const JoinButton = ({ state, isLoading, onClick }: JoinButtonProps) => {
   // проєктів, тут немає), тож під позначкою — «Подати знову»
   if (state === 'rejected') {
     return (
-      <div className="flex w-[185px] flex-col items-center gap-1">
+      <div className="flex flex-col items-center gap-1">
         <div
           data-testid="join-state"
           data-state="rejected"
-          className={`${base} bg-[#C2D4EA] text-[#8B99AA]`}
+          className={`${base} ${waiting}`}
         >
           Запит відхилено
         </div>
@@ -66,7 +66,7 @@ export const JoinButton = ({ state, isLoading, onClick }: JoinButtonProps) => {
           type="button"
           data-testid="join-reapply"
           onClick={onClick}
-          className="cursor-pointer text-xs text-[#5F6F82] underline hover:text-black"
+          className="cursor-pointer text-sm text-muted-cream underline underline-offset-2 hover:text-black"
         >
           Подати знову
         </button>
