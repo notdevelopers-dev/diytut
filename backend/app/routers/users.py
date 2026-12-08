@@ -95,10 +95,7 @@ async def read_my_projects(
     rows = await list_my_projects(db_session, user_id, which, limit=limit, offset=offset)
     # Усі проєкти тут — ті, де волонтер підтверджений учасник, тож точний час він бачить (R-22)
     return [
-        MyProjectRead.model_validate(
-            {"project": project, "hours": hours}, context={SHOW_DETAILS: True}
-        )
-        for project, hours in rows
+        MyProjectRead.model_validate(row._asdict(), context={SHOW_DETAILS: True}) for row in rows
     ]
 
 

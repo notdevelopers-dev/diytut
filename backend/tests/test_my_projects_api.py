@@ -10,6 +10,8 @@ from app import auth
 from app.models import (
     Attendance,
     City,
+    Feedback,
+    FeedbackTargetEnum,
     JoinRequest,
     JoinRequestStatusEnum,
     JoinRequestTargetEnum,
@@ -144,9 +146,21 @@ def add_request(db, org_id: int):
     return add
 
 
-def add_attendance(db, project_id: int, user_id: int, hours: str) -> None:
+def add_attendance(db, project_id: int, user_id: int, hours: str) -> int:
+    async def create(session) -> int:
+        attendance = Attendance(project_id=project_id, user_id=user_id, hours=Decimal(hours))
+        session.add(attendance)
+        await session.flush()
+        return attendance.id
+
+    return db(create)
+
+
+def add_feedback(db, attendance_id: int, author_id: int, target: FeedbackTargetEnum) -> None:
     async def create(session) -> None:
-        session.add(Attendance(project_id=project_id, user_id=user_id, hours=Decimal(hours)))
+        session.add(
+            Feedback(attendance_id=attendance_id, author_id=author_id, target=target, rating=5)
+        )
 
     db(create)
 
@@ -185,6 +199,8 @@ def test_upcoming_are_accepted_unfinished_projects_nearest_first(
 
     assert ids(items) == [running, sooner, later]
     assert all(item["hours"] is None for item in items)
+    assert all(item["attendance_id"] is None for item in items)
+    assert not any(item["has_project_feedback"] for item in items)
 
 
 def test_completed_projects_with_hours_latest_first(
@@ -210,6 +226,10 @@ def test_completed_projects_with_hours_latest_first(
 
     assert ids(items) == [closed_early, unconfirmed, confirmed, hidden]
     assert [item["hours"] for item in items] == [None, None, "2.50", None]
+    # Підтверджена участь — лише в confirmed: за нею залишають відгук про проєкт
+    attendance_ids = [item["attendance_id"] for item in items]
+    assert attendance_ids[2] is not None
+    assert attendance_ids[:2] == [None, None] and attendance_ids[3] is None
     # Статус з урахуванням часу: опублікований проєкт, подія якого минула, уже завершений
     statuses = [item["project"]["status"] for item in items]
     assert statuses == ["completed", "completed", "completed", "hidden"]
@@ -288,3 +308,32 @@ def test_invalid_params(client: TestClient, make_user, params) -> None:
 
 def test_requires_auth(client: TestClient) -> None:
     assert client.get("/api/users/me/projects?status=completed").status_code == 401
+
+
+def test_completed_shows_whether_project_feedback_was_left(
+    client: TestClient, db, make_user, make_project, add_request
+) -> None:
+    """Профіль показує кнопку відгуку прямо в списку пройдених проєктів (R-28)."""
+    user_id, other_id = make_user(), make_user()
+    reviewed, not_reviewed = make_project(-3 * DAY), make_project(-5 * DAY)
+    for project_id in (reviewed, not_reviewed):
+        add_request(project_id, user_id)
+        add_request(project_id, other_id)
+    reviewed_attendance = add_attendance(db, reviewed, user_id, "2")
+    not_reviewed_attendance = add_attendance(db, not_reviewed, user_id, "3")
+    add_feedback(db, reviewed_attendance, user_id, FeedbackTargetEnum.project)
+    # Відгук організації про волонтера — не відгук волонтера про проєкт
+    add_feedback(db, not_reviewed_attendance, None, FeedbackTargetEnum.volunteer)
+    # Чужий відгук про той самий проєкт не впливає
+    other_attendance = add_attendance(db, not_reviewed, other_id, "3")
+    add_feedback(db, other_attendance, other_id, FeedbackTargetEnum.project)
+    sign_in(client, user_id)
+
+    items = my_projects(client, "completed")
+
+    assert ids(items) == [reviewed, not_reviewed]
+    assert [item["attendance_id"] for item in items] == [
+        reviewed_attendance,
+        not_reviewed_attendance,
+    ]
+    assert [item["has_project_feedback"] for item in items] == [True, False]

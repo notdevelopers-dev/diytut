@@ -20,6 +20,8 @@ from app import errors
 from app.db import violated_constraint
 from app.models import (
     Attendance,
+    Feedback,
+    FeedbackTargetEnum,
     JoinRequest,
     JoinRequestStatusEnum,
     JoinRequestTargetEnum,
@@ -667,11 +669,22 @@ def _participation(
     return condition, (Project.starts_at.desc(), Project.id.desc())
 
 
+class MyProjectRow(NamedTuple):
+    """Проєкт волонтера й підтверджена участь у ньому, якщо вона вже є."""
+
+    project: Project
+    # None — участь ще не підтверджена
+    hours: Decimal | None
+    attendance_id: int | None
+    # Чи залишив волонтер відгук про проєкт за цю участь; без участі — False
+    has_project_feedback: bool
+
+
 async def list_my_projects(
     db_session: AsyncSession, user_id: int, which: MyProjectsFilter, *, limit: int, offset: int
-) -> list[tuple[Project, Decimal | None]]:
-    """Проєкти волонтера, майбутні чи пройдені, з нарахованими годинами (R-26); None —
-    участь ще не підтверджена.
+) -> list[MyProjectRow]:
+    """Проєкти волонтера, майбутні чи пройдені, з нарахованими годинами (R-26) і станом
+    відгуку про проєкт: профіль показує їх одним списком, без окремого запиту історії участі.
 
     upcoming — найближчі першими, completed — ті, що почалися найпізніше, першими.
     """
@@ -682,8 +695,17 @@ async def list_my_projects(
         .where(JoinRequest.user_id == user_id, JoinRequest.target == JoinRequestTargetEnum.project)
         .union(select(Attendance.project_id).where(Attendance.user_id == user_id))
     )
+    # Для рядка без участі Attendance.id — NULL, тож відгуку не знайдеться
+    has_project_feedback = (
+        select(Feedback.id)
+        .where(
+            Feedback.attendance_id == Attendance.id,
+            Feedback.target == FeedbackTargetEnum.project,
+        )
+        .exists()
+    )
     rows = await db_session.execute(
-        select(Project, Attendance.hours)
+        select(Project, Attendance.hours, Attendance.id, has_project_feedback)
         .outerjoin(
             Attendance, and_(Attendance.project_id == Project.id, Attendance.user_id == user_id)
         )
@@ -693,4 +715,4 @@ async def list_my_projects(
         .limit(limit)
         .offset(offset)
     )
-    return [(project, hours) for project, hours in rows]
+    return [MyProjectRow(*row) for row in rows]
