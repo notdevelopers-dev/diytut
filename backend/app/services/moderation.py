@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import errors, storage
-from app.db import escape_like
+from app.db import search_filter
 from app.models import (
     AdminActionEnum,
     Attendance,
@@ -131,8 +131,8 @@ async def list_projects(
         filters.append(Project.has_current_status(status))
     if organization_id is not None:
         filters.append(Project.organization_id == organization_id)
-    if search and search.strip():
-        filters.append(Project.title.ilike(f"%{escape_like(search.strip())}%"))
+    if (matches := search_filter(search, Project.title)) is not None:
+        filters.append(matches)
     total = await db_session.scalar(select(func.count()).select_from(Project).where(*filters))
     projects = await db_session.scalars(
         select(Project)

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import errors
-from app.db import escape_like, violated_constraint
+from app.db import search_filter, violated_constraint
 from app.models import (
     NotificationTypeEnum,
     Organization,
@@ -350,6 +350,22 @@ async def update_organization(
         raise
 
 
+async def _lock_own_rejected_organization(
+    db_session: AsyncSession, user_id: int, organization_id: int
+) -> OrganizationMember:
+    """Членство власника у відхиленій організації, заблоковане разом з організацією, для
+    повторної подачі чи видалення: не учасник — 404, не власник — 403, інший статус — 409.
+    Блокування не дає паралельним подачі, видаленню чи розгляду пройти обидва."""
+    membership = await get_user_membership(db_session, user_id, organization_id, lock=True)
+    if membership is None:
+        raise errors.membership_not_found(organization_id)
+    if not membership.role.is_owner:
+        raise errors.not_organization_owner()
+    if membership.organization.status != OrgStatusEnum.rejected:
+        raise errors.organization_not_rejected()
+    return membership
+
+
 async def delete_organization(db_session: AsyncSession, user_id: int, organization_id: int) -> None:
     """Видалення відхиленої організації її власником (issue #130), назавжди.
 
@@ -360,13 +376,7 @@ async def delete_organization(db_session: AsyncSession, user_id: int, organizati
     ролі й сама організація. Сповіщення її кабінету видаляє каскад, а журнал адміністратора
     лишається з назвою (organization_id стає NULL).
     """
-    membership = await get_user_membership(db_session, user_id, organization_id, lock=True)
-    if membership is None:
-        raise errors.membership_not_found(organization_id)
-    if not membership.role.is_owner:
-        raise errors.not_organization_owner()
-    if membership.organization.status != OrgStatusEnum.rejected:
-        raise errors.organization_not_rejected()
+    await _lock_own_rejected_organization(db_session, user_id, organization_id)
 
     # Залежні записи першими: зовнішні ключі на організацію без каскаду
     await db_session.execute(delete(Project).where(Project.organization_id == organization_id))
@@ -388,14 +398,8 @@ async def resubmit_organization(
     Лише власник; не учасник — 404, як і для неіснуючої організації. Членство й організація
     блокуються, тож паралельна подача чи розгляд не пройдуть двічі.
     """
-    membership = await get_user_membership(db_session, user_id, organization_id, lock=True)
-    if membership is None:
-        raise errors.membership_not_found(organization_id)
-    if not membership.role.is_owner:
-        raise errors.not_organization_owner()
+    membership = await _lock_own_rejected_organization(db_session, user_id, organization_id)
     organization = membership.organization
-    if organization.status != OrgStatusEnum.rejected:
-        raise errors.organization_not_rejected()
 
     # reviewed_* лишаються: адміністратор бачить попереднє рішення й причину відмови
     organization.status = OrgStatusEnum.pending
@@ -417,11 +421,8 @@ async def list_approved_organizations(
     filters = [Organization.status == OrgStatusEnum.approved]
     if city_id is not None:
         filters.append(Organization.city_id == city_id)
-    if search and search.strip():
-        pattern = f"%{escape_like(search.strip())}%"
-        filters.append(
-            or_(Organization.name.ilike(pattern), Organization.description.ilike(pattern))
-        )
+    if (matches := search_filter(search, Organization.name, Organization.description)) is not None:
+        filters.append(matches)
     total = await db_session.scalar(select(func.count()).select_from(Organization).where(*filters))
     organizations = await db_session.scalars(
         select(Organization)

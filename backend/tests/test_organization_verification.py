@@ -24,7 +24,7 @@ from app.models import (
 )
 from app.notifications import SUPPORT_EMAIL
 from app.schemas.organizations import email_domain_matches_website
-from tests.conftest import add_org_member
+from tests.conftest import add_org_member, error_type
 
 
 @pytest.fixture
@@ -505,7 +505,7 @@ def test_only_rejected_organization_can_be_deleted(
     response = delete_organization(client, organization_id)
 
     assert response.status_code == 409
-    assert response.json()["detail"][0]["type"] == "organization_not_rejected"
+    assert error_type(response) == "organization_not_rejected"
     assert rows_of(db, organization_id)["organizations"] == 1
 
 
@@ -525,7 +525,7 @@ def test_only_owner_can_delete(
     response = delete_organization(client, organization_id)
 
     assert response.status_code == 403
-    assert response.json()["detail"][0]["type"] == "not_organization_owner"
+    assert error_type(response) == "not_organization_owner"
     assert rows_of(db, organization_id)["organizations"] == 1
 
 
