@@ -1,8 +1,18 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Check, Pencil, Plus, Trash2 } from 'lucide-react'
 import { RetryNotice } from '@/components/feedback'
-import { ConfirmDialog } from '@/components/ui'
-import { SectionTitle } from '@/features/organizations/components/dashboard/shared'
+import {
+  Breadcrumbs,
+  ConfirmDialog,
+  PageHeader,
+  StatTile,
+  actionButtonClass,
+  cardClass,
+  cardTitleClass,
+  chipClass,
+  pageHeaderMutedClass,
+} from '@/components/ui'
 import {
   useCreateOrganizationRole,
   useDeleteOrganizationRole,
@@ -28,6 +38,9 @@ import { hasOrgPermission } from '@/types/organization'
 const MAX_ROLE_NAME_LENGTH = 50
 
 type Notice = { tone: 'success' | 'error'; text: string }
+
+const quietButtonClass =
+  'inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap text-[#5F6F82] transition hover:bg-[#F7FBFF] hover:text-black disabled:cursor-not-allowed disabled:opacity-50'
 
 /** Форма ролі: назва й права. Права, яких немає в того, хто редагує, не видати */
 const RoleForm = ({
@@ -60,10 +73,11 @@ const RoleForm = ({
         : [...current, key],
     )
 
+  const nameId = initial ? `role-${initial.id}-name` : 'role-new-name'
   return (
     <form
       aria-label={initial ? `Зміна ролі ${initial.name}` : 'Нова роль'}
-      className="flex flex-col gap-4 rounded-[5px] border border-main bg-white p-4"
+      className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault()
         const trimmed = name.trim()
@@ -81,82 +95,108 @@ const RoleForm = ({
         })
       }}
     >
-      <label className="flex flex-col gap-1 text-sm text-black">
-        Назва ролі
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={nameId} className="text-sm font-medium text-black">
+          Назва ролі
+        </label>
         <input
+          id={nameId}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value)
+            // Помилка зникає, щойно назву почали вводити
+            if (nameError && e.target.value.trim()) setNameError(null)
+          }}
           maxLength={MAX_ROLE_NAME_LENGTH}
           disabled={isPending}
           aria-invalid={Boolean(nameError)}
+          aria-describedby={nameError ? `${nameId}-error` : undefined}
           placeholder="Напр., Координатор"
-          className={`h-9 rounded-[5px] border bg-white px-2 text-sm text-black focus:ring-2 focus:ring-main focus:outline-none ${
-            nameError ? 'border-[#E14848]' : 'border-main'
+          className={`h-11 w-full max-w-md rounded-[7px] border bg-[#DCECFF] px-4 text-sm text-black focus:ring-2 focus:ring-main/40 focus:outline-none ${
+            nameError ? 'border-red-500' : 'border-main'
           }`}
         />
         {nameError && (
-          <span role="alert" className="text-xs font-medium text-[#E14848]">
+          <span
+            id={`${nameId}-error`}
+            role="alert"
+            className="text-xs font-medium text-[#B42323]"
+          >
             {nameError}
           </span>
         )}
-      </label>
+      </div>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-sm text-black">Права</legend>
-        {ORG_PERMISSIONS.map((permission) => {
-          const isHeld = actorPermissions.includes(permission.key)
-          const isChecked = permissions.includes(permission.key)
-          // Право, якого немає в самого, не видати (бекенд відповість 403). Ролі з такими
-          // правами сюди не потрапляють: їх змінювати не можна взагалі
-          const isDisabled = isPending || !isHeld
-          return (
-            <label
-              key={permission.key}
-              title={isHeld ? undefined : 'Цього права немає у вас'}
-              className={`flex items-start gap-2 rounded-[5px] px-2 py-1.5 text-sm ${
-                isDisabled ? 'opacity-60' : 'cursor-pointer hover:bg-[#F3F8FF]'
-              }`}
-            >
-              <input
-                type="checkbox"
-                checked={isChecked}
-                disabled={isDisabled}
-                onChange={() => toggle(permission.key)}
-                className="mt-0.5 size-4 accent-main"
-              />
-              <span className="flex flex-col">
-                <span className="text-black">{permission.label}</span>
-                <span className="text-xs text-[#5F6F82]">
-                  {permission.description}
-                  {!isHeld && ' · цього права немає у вас'}
+        <legend className="mb-1.5 text-sm font-medium text-black">
+          Права{' '}
+          <span className="font-normal text-[#5F6F82]">
+            · вибрано {permissions.length} з {ORG_PERMISSIONS.length}
+          </span>
+        </legend>
+        <div className="grid gap-2 md:grid-cols-2">
+          {ORG_PERMISSIONS.map((permission) => {
+            const isHeld = actorPermissions.includes(permission.key)
+            const isChecked = permissions.includes(permission.key)
+            // Право, якого немає в самого, не видати (бекенд відповість 403). Ролі з такими
+            // правами сюди не потрапляють: їх змінювати не можна взагалі
+            const isDisabled = isPending || !isHeld
+            return (
+              <label
+                key={permission.key}
+                className={`flex items-start gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors ${
+                  isChecked
+                    ? 'border-main bg-[#F7FBFF]'
+                    : 'border-[#DCECFF] bg-white'
+                } ${
+                  isDisabled
+                    ? 'cursor-not-allowed opacity-60'
+                    : 'cursor-pointer hover:border-main'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={isChecked}
+                  disabled={isDisabled}
+                  onChange={() => toggle(permission.key)}
+                  className="mt-0.5 size-4 shrink-0 accent-main"
+                />
+                <span className="flex flex-col gap-0.5">
+                  <span className="font-medium text-black">
+                    {permission.label}
+                  </span>
+                  <span className="text-xs text-[#5F6F82]">
+                    {permission.description}
+                    {!isHeld && ' · цього права немає у вас'}
+                  </span>
                 </span>
-              </span>
-            </label>
-          )
-        })}
+              </label>
+            )
+          })}
+        </div>
       </fieldset>
 
       {error && (
-        <p role="alert" className="text-sm font-medium text-[#E14848]">
+        <p role="alert" className="text-sm font-medium text-[#B42323]">
           {error}
         </p>
       )}
 
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="submit"
-          disabled={isPending}
-          className="h-9 rounded-[5px] bg-main px-4 text-sm font-medium text-black hover:brightness-95 disabled:opacity-50"
-        >
-          {isPending ? 'Збереження…' : submitLabel}
-        </button>
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#DCECFF] pt-4">
         <button
           type="button"
           onClick={onCancel}
           disabled={isPending}
-          className="h-9 rounded-[5px] border border-main bg-white px-4 text-sm text-black hover:bg-[#F3F8FF]"
+          className="h-10 cursor-pointer rounded-full px-5 text-sm text-[#5F6F82] transition hover:bg-[#F7FBFF] hover:text-black disabled:cursor-not-allowed disabled:opacity-50"
         >
           Скасувати
+        </button>
+        <button
+          type="submit"
+          disabled={isPending}
+          className={actionButtonClass.primary}
+        >
+          {isPending ? 'Збереження…' : submitLabel}
         </button>
       </div>
     </form>
@@ -246,45 +286,49 @@ export const OrganizationRolesPage = () => {
   const onError = (fallback: string) => (error: unknown) =>
     setFormError(getApiErrorMessage(error, fallback))
 
+  const createButton = canManage && !isCreating && (
+    <button
+      type="button"
+      onClick={() => startForm(null)}
+      disabled={!canCreateMore}
+      aria-describedby={canCreateMore ? undefined : 'roles-limit-note'}
+      className={`${actionButtonClass.primary} w-fit`}
+    >
+      <Plus aria-hidden="true" className="size-4" />
+      Створити роль
+    </button>
+  )
+
   return (
     <div className="flex flex-col">
-      <SectionTitle>Ролі й права</SectionTitle>
-
-      <section
-        aria-label="Ролі організації"
-        className="mx-auto flex w-full max-w-[860px] flex-col gap-4 px-3 py-5"
-      >
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-          <div className="flex flex-col gap-1">
-            <Link
-              to="/organization/dashboard?tab=members"
-              className="w-fit text-xs text-[#5F6F82] hover:text-black"
-            >
-              ← Учасники організації
-            </Link>
-            <h2 className="text-xl font-normal text-black">
+      <PageHeader>
+        <Breadcrumbs
+          items={[
+            {
+              label: 'Учасники організації',
+              to: '/organization/dashboard?tab=members',
+            },
+            { label: 'Ролі й права' },
+          ]}
+        />
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex min-w-0 flex-col gap-1">
+            <h1 className="font-head text-3xl text-black sm:text-4xl">
+              Ролі й права
+            </h1>
+            <p className={`text-sm ${pageHeaderMutedClass}`}>
               {membership?.name ?? 'Організація'}
-            </h2>
+              {roles &&
+                ` · ${roles.length} ${pluralUk(roles.length, 'роль', 'ролі', 'ролей')}`}
+            </p>
           </div>
-          {canManage && !isCreating && (
-            <button
-              type="button"
-              onClick={() => startForm(null)}
-              disabled={!canCreateMore}
-              title={
-                canCreateMore
-                  ? undefined
-                  : `Не більше ${MAX_CUSTOM_ROLES} власних ролей`
-              }
-              className="h-9 w-fit rounded-[5px] bg-main px-4 text-sm font-medium text-black hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              + Створити роль
-            </button>
-          )}
+          {createButton}
         </div>
+      </PageHeader>
 
+      <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-3 py-5 sm:px-8">
         {!canManage && (
-          <p className="rounded-[5px] border border-info bg-[#FFF8E6] px-3 py-2 text-sm text-black">
+          <p className="rounded-xl border border-info bg-[#FFF8E6] px-4 py-3 text-sm text-black">
             {isBlocked
               ? 'Організацію заблоковано: змінювати ролі не можна.'
               : 'Ролі бачить кожен учасник. Створювати, змінювати й призначати їх можуть учасники з правом «Керувати ролями».'}
@@ -294,7 +338,7 @@ export const OrganizationRolesPage = () => {
         {notice && (
           <p
             role={notice.tone === 'error' ? 'alert' : 'status'}
-            className={`rounded-[5px] px-3 py-2 text-sm text-black ${
+            className={`rounded-xl px-4 py-3 text-sm text-black ${
               notice.tone === 'success' ? 'bg-[#B5F291]/60' : 'bg-[#E14848]/15'
             }`}
           >
@@ -302,173 +346,258 @@ export const OrganizationRolesPage = () => {
           </p>
         )}
 
-        {isCreating && (
-          <RoleForm
-            actorPermissions={actorPermissions}
-            submitLabel="Створити роль"
-            isPending={createRole.isPending}
-            error={formError}
-            onCancel={closeForm}
-            onSubmit={(role) =>
-              createRole.mutate(role, {
-                onSuccess: (created) => {
-                  closeForm()
-                  setNotice({
-                    tone: 'success',
-                    text: `Роль «${created.name}» створено`,
-                  })
-                },
-                onError: onError('Не вдалося створити роль'),
-              })
-            }
-          />
-        )}
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
+          <section
+            aria-label="Ролі організації"
+            className="flex min-w-0 flex-col gap-4"
+          >
+            {isCreating && (
+              <div className={`${cardClass} border-main`}>
+                <h2 className={cardTitleClass}>Нова роль</h2>
+                <RoleForm
+                  actorPermissions={actorPermissions}
+                  submitLabel="Створити роль"
+                  isPending={createRole.isPending}
+                  error={formError}
+                  onCancel={closeForm}
+                  onSubmit={(role) =>
+                    createRole.mutate(role, {
+                      onSuccess: (created) => {
+                        closeForm()
+                        setNotice({
+                          tone: 'success',
+                          text: `Роль «${created.name}» створено`,
+                        })
+                      },
+                      onError: onError('Не вдалося створити роль'),
+                    })
+                  }
+                />
+              </div>
+            )}
 
-        {isLoading ? (
-          <p className="py-8 text-center text-sm text-[#8B99AA]">
-            Завантаження…
-          </p>
-        ) : !roles ? (
-          // Велика помилка — лише коли ролей ще немає: невдале перечитування після зміни
-          // не ховає вже показаних
-          <RetryNotice
-            message="Не вдалося завантажити ролі."
-            onRetry={() => void refetch()}
-            isRetrying={isFetching}
-          />
-        ) : (
-          <>
-            {isError && (
+            {isLoading ? (
+              <p className="py-8 text-center text-sm text-[#5F6F82]">
+                Завантаження…
+              </p>
+            ) : !roles ? (
+              // Велика помилка — лише коли ролей ще немає: невдале перечитування після зміни
+              // не ховає вже показаних
               <RetryNotice
-                variant="inline"
-                message="Не вдалося оновити список ролей."
+                message="Не вдалося завантажити ролі."
                 onRetry={() => void refetch()}
                 isRetrying={isFetching}
               />
-            )}
-            <ul className="flex flex-col gap-3">
-              {roles.map((role) => {
-                const reason = lockReason(role)
-                const isEditingThis = editingId === role.id
-                const isCustom = role.system_key === null
-                return (
-                  <li
-                    key={role.id}
-                    data-testid="role-card"
-                    className="flex flex-col gap-3 rounded-[5px] border-2 border-[#DCECFF] bg-white p-3"
-                  >
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="flex min-w-0 flex-col gap-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span
-                            className={`inline-flex h-8 max-w-[260px] items-center truncate rounded-[5px] px-3 text-base text-black ${roleTone(role)}`}
-                          >
-                            {role.name}
-                          </span>
-                          <span className="text-xs text-[#5F6F82]">
-                            {isCustom ? 'Власна роль' : 'Вбудована роль'} ·{' '}
-                            {role.members_count}{' '}
-                            {pluralUk(
-                              role.members_count,
-                              'учасник',
-                              'учасники',
-                              'учасників',
+            ) : (
+              <>
+                {isError && (
+                  <RetryNotice
+                    variant="inline"
+                    message="Не вдалося оновити список ролей."
+                    onRetry={() => void refetch()}
+                    isRetrying={isFetching}
+                  />
+                )}
+                <ul className="flex flex-col gap-4">
+                  {roles.map((role) => {
+                    const reason = lockReason(role)
+                    const isEditingThis = editingId === role.id
+                    const isCustom = role.system_key === null
+                    const reasonId = `role-${role.id}-lock`
+                    return (
+                      <li
+                        key={role.id}
+                        data-testid="role-card"
+                        className={`${cardClass} ${isEditingThis ? 'border-main' : ''}`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex min-w-0 flex-col gap-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h2
+                                className={`inline-flex h-8 max-w-full items-center truncate rounded-full px-4 text-base font-medium text-black ${roleTone(role)}`}
+                              >
+                                {role.name}
+                              </h2>
+                              {!isCustom && (
+                                <span className={chipClass.muted}>
+                                  Вбудована
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-sm text-[#5F6F82]">
+                              {role.members_count}{' '}
+                              {pluralUk(
+                                role.members_count,
+                                'учасник',
+                                'учасники',
+                                'учасників',
+                              )}
+                            </span>
+                          </div>
+
+                          {/* Роль власника не змінюється: кнопок для неї немає */}
+                          {canManage &&
+                            !isEditingThis &&
+                            !isOwnerRole(role) && (
+                              <div className="flex shrink-0 flex-wrap items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => startForm(role.id)}
+                                  disabled={Boolean(reason)}
+                                  aria-label={`Змінити роль ${role.name}`}
+                                  aria-describedby={
+                                    reason ? reasonId : undefined
+                                  }
+                                  className={quietButtonClass}
+                                >
+                                  <Pencil
+                                    aria-hidden="true"
+                                    className="size-4"
+                                  />
+                                  <span className="hidden sm:inline">
+                                    Змінити
+                                  </span>
+                                </button>
+                                {isCustom && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setNotice(null)
+                                      setDeleting(role)
+                                    }}
+                                    disabled={Boolean(reason)}
+                                    aria-label={`Видалити роль ${role.name}`}
+                                    aria-describedby={
+                                      reason ? reasonId : undefined
+                                    }
+                                    className={`${quietButtonClass} hover:bg-[#FDECEC] hover:text-[#B42323]`}
+                                  >
+                                    <Trash2
+                                      aria-hidden="true"
+                                      className="size-4"
+                                    />
+                                    <span className="hidden sm:inline">
+                                      Видалити
+                                    </span>
+                                  </button>
+                                )}
+                              </div>
                             )}
-                          </span>
                         </div>
-                        {isOwnerRole(role) ? (
-                          <p className="text-sm text-[#5F6F82]">
+
+                        {isEditingThis ? (
+                          <RoleForm
+                            initial={role}
+                            actorPermissions={actorPermissions}
+                            submitLabel="Зберегти"
+                            isPending={updateRole.isPending}
+                            error={formError}
+                            onCancel={closeForm}
+                            onSubmit={(changes) => {
+                              const lost =
+                                role.id === membership?.role_id
+                                  ? lostPermissions(
+                                      actorPermissions,
+                                      changes.permissions,
+                                    )
+                                  : []
+                              if (lost.length > 0) {
+                                setSelfChange({ role, changes, lost })
+                                return
+                              }
+                              saveRole(role.id, changes)
+                            }}
+                          />
+                        ) : isOwnerRole(role) ? (
+                          <p className="text-sm text-black">
                             Усі права, зокрема й ті, що з’являться згодом.
                           </p>
                         ) : role.permissions.length === 0 ? (
-                          <p className="text-sm text-[#5F6F82]">Без прав</p>
+                          <p className="text-sm text-[#5F6F82]">
+                            Без прав: бачить організацію й ролі, але нічого не
+                            змінює.
+                          </p>
                         ) : (
                           <ul
                             aria-label={`Права ролі ${role.name}`}
                             className="flex flex-wrap gap-1.5"
                           >
                             {role.permissions.map((p) => (
-                              <li
-                                key={p}
-                                className="rounded-[5px] bg-[#F3F8FF] px-2 py-0.5 text-xs text-black"
-                              >
+                              <li key={p} className={chipClass.role}>
+                                <Check
+                                  aria-hidden="true"
+                                  className="mr-1 size-3.5"
+                                />
                                 {PERMISSION_LABELS[p]}
                               </li>
                             ))}
                           </ul>
                         )}
-                      </div>
 
-                      {canManage && !isEditingThis && (
-                        <div className="flex shrink-0 flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => startForm(role.id)}
-                            disabled={Boolean(reason)}
-                            title={reason ?? undefined}
-                            className="h-8 rounded-[5px] border border-main bg-white px-3 text-sm text-black hover:bg-[#F3F8FF] disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            Змінити
-                          </button>
-                          {isCustom && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setNotice(null)
-                                setDeleting(role)
-                              }}
-                              disabled={Boolean(reason)}
-                              title={reason ?? undefined}
-                              className="h-8 rounded-[5px] border border-[#E14848] bg-white px-3 text-sm text-[#E14848] hover:bg-[#E14848]/10 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              Видалити
-                            </button>
+                        {canManage &&
+                          reason &&
+                          !isOwnerRole(role) &&
+                          !isEditingThis && (
+                            <p id={reasonId} className="text-xs text-[#5F6F82]">
+                              {reason}
+                            </p>
                           )}
-                        </div>
-                      )}
-                    </div>
-                    {canManage && reason && !isOwnerRole(role) && (
-                      <p className="text-xs text-[#5F6F82]">{reason}</p>
-                    )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </>
+            )}
+          </section>
 
-                    {isEditingThis && (
-                      <RoleForm
-                        initial={role}
-                        actorPermissions={actorPermissions}
-                        submitLabel="Зберегти"
-                        isPending={updateRole.isPending}
-                        error={formError}
-                        onCancel={closeForm}
-                        onSubmit={(changes) => {
-                          const lost =
-                            role.id === membership?.role_id
-                              ? lostPermissions(
-                                  actorPermissions,
-                                  changes.permissions,
-                                )
-                              : []
-                          if (lost.length > 0) {
-                            setSelfChange({ role, changes, lost })
-                            return
-                          }
-                          saveRole(role.id, changes)
-                        }}
-                      />
-                    )}
-                  </li>
-                )
-              })}
+          <aside
+            aria-labelledby="roles-about-title"
+            className={`${cardClass} lg:sticky lg:top-4`}
+          >
+            <h2 id="roles-about-title" className={cardTitleClass}>
+              Як працюють ролі
+            </h2>
+            {roles && (
+              <dl className="grid grid-cols-2 gap-2">
+                <StatTile
+                  label="Власних ролей"
+                  value={`${customCount} з ${MAX_CUSTOM_ROLES}`}
+                />
+                <StatTile
+                  label="Учасників"
+                  value={roles.reduce((sum, r) => sum + r.members_count, 0)}
+                />
+              </dl>
+            )}
+            {!canCreateMore && (
+              <p id="roles-limit-note" className="text-sm text-[#B42323]">
+                Більше власних ролей створити не можна: видаліть непотрібну.
+              </p>
+            )}
+            <ul className="flex list-disc flex-col gap-2 pl-5 text-sm text-black marker:text-main">
+              <li>
+                Вбудовані ролі не видаляються. Назву й права адміністратора й
+                учасника можна змінити, роль власника — ні.
+              </li>
+              <li>Видати можна лише ті права, які є у вас самих.</li>
+              <li>
+                Якщо видалити роль, її учасники отримають роль «Учасник» і
+                сповіщення про зміну.
+              </li>
+              <li>
+                Ролі учасникам призначають на вкладці{' '}
+                <Link
+                  to="/organization/dashboard?tab=members"
+                  className="text-black underline underline-offset-2 hover:no-underline"
+                >
+                  «Учасники»
+                </Link>
+                .
+              </li>
             </ul>
-          </>
-        )}
-
-        {roles && (
-          <p className="text-xs text-[#8B99AA]">
-            Власних ролей: {customCount} з {MAX_CUSTOM_ROLES}. Вбудовані ролі не
-            видаляються; назву й права адміністратора й учасника можна змінити.
-          </p>
-        )}
-      </section>
+          </aside>
+        </div>
+      </div>
 
       {selfChange && (
         <ConfirmDialog
