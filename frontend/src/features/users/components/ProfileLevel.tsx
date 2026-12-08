@@ -47,7 +47,10 @@ export const LevelCard = ({ profile }: { profile: VolunteerProfile }) => {
     >
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div className="flex flex-col gap-0.5">
-          <h2 id="level-title" className="text-sm font-normal text-[#5F6F82]">
+          <h2
+            id="level-title"
+            className="text-sm font-normal text-muted-strong"
+          >
             Рівень волонтера · {current} з {LEVEL_STEPS.length}
           </h2>
           <p className="font-head text-2xl text-black sm:text-3xl">
@@ -55,7 +58,7 @@ export const LevelCard = ({ profile }: { profile: VolunteerProfile }) => {
           </p>
         </div>
         <div className="flex flex-col gap-0.5 sm:items-end">
-          <span className="text-sm text-[#5F6F82]">Підтверджено годин</span>
+          <span className="text-sm text-muted-strong">Підтверджено годин</span>
           <span
             data-testid="level-hours"
             className="font-head text-2xl text-black sm:text-3xl"
@@ -71,7 +74,7 @@ export const LevelCard = ({ profile }: { profile: VolunteerProfile }) => {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(progress)}
-        className="h-3 overflow-hidden rounded-full bg-[#DCECFF]"
+        className="h-3 overflow-hidden rounded-full bg-main-light"
       >
         <div
           className="h-full rounded-full bg-main"
@@ -107,19 +110,19 @@ export const LevelCard = ({ profile }: { profile: VolunteerProfile }) => {
                     ? 'bg-main'
                     : isPassed
                       ? 'bg-main/45'
-                      : 'bg-[#DCECFF]'
+                      : 'bg-main-light'
                 }`}
               />
               <span
                 className={
                   isCurrent
                     ? 'font-bold whitespace-nowrap text-black sm:whitespace-normal'
-                    : 'hidden break-words text-[#5F6F82] sm:block'
+                    : 'hidden break-words text-muted-strong sm:block'
                 }
               >
                 {EXPERIENCE_LABELS[step.level]}
               </span>
-              <span className="hidden text-[#8B99AA] sm:block">
+              <span className="hidden text-muted sm:block">
                 {step.to === null ? `> ${step.from}` : `до ${step.to}`} год
               </span>
             </li>
@@ -155,8 +158,8 @@ export const HoursHistoryCard = () => {
       </h2>
       {history.isLoading ? (
         <div className="flex animate-pulse flex-col gap-2" aria-busy="true">
-          <div className="h-12 rounded-[5px] bg-[#DCECFF]" />
-          <div className="h-12 rounded-[5px] bg-[#DCECFF]" />
+          <div className="h-12 rounded-[5px] bg-main-light" />
+          <div className="h-12 rounded-[5px] bg-main-light" />
         </div>
       ) : !history.data ? (
         // Велика помилка — лише без даних: невдале «Показати ще» не ховає вже
@@ -167,7 +170,10 @@ export const HoursHistoryCard = () => {
           isRetrying={history.isFetching}
         />
       ) : history.data.total === 0 ? (
-        <p data-testid="hours-history-empty" className="text-sm text-[#5F6F82]">
+        <p
+          data-testid="hours-history-empty"
+          className="text-sm text-muted-strong"
+        >
           Годин ще не нараховано: вони з’являться, коли організатор підтвердить
           вашу участь у проєкті.{' '}
           <Link to="/projects" className="text-black underline">
@@ -192,14 +198,14 @@ export const HoursHistoryCard = () => {
                     >
                       {item.project.title}
                     </Link>
-                    <span className="text-xs text-[#5F6F82]">
+                    <span className="text-xs text-muted-strong">
                       Підтверджено{' '}
                       {confirmedDate.format(new Date(item.confirmed_at))}
                     </span>
                   </div>
                   <span
                     className={`inline-flex h-7 shrink-0 items-center rounded-full px-3 text-sm whitespace-nowrap text-black ${
-                      isNoShow ? 'bg-[#C2D4EA]' : 'bg-[#B5F291]'
+                      isNoShow ? 'bg-main-dim' : 'bg-success'
                     }`}
                   >
                     {isNoShow
@@ -210,7 +216,7 @@ export const HoursHistoryCard = () => {
                   <span className="flex w-[170px] shrink-0 justify-end">
                     {isNoShow ? (
                       <span
-                        className="text-xs text-[#8B99AA]"
+                        className="text-xs text-muted"
                         title="Відгук можна залишити лише після нарахування годин"
                       >
                         Відгук недоступний
@@ -218,7 +224,7 @@ export const HoursHistoryCard = () => {
                     ) : item.has_project_feedback ? (
                       <span
                         data-testid="review-left"
-                        className={chipClass.muted}
+                        className={chipClass('muted')}
                       >
                         ✓ Відгук залишено
                       </span>

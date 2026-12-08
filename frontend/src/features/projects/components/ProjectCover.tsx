@@ -23,7 +23,7 @@ export const ProjectCover = ({
 }: ProjectCoverProps) => {
   // Адреса, яку не вдалося завантажити: для нової (заміна фото) знову пробуємо показати
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
-  const frame = `overflow-hidden border border-[#8B99AA] bg-[#C2D4EA] ${className}`
+  const frame = `overflow-hidden border border-muted bg-main-dim ${className}`
 
   if (url && url !== failedUrl) {
     return (

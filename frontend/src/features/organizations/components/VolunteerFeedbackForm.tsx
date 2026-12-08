@@ -64,7 +64,7 @@ export const VolunteerFeedbackForm = ({
     <form
       onSubmit={submit}
       aria-label={`Відгук про волонтера: ${volunteerName}`}
-      className="flex w-full flex-col gap-3 rounded-xl border border-[#DCECFF] bg-[#F7FBFF] p-4"
+      className="flex w-full flex-col gap-3 rounded-xl border border-main-light bg-main-faint p-4"
     >
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-sm font-medium text-black">Оцінка</span>
@@ -96,15 +96,17 @@ export const VolunteerFeedbackForm = ({
                 strokeWidth={1.5}
                 className={
                   value <= shown
-                    ? 'fill-[#F8B26C] text-[#F8B26C]'
-                    : 'fill-white text-[#C2D4EA]'
+                    ? 'fill-peach text-peach'
+                    : 'fill-white text-main-dim'
                 }
               />
             </button>
           ))}
         </div>
         {shown > 0 && (
-          <span className="text-sm text-[#5F6F82]">{RATING_LABELS[shown]}</span>
+          <span className="text-sm text-muted-strong">
+            {RATING_LABELS[shown]}
+          </span>
         )}
       </div>
 
@@ -117,20 +119,20 @@ export const VolunteerFeedbackForm = ({
           rows={3}
           disabled={create.isPending}
           placeholder="Що вдалося волонтеру, на що звернути увагу"
-          className="resize-y rounded-lg border border-[#BFD9F7] bg-white px-3 py-2 text-sm text-black focus:ring-2 focus:ring-main focus:outline-none"
+          className="resize-y rounded-lg border border-main-border bg-white px-3 py-2 text-sm text-black focus:ring-2 focus:ring-main focus:outline-none"
         />
-        <span className="self-end text-xs text-[#8B99AA]">
+        <span className="self-end text-xs text-muted">
           {comment.length} / {MAX_COMMENT_LENGTH}
         </span>
       </label>
 
-      <p className="text-xs text-[#5F6F82]">
+      <p className="text-xs text-muted-strong">
         Відгук побачать волонтер і організації, з якими він пов’язаний. Змінити
         чи видалити його потім не можна.
       </p>
 
       {error && (
-        <p role="alert" className="text-xs font-medium text-[#E14848]">
+        <p role="alert" className="text-xs font-medium text-danger-strong">
           {error}
         </p>
       )}
@@ -147,7 +149,7 @@ export const VolunteerFeedbackForm = ({
           type="button"
           onClick={onCancel}
           disabled={create.isPending}
-          className="h-9 cursor-pointer rounded-full px-4 text-sm text-[#5F6F82] transition hover:bg-white hover:text-black disabled:cursor-not-allowed disabled:opacity-50"
+          className="h-9 cursor-pointer rounded-full px-4 text-sm text-muted-strong transition hover:bg-white hover:text-black disabled:cursor-not-allowed disabled:opacity-50"
         >
           Скасувати
         </button>

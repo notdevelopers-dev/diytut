@@ -2,14 +2,16 @@ import { useCallback, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Search } from 'lucide-react'
 import {
-  PillTabs,
-  UserAvatar,
   actionButtonClass,
   cardClass,
   cardListClass,
   cardTitleClass,
+  pageColumnsClass,
+  pageContainerClass,
   pillTabId,
   pillTabPanelId,
+  PillTabs,
+  UserAvatar,
 } from '@/components/ui'
 import { useCities } from '@/features/cities/hooks'
 import { ConfirmRejectDialog } from '@/features/organizations/components/dashboard/ConfirmRejectDialog'
@@ -170,7 +172,7 @@ export const ProjectJoinRequestsPage = () => {
           cityName={null}
           isLoading={false}
         />
-        <div className="mx-auto w-full max-w-[1440px] px-3 py-5 sm:px-8">
+        <div className={`${pageContainerClass} py-5`}>
           <EmptyState
             title={
               status === 404
@@ -229,7 +231,7 @@ export const ProjectJoinRequestsPage = () => {
           // На великих екранах місця — у картці праворуч
           <span
             className={`inline-flex h-7 items-center rounded-full px-3 text-sm text-black lg:hidden ${
-              isFull ? 'bg-[#E14848]/20' : 'bg-white'
+              isFull ? 'bg-danger/20' : 'bg-white'
             }`}
           >
             {seatsLabel}
@@ -237,21 +239,19 @@ export const ProjectJoinRequestsPage = () => {
         }
       />
 
-      <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-3 py-5 sm:px-8">
+      <div className={`${pageContainerClass} flex flex-col gap-5 py-5`}>
         {feedback && (
           <p
             role={feedback.tone === 'error' ? 'alert' : 'status'}
             className={`rounded-xl px-4 py-3 text-sm text-black ${
-              feedback.tone === 'success'
-                ? 'bg-[#B5F291]/60'
-                : 'bg-[#E14848]/15'
+              feedback.tone === 'success' ? 'bg-success/60' : 'bg-danger/15'
             }`}
           >
             {feedback.text}
           </p>
         )}
 
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className={pageColumnsClass}>
           <section
             aria-labelledby="requests-title"
             className={`${cardClass} min-w-0`}
@@ -269,15 +269,15 @@ export const ProjectJoinRequestsPage = () => {
               />
             </div>
 
-            <label className="flex h-10 w-full items-center gap-2 rounded-full border border-[#DCECFF] bg-[#F7FBFF] px-4 focus-within:border-main focus-within:ring-2 focus-within:ring-main/30 md:max-w-sm">
-              <Search aria-hidden="true" className="size-4 text-[#5F6F82]" />
+            <label className="flex h-10 w-full items-center gap-2 rounded-full border border-main-light bg-main-faint px-4 focus-within:border-main focus-within:ring-2 focus-within:ring-main/30 md:max-w-sm">
+              <Search aria-hidden="true" className="size-4 text-muted-strong" />
               <input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Пошук за ім’ям чи листом"
                 aria-label="Пошук серед заявок"
-                className="h-full min-w-0 flex-1 bg-transparent text-sm text-black placeholder:text-[#5F6F82] focus:outline-none"
+                className="h-full min-w-0 flex-1 bg-transparent text-sm text-black placeholder:text-muted-strong focus:outline-none"
               />
             </label>
 
@@ -288,7 +288,7 @@ export const ProjectJoinRequestsPage = () => {
               className="flex flex-col gap-4"
             >
               {isListLoading ? (
-                <p className="py-8 text-center text-sm text-[#5F6F82]">
+                <p className="py-8 text-center text-sm text-muted-strong">
                   Завантаження…
                 </p>
               ) : listError ? (
@@ -338,7 +338,7 @@ export const ProjectJoinRequestsPage = () => {
                               >
                                 {name}
                               </Link>
-                              <span className="truncate text-xs text-[#5F6F82]">
+                              <span className="truncate text-xs text-muted-strong">
                                 {item.user.nickname
                                   ? `@${item.user.nickname} · `
                                   : ''}
@@ -351,7 +351,7 @@ export const ProjectJoinRequestsPage = () => {
                             onClick={() => removeIgnore(item.user.id, name)}
                             disabled={unignore.isPending}
                             aria-label={`Зняти ігнор: ${name}`}
-                            className="h-9 w-fit cursor-pointer rounded-full border border-main/40 bg-white px-4 text-sm font-medium text-black transition hover:bg-[#DCECFF] disabled:cursor-not-allowed disabled:opacity-50"
+                            className="h-9 w-fit cursor-pointer rounded-full border border-main/40 bg-white px-4 text-sm font-medium text-black transition hover:bg-main-light disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {isThis ? 'Зняття…' : 'Зняти ігнор'}
                           </button>
@@ -401,7 +401,7 @@ export const ProjectJoinRequestsPage = () => {
                       type="button"
                       onClick={() => void requestsQuery.fetchNextPage()}
                       disabled={requestsQuery.isFetchingNextPage}
-                      className="mx-auto h-9 cursor-pointer rounded-full border border-main bg-white px-5 text-sm text-black hover:bg-[#F3F8FF] disabled:opacity-60"
+                      className="mx-auto h-9 cursor-pointer rounded-full border border-main bg-white px-5 text-sm text-black hover:bg-main-faint disabled:opacity-60"
                     >
                       {requestsQuery.isFetchingNextPage
                         ? 'Завантаження…'
@@ -422,10 +422,10 @@ export const ProjectJoinRequestsPage = () => {
             </h2>
             <div className="flex flex-col gap-2">
               <div className="flex items-baseline justify-between gap-2">
-                <span className="text-sm text-[#5F6F82]">Прийнято</span>
+                <span className="text-sm text-muted-strong">Прийнято</span>
                 <span className="font-head text-2xl text-black">
                   {accepted}
-                  <span className="text-base text-[#5F6F82]">
+                  <span className="text-base text-muted-strong">
                     {' '}
                     {capacity === null ? 'без обмеження' : `з ${capacity}`}
                   </span>
@@ -439,11 +439,11 @@ export const ProjectJoinRequestsPage = () => {
                     aria-valuemin={0}
                     aria-valuemax={capacity}
                     aria-valuenow={accepted}
-                    className="h-2 overflow-hidden rounded-full bg-[#DCECFF]"
+                    className="h-2 overflow-hidden rounded-full bg-main-light"
                   >
                     <div
                       className={`h-full rounded-full transition-[width] ${
-                        isFull ? 'bg-[#E14848]' : 'bg-main'
+                        isFull ? 'bg-danger' : 'bg-main'
                       }`}
                       style={{ width: `${seatsPercent}%` }}
                     />
@@ -457,11 +457,11 @@ export const ProjectJoinRequestsPage = () => {
               )}
             </div>
             {projectNote && (
-              <p className="rounded-lg border border-info bg-[#FFF8E6] px-3 py-2 text-sm text-black">
+              <p className="rounded-lg border border-info bg-info-light px-3 py-2 text-sm text-black">
                 {projectNote}
               </p>
             )}
-            <div className="flex flex-col gap-2 border-t border-[#DCECFF] pt-4 text-xs text-[#5F6F82]">
+            <div className="flex flex-col gap-2 border-t border-main-light pt-4 text-xs text-muted-strong">
               <p>
                 Прийняті волонтери отримають сповіщення й побачать проєкт у
                 своїх заявках.

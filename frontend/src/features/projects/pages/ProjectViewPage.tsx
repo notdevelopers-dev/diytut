@@ -13,12 +13,14 @@ import {
   Users,
 } from 'lucide-react'
 import {
-  Breadcrumbs,
-  PageHeader,
   actionButtonClass,
+  Breadcrumbs,
   cardClass,
   cardTitleClass,
   chipClass,
+  pageColumnsClass,
+  pageContainerClass,
+  PageHeader,
   pageHeaderMutedClass,
 } from '@/components/ui'
 import { useAuth } from '@/features/auth/hooks'
@@ -95,9 +97,9 @@ export const ProjectViewPage = () => {
           <div className="h-9 w-2/3 max-w-md rounded-lg bg-black/10" />
           <div className="h-4 w-56 rounded-full bg-black/10" />
         </PageHeader>
-        <div className="mx-auto grid w-full max-w-[1440px] items-start gap-5 px-3 py-5 sm:px-8 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
-          <div className="h-48 rounded-xl bg-[#DCECFF]" />
-          <div className="h-80 rounded-xl bg-[#DCECFF]" />
+        <div className={`${pageContainerClass} ${pageColumnsClass} py-5`}>
+          <div className="h-48 rounded-xl bg-main-light" />
+          <div className="h-80 rounded-xl bg-main-light" />
         </div>
       </div>
     )
@@ -107,17 +109,17 @@ export const ProjectViewPage = () => {
     // Чернетку чужої організації бекенд віддає як 404, як і неіснуючий проєкт
     const notFound = getErrorStatus(error) === 404 || !(projectId > 0)
     return (
-      <div className="mx-auto w-full max-w-[1440px] px-3 py-8 sm:px-8">
+      <div className={`${pageContainerClass} py-8`}>
         <div
           data-testid={notFound ? 'not-found-state' : 'error-state'}
           className={`mx-auto flex max-w-xl flex-col items-center gap-2 rounded-xl border p-8 text-center ${
-            notFound ? 'border-[#DCECFF] bg-white' : 'border-red-300 bg-red-50'
+            notFound ? 'border-main-light bg-white' : 'border-red-300 bg-red-50'
           }`}
         >
           <p className="text-lg font-bold text-black">
             {notFound ? 'Проєкт не знайдено' : 'Не вдалося завантажити проєкт'}
           </p>
-          <p className="mb-2 text-sm text-[#5F6F82]">
+          <p className="mb-2 text-sm text-muted-strong">
             {notFound
               ? 'Можливо, його ще не опубліковано або посилання застаріло.'
               : 'Перевірте з’єднання й спробуйте ще раз.'}
@@ -197,7 +199,7 @@ export const ProjectViewPage = () => {
         <div className="flex flex-col gap-2">
           <p
             data-testid="project-organizer"
-            className="flex h-11 items-center justify-center rounded-full bg-[#B5F291] text-sm font-medium text-black"
+            className="flex h-11 items-center justify-center rounded-full bg-success text-sm font-medium text-black"
           >
             Ви організатор
           </p>
@@ -271,17 +273,17 @@ export const ProjectViewPage = () => {
                   <Link
                     to={projectsCatalogUrl({ category })}
                     title="Показати проєкти цієї сфери"
-                    className={`${chipClass.role} no-underline transition-colors hover:bg-[#cde2fe]`}
+                    className={`${chipClass('info')} no-underline transition-colors hover:bg-main-light-hover`}
                   >
                     {categoryNames.get(category) ?? category}
                   </Link>
                 </li>
               ))}
-              <li className={chipClass.plain}>
+              <li className={chipClass('plain')}>
                 Рівень: {EXPERIENCE_LABELS[project.experience_level]}
               </li>
               {project.is_adult_only && (
-                <li className="inline-flex h-6 items-center rounded-full border border-[#E14848] bg-white px-3 text-xs font-medium text-black">
+                <li className="inline-flex h-6 items-center rounded-full border border-danger bg-white px-3 text-xs font-medium text-black">
                   18+
                 </li>
               )}
@@ -297,11 +299,11 @@ export const ProjectViewPage = () => {
         </div>
       </PageHeader>
 
-      <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-3 py-5 sm:px-8">
+      <div className={`${pageContainerClass} flex flex-col gap-5 py-5`}>
         {statusNote && (
           <p
             data-testid="project-status-note"
-            className="flex items-start gap-3 rounded-xl border border-main/40 bg-[#DCECFF] px-4 py-3 text-sm text-black"
+            className="flex items-start gap-3 rounded-xl border border-main/40 bg-main-light px-4 py-3 text-sm text-black"
           >
             <Info
               aria-hidden="true"
@@ -321,7 +323,7 @@ export const ProjectViewPage = () => {
           </p>
         )}
 
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className={pageColumnsClass}>
           {/* Час і місце: замок для всіх, крім учасників (R-22), участь і контакти.
               У розмітці першою, щоб на телефоні кнопка участі була одразу під шапкою */}
           <aside
@@ -343,7 +345,7 @@ export const ProjectViewPage = () => {
                 {showDetails ? (
                   (time ?? '—')
                 ) : (
-                  <span className="text-[#5F6F82]">{hiddenValue}</span>
+                  <span className="text-muted-strong">{hiddenValue}</span>
                 )}
               </DetailRow>
               <DetailRow icon={MapPin} label="Місце">
@@ -352,7 +354,7 @@ export const ProjectViewPage = () => {
                   : project.is_online
                     ? 'Онлайн'
                     : (cityName ?? (
-                        <span className="text-[#5F6F82]">{hiddenValue}</span>
+                        <span className="text-muted-strong">{hiddenValue}</span>
                       ))}
               </DetailRow>
               {workHours && (
@@ -369,20 +371,22 @@ export const ProjectViewPage = () => {
               )}
             </dl>
             {!showDetails && !statusNote && (
-              <p className="flex items-start gap-2 rounded-lg bg-[#F7FBFF] px-3 py-2 text-sm text-black">
+              <p className="flex items-start gap-2 rounded-lg bg-main-faint px-3 py-2 text-sm text-black">
                 <Lock
                   aria-hidden="true"
-                  className="mt-0.5 size-4 shrink-0 text-[#5F6F82]"
+                  className="mt-0.5 size-4 shrink-0 text-muted-strong"
                 />
                 Точний час і адресу побачите після підтвердження заявки
               </p>
             )}
             {joinAction && (
-              <div className="border-t border-[#DCECFF] pt-4">{joinAction}</div>
+              <div className="border-t border-main-light pt-4">
+                {joinAction}
+              </div>
             )}
             {/* Контакти організації: до неї звертаються з питаннями про подію */}
             {organization && (
-              <div className="flex flex-col gap-2 border-t border-[#DCECFF] pt-4 text-sm">
+              <div className="flex flex-col gap-2 border-t border-main-light pt-4 text-sm">
                 <h3 className="text-sm font-bold text-black">
                   Контакти організатора
                 </h3>
@@ -392,7 +396,7 @@ export const ProjectViewPage = () => {
                 >
                   <Mail
                     aria-hidden="true"
-                    className="size-4 shrink-0 text-[#5F6F82]"
+                    className="size-4 shrink-0 text-muted-strong"
                   />
                   <span className="truncate">{organization.email}</span>
                 </a>
@@ -402,7 +406,7 @@ export const ProjectViewPage = () => {
                 >
                   <Phone
                     aria-hidden="true"
-                    className="size-4 shrink-0 text-[#5F6F82]"
+                    className="size-4 shrink-0 text-muted-strong"
                   />
                   {organization.phone}
                 </a>
@@ -420,7 +424,7 @@ export const ProjectViewPage = () => {
               </h2>
               <p className="max-w-[75ch] text-base leading-relaxed break-words whitespace-pre-line text-black">
                 {project.description || (
-                  <span className="text-[#5F6F82]">Опису ще немає</span>
+                  <span className="text-muted-strong">Опису ще немає</span>
                 )}
               </p>
               {project.tags.length > 0 && (
@@ -430,7 +434,7 @@ export const ProjectViewPage = () => {
                       <Link
                         to={projectsCatalogUrl({ tag })}
                         title="Показати проєкти з цим хештегом"
-                        className={`${chipClass.muted} no-underline transition-colors hover:bg-[#F3F8FF] hover:text-black`}
+                        className={`${chipClass('muted')} no-underline transition-colors hover:bg-main-faint hover:text-black`}
                       >
                         #{tag}
                       </Link>
@@ -467,11 +471,11 @@ const DetailRow = ({
   children: ReactNode
 }) => (
   <div className="flex items-start gap-3">
-    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#DCECFF]">
+    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-main-light">
       <Icon aria-hidden="true" className="size-[18px] text-black" />
     </span>
     <div className="min-w-0">
-      <dt className="text-xs text-[#5F6F82]">{label}</dt>
+      <dt className="text-xs text-muted-strong">{label}</dt>
       <dd className="text-sm font-medium break-words text-black">{children}</dd>
     </div>
   </div>

@@ -75,7 +75,7 @@ export const PillTabs = <T extends string>({
             className={`flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 text-sm font-medium whitespace-nowrap transition-colors ${
               isSelected
                 ? 'bg-main text-black'
-                : 'bg-[#F7FBFF] text-[#5F6F82] hover:bg-[#DCECFF] hover:text-black'
+                : 'bg-main-faint text-muted-strong hover:bg-main-light hover:text-black'
             }`}
           >
             {tab.label}

@@ -4,13 +4,15 @@ import { Link, useParams } from 'react-router-dom'
 import { Check, Pencil, X } from 'lucide-react'
 import { RetryNotice } from '@/components/feedback'
 import {
-  ConfirmDialog,
-  StatTile,
-  UserAvatar,
   cardClass,
   cardListClass,
   cardTitleClass,
   chipClass,
+  ConfirmDialog,
+  pageColumnsClass,
+  pageContainerClass,
+  StatTile,
+  UserAvatar,
 } from '@/components/ui'
 import { useAuth } from '@/features/auth/hooks'
 import { useCities } from '@/features/cities/hooks'
@@ -84,7 +86,7 @@ const primaryButtonClass =
   'cursor-pointer rounded-full bg-main font-medium text-black transition hover:bg-main-hover disabled:cursor-not-allowed disabled:opacity-50'
 
 const quietButtonClass =
-  'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap text-[#5F6F82] transition hover:bg-[#F7FBFF] hover:text-black disabled:cursor-not-allowed disabled:opacity-50'
+  'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap text-muted-strong transition hover:bg-main-faint hover:text-black disabled:cursor-not-allowed disabled:opacity-50'
 
 /** Поле годин у вигляді «пігулки» з підписом «год» усередині */
 const HoursField = ({
@@ -108,7 +110,7 @@ const HoursField = ({
 }) => (
   <label
     className={`flex h-9 w-[100px] shrink-0 items-center rounded-full border bg-white pr-3 text-sm text-black focus-within:ring-2 focus-within:ring-main ${
-      hasError ? 'border-[#E14848]' : 'border-[#BFD9F7]'
+      hasError ? 'border-danger' : 'border-main-border'
     } ${className}`}
   >
     <input
@@ -124,7 +126,7 @@ const HoursField = ({
       onKeyDown={onKeyDown}
       className="h-full w-full min-w-0 rounded-full bg-transparent pr-1 pl-3 text-right focus:outline-none disabled:opacity-60"
     />
-    <span aria-hidden="true" className="text-[#5F6F82]">
+    <span aria-hidden="true" className="text-muted-strong">
       год
     </span>
   </label>
@@ -159,7 +161,7 @@ const VolunteerInfo = ({
           {volunteerName(participant)}
         </Link>
         {meta && (
-          <span className="truncate text-xs text-[#5F6F82]">{meta}</span>
+          <span className="truncate text-xs text-muted-strong">{meta}</span>
         )}
       </div>
     </div>
@@ -351,7 +353,7 @@ export const ProjectAttendancesPage = () => {
           cityName={null}
           isLoading={false}
         />
-        <div className="mx-auto w-full max-w-[1440px] px-3 py-5 sm:px-8">
+        <div className={`${pageContainerClass} py-5`}>
           <EmptyState
             title={
               status === 404
@@ -441,7 +443,7 @@ export const ProjectAttendancesPage = () => {
               <div
                 role="radiogroup"
                 aria-label={`Участь: ${name}`}
-                className="col-span-2 row-start-2 grid grid-cols-2 rounded-full border border-[#DCECFF] bg-[#F7FBFF] p-0.5 text-sm sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:inline-flex"
+                className="col-span-2 row-start-2 grid grid-cols-2 rounded-full border border-main-light bg-main-faint p-0.5 text-sm sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:inline-flex"
               >
                 {PRESENCE_OPTIONS.map(({ value, label, Icon }) => {
                   const isChecked = decision.isPresent === value
@@ -456,9 +458,9 @@ export const ProjectAttendancesPage = () => {
                       className={`inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 whitespace-nowrap transition-colors disabled:cursor-not-allowed ${
                         isChecked
                           ? value
-                            ? 'bg-[#B5F291] text-black'
-                            : 'bg-[#C2D4EA] text-black'
-                          : 'text-[#5F6F82] hover:bg-white hover:text-black'
+                            ? 'bg-success text-black'
+                            : 'bg-main-dim text-black'
+                          : 'text-muted-strong hover:bg-white hover:text-black'
                       }`}
                     >
                       <Icon
@@ -482,14 +484,14 @@ export const ProjectAttendancesPage = () => {
                   onChange={(hours) => setDecision(user.id, { hours })}
                 />
               ) : (
-                <span className="col-start-2 row-start-1 inline-flex h-9 w-[100px] items-center justify-end pr-3 text-sm text-[#8B99AA] sm:col-start-3">
+                <span className="col-start-2 row-start-1 inline-flex h-9 w-[100px] items-center justify-end pr-3 text-sm text-muted sm:col-start-3">
                   0 год
                 </span>
               )}
               {entryError && (
                 <span
                   role="alert"
-                  className="col-span-2 text-xs font-medium text-[#E14848] sm:col-start-2 sm:justify-self-end"
+                  className="col-span-2 text-xs font-medium text-danger-strong sm:col-start-2 sm:justify-self-end"
                 >
                   {entryError}
                 </span>
@@ -497,7 +499,7 @@ export const ProjectAttendancesPage = () => {
             </>
           ) : (
             <span
-              className={`${chipClass.muted} justify-self-end sm:col-span-2`}
+              className={`${chipClass('muted')} justify-self-end sm:col-span-2`}
             >
               Очікує підтвердження
             </span>
@@ -578,12 +580,12 @@ export const ProjectAttendancesPage = () => {
               {editError && 'error' in editError ? (
                 <span
                   role="alert"
-                  className="text-xs font-medium text-[#E14848]"
+                  className="text-xs font-medium text-danger-strong"
                 >
                   {editError.error}
                 </span>
               ) : (
-                <span className="text-xs text-[#5F6F82]">
+                <span className="text-xs text-muted-strong">
                   0 — волонтер не прийшов
                 </span>
               )}
@@ -593,7 +595,7 @@ export const ProjectAttendancesPage = () => {
               <span
                 data-testid="attendance-credited"
                 className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-3 text-sm whitespace-nowrap text-black ${
-                  isAbsent ? 'bg-[#C2D4EA]' : 'bg-[#B5F291]'
+                  isAbsent ? 'bg-main-dim' : 'bg-success'
                 }`}
               >
                 {isAbsent ? (
@@ -632,7 +634,7 @@ export const ProjectAttendancesPage = () => {
                   (participant.has_volunteer_feedback ? (
                     <span
                       data-testid="feedback-left"
-                      className="inline-flex h-7 items-center gap-1 rounded-full border border-[#DCECFF] px-3 text-sm whitespace-nowrap text-[#5F6F82]"
+                      className="inline-flex h-7 items-center gap-1 rounded-full border border-main-light px-3 text-sm whitespace-nowrap text-muted-strong"
                     >
                       <Check aria-hidden="true" width={14} height={14} />
                       Відгук залишено
@@ -683,7 +685,7 @@ export const ProjectAttendancesPage = () => {
 
   const listPlaceholder =
     isProjectLoading || attendancesQuery.isLoading ? (
-      <p className="py-8 text-center text-sm text-[#8B99AA]">Завантаження…</p>
+      <p className="py-8 text-center text-sm text-muted">Завантаження…</p>
     ) : listError &&
       getErrorStatus(listError) !== 403 &&
       !participants.length ? (
@@ -736,10 +738,10 @@ export const ProjectAttendancesPage = () => {
 
       <section
         aria-label="Підтвердження участі"
-        className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-3 py-5 sm:px-8"
+        className={`${pageContainerClass} flex flex-col gap-5 py-5`}
       >
         {statusNote && (
-          <p className="rounded-xl border border-info bg-[#FFF8E6] px-4 py-3 text-sm text-black">
+          <p className="rounded-xl border border-info bg-info-light px-4 py-3 text-sm text-black">
             {statusNote}
           </p>
         )}
@@ -748,7 +750,7 @@ export const ProjectAttendancesPage = () => {
           <p
             role={notice.tone === 'error' ? 'alert' : 'status'}
             className={`rounded-xl px-4 py-3 text-sm text-black ${
-              notice.tone === 'success' ? 'bg-[#B5F291]/60' : 'bg-[#E14848]/15'
+              notice.tone === 'success' ? 'bg-success/60' : 'bg-danger/15'
             }`}
           >
             {notice.text}
@@ -756,7 +758,7 @@ export const ProjectAttendancesPage = () => {
         )}
 
         {listPlaceholder ?? (
-          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
+          <div className={pageColumnsClass}>
             <div className="flex min-w-0 flex-col gap-5">
               {pending.length > 0 && (
                 <section
@@ -771,12 +773,12 @@ export const ProjectAttendancesPage = () => {
                       >
                         {canEditAttendance ? 'Хто прийшов?' : 'Учасники'}
                       </h2>
-                      <span className={chipClass.plain}>
+                      <span className={chipClass('plain')}>
                         Без підтвердження: {pending.length}
                       </span>
                     </div>
                     {canEditAttendance && (
-                      <p className="text-sm text-[#5F6F82]">
+                      <p className="text-sm text-muted-strong">
                         {defaultHours
                           ? `Усім одразу стоїть «Прийшов» і години проєкту (${defaultHours} год): змініть, де треба.`
                           : 'Позначте, хто прийшов, і вкажіть години.'}{' '}
@@ -803,12 +805,12 @@ export const ProjectAttendancesPage = () => {
                       >
                         Підтверджено
                       </h2>
-                      <span className={chipClass.plain}>
+                      <span className={chipClass('plain')}>
                         {confirmed.length} з {totalParticipants}
                       </span>
                     </div>
                     {canReview && !isBlocked && awaitingFeedback > 0 && (
-                      <p className="text-sm text-[#5F6F82]">
+                      <p className="text-sm text-muted-strong">
                         Години нараховано. Залиште відгук про тих, хто прийшов:
                         його побачать волонтер і організації, з якими він
                         пов’язаний.
@@ -842,7 +844,7 @@ export const ProjectAttendancesPage = () => {
                   type="button"
                   onClick={() => void attendancesQuery.fetchNextPage()}
                   disabled={attendancesQuery.isFetchingNextPage}
-                  className="mx-auto h-9 cursor-pointer rounded-full border border-main bg-white px-5 text-sm text-black hover:bg-[#F3F8FF] disabled:opacity-60"
+                  className="mx-auto h-9 cursor-pointer rounded-full border border-main bg-white px-5 text-sm text-black hover:bg-main-faint disabled:opacity-60"
                 >
                   {attendancesQuery.isFetchingNextPage
                     ? 'Завантаження…'
@@ -851,7 +853,7 @@ export const ProjectAttendancesPage = () => {
               )}
 
               {canConfirm && (
-                <div className="sticky bottom-0 z-10 -mx-3 flex flex-col gap-2 border-t border-[#DCECFF] bg-white/95 px-3 py-3 backdrop-blur sm:-mx-8 sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:hidden">
+                <div className="sticky bottom-0 z-10 -mx-3 flex flex-col gap-2 border-t border-main-light bg-white/95 px-3 py-3 backdrop-blur sm:-mx-8 sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:hidden">
                   <span className="text-sm text-black">{confirmSummary}</span>
                   {confirmButton('h-11 px-5 text-sm')}
                 </div>
@@ -867,12 +869,12 @@ export const ProjectAttendancesPage = () => {
               </h2>
               <div className="flex flex-col gap-2">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-sm text-[#5F6F82]">
+                  <span className="text-sm text-muted-strong">
                     Підтверджено участь
                   </span>
                   <span className="font-head text-2xl text-black">
                     {confirmedCount}
-                    <span className="text-base text-[#5F6F82]">
+                    <span className="text-base text-muted-strong">
                       {' '}
                       з {totalParticipants}
                     </span>
@@ -884,7 +886,7 @@ export const ProjectAttendancesPage = () => {
                   aria-valuemin={0}
                   aria-valuemax={totalParticipants}
                   aria-valuenow={confirmedCount}
-                  className="h-2 overflow-hidden rounded-full bg-[#DCECFF]"
+                  className="h-2 overflow-hidden rounded-full bg-main-light"
                 >
                   <div
                     className="h-full rounded-full bg-main transition-[width]"
@@ -892,7 +894,7 @@ export const ProjectAttendancesPage = () => {
                   />
                 </div>
                 {hasMore && (
-                  <p className="text-xs text-[#5F6F82]">
+                  <p className="text-xs text-muted-strong">
                     Показано {participants.length} з {totalParticipants}:
                     підтверджених рахуємо серед показаних.
                   </p>
@@ -913,10 +915,10 @@ export const ProjectAttendancesPage = () => {
                 />
               </dl>
               {canConfirm && (
-                <div className="hidden flex-col gap-3 border-t border-[#DCECFF] pt-4 lg:flex">
+                <div className="hidden flex-col gap-3 border-t border-main-light pt-4 lg:flex">
                   <p className="text-sm text-black">{confirmSummary}</p>
                   {confirmButton('h-11 w-full text-base')}
-                  <p className="text-xs text-[#5F6F82]">
+                  <p className="text-xs text-muted-strong">
                     Волонтери отримають години й сповіщення. Повторно нарахувати
                     не можна, лише виправити.
                   </p>

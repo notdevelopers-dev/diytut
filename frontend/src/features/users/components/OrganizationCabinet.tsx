@@ -4,12 +4,14 @@ import logoutIcon from '@/assets/icons/menu/logout.svg'
 import organizationIcon from '@/assets/icons/menu/organization.svg'
 import profileIcon from '@/assets/icons/menu/profile.svg'
 import {
-  PageHeader,
-  StatTile,
   actionButtonClass,
   cardClass,
   cardTitleClass,
+  pageColumnsClass,
+  pageContainerClass,
+  PageHeader,
   pageHeaderMutedClass,
+  StatTile,
 } from '@/components/ui'
 import type { MyOrganization } from '@/features/organizations/api'
 import { useOrganization } from '@/features/organizations/hooks'
@@ -23,10 +25,10 @@ import type { OrganizationMembership } from '@/types/organization'
 import { formatHoursValue } from '../level'
 
 const STATUS_CHIP_CLASS: Record<string, string> = {
-  approved: 'bg-[#B5F291]',
+  approved: 'bg-success',
   pending: 'bg-white',
-  rejected: 'bg-[#FDE2E2]',
-  blocked: 'bg-[#FDE2E2]',
+  rejected: 'bg-danger-bg',
+  blocked: 'bg-danger-bg',
 }
 
 /** Посилання з анкети організації відкриваємо, лише якщо це справді http(s) */
@@ -165,7 +167,7 @@ export const OrganizationCabinet = ({
               <button
                 type="button"
                 onClick={onLogout}
-                className="flex cursor-pointer items-center gap-1.5 text-danger underline-offset-2 hover:underline"
+                className="flex cursor-pointer items-center gap-1.5 text-danger-strong underline-offset-2 hover:underline"
               >
                 <img src={logoutIcon} alt="" width={14} height={14} />
                 Вийти
@@ -175,9 +177,9 @@ export const OrganizationCabinet = ({
         </div>
       </PageHeader>
 
-      <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-3 py-5 sm:px-8">
+      <div className={`${pageContainerClass} flex flex-col gap-5 py-5`}>
         {reason && (
-          <p className="rounded-xl border border-info bg-[#FFF8E6] px-4 py-3 text-sm break-words text-black">
+          <p className="rounded-xl border border-info bg-info-light px-4 py-3 text-sm break-words text-black">
             {org.status === 'blocked'
               ? 'Організацію заблоковано'
               : 'Заявку відхилено'}
@@ -186,12 +188,9 @@ export const OrganizationCabinet = ({
         )}
 
         {isLoading ? (
-          <div
-            className="grid animate-pulse gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]"
-            aria-busy="true"
-          >
-            <div className="h-48 rounded-xl bg-[#DCECFF]" />
-            <div className="h-48 rounded-xl bg-[#DCECFF]" />
+          <div className={`${pageColumnsClass} animate-pulse`} aria-busy="true">
+            <div className="h-48 rounded-xl bg-main-light" />
+            <div className="h-48 rounded-xl bg-main-light" />
           </div>
         ) : error || !orgData ? (
           <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-center text-sm font-medium text-red-700">
@@ -199,7 +198,7 @@ export const OrganizationCabinet = ({
               'Не вдалося завантажити дані організації. Оновіть сторінку.'}
           </div>
         ) : (
-          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]">
+          <div className={pageColumnsClass}>
             <div className="flex min-w-0 flex-col gap-5">
               {publicData && (
                 <section
@@ -230,7 +229,7 @@ export const OrganizationCabinet = ({
                               aria-hidden="true"
                               width={18}
                               height={18}
-                              className="fill-[#F8B26C] text-[#F8B26C]"
+                              className="fill-peach text-peach"
                             />
                             {publicData.average_rating.toLocaleString('uk-UA', {
                               maximumFractionDigits: 1,
@@ -279,13 +278,13 @@ export const OrganizationCabinet = ({
                     key={label}
                     className={`flex min-w-0 flex-col gap-0.5 ${wide ? 'col-span-2' : ''}`}
                   >
-                    <dt className="text-xs text-[#5F6F82]">{label}</dt>
+                    <dt className="text-xs text-muted-strong">{label}</dt>
                     <dd className="break-words text-black">{value}</dd>
                   </div>
                 ))}
                 {orgData.website && (
                   <div className="col-span-2 flex min-w-0 flex-col gap-0.5">
-                    <dt className="text-xs text-[#5F6F82]">Сайт</dt>
+                    <dt className="text-xs text-muted-strong">Сайт</dt>
                     <dd>
                       <ExternalLink href={orgData.website} />
                     </dd>
@@ -293,7 +292,7 @@ export const OrganizationCabinet = ({
                 )}
                 {socialLinks.length > 0 && (
                   <div className="col-span-2 flex min-w-0 flex-col gap-0.5">
-                    <dt className="text-xs text-[#5F6F82]">Соцмережі</dt>
+                    <dt className="text-xs text-muted-strong">Соцмережі</dt>
                     <dd>
                       <ul className="flex flex-col gap-1">
                         {socialLinks.map((link) => (

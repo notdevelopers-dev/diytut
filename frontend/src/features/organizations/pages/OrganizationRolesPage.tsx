@@ -3,15 +3,17 @@ import { Link } from 'react-router-dom'
 import { Check, Pencil, Plus, Trash2 } from 'lucide-react'
 import { RetryNotice } from '@/components/feedback'
 import {
-  Breadcrumbs,
-  ConfirmDialog,
-  PageHeader,
-  StatTile,
   actionButtonClass,
+  Breadcrumbs,
   cardClass,
   cardTitleClass,
   chipClass,
+  ConfirmDialog,
+  pageColumnsClass,
+  pageContainerClass,
+  PageHeader,
   pageHeaderMutedClass,
+  StatTile,
 } from '@/components/ui'
 import {
   useCreateOrganizationRole,
@@ -40,7 +42,7 @@ const MAX_ROLE_NAME_LENGTH = 50
 type Notice = { tone: 'success' | 'error'; text: string }
 
 const quietButtonClass =
-  'inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap text-[#5F6F82] transition hover:bg-[#F7FBFF] hover:text-black disabled:cursor-not-allowed disabled:opacity-50'
+  'inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap text-muted-strong transition hover:bg-main-faint hover:text-black disabled:cursor-not-allowed disabled:opacity-50'
 
 /** Форма ролі: назва й права. Права, яких немає в того, хто редагує, не видати */
 const RoleForm = ({
@@ -112,7 +114,7 @@ const RoleForm = ({
           aria-invalid={Boolean(nameError)}
           aria-describedby={nameError ? `${nameId}-error` : undefined}
           placeholder="Напр., Координатор"
-          className={`h-11 w-full max-w-md rounded-[7px] border bg-[#DCECFF] px-4 text-sm text-black focus:ring-2 focus:ring-main/40 focus:outline-none ${
+          className={`h-11 w-full max-w-md rounded-[7px] border bg-main-light px-4 text-sm text-black focus:ring-2 focus:ring-main/40 focus:outline-none ${
             nameError ? 'border-red-500' : 'border-main'
           }`}
         />
@@ -120,7 +122,7 @@ const RoleForm = ({
           <span
             id={`${nameId}-error`}
             role="alert"
-            className="text-xs font-medium text-[#B42323]"
+            className="text-xs font-medium text-danger-strong"
           >
             {nameError}
           </span>
@@ -130,7 +132,7 @@ const RoleForm = ({
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1.5 text-sm font-medium text-black">
           Права{' '}
-          <span className="font-normal text-[#5F6F82]">
+          <span className="font-normal text-muted-strong">
             · вибрано {permissions.length} з {ORG_PERMISSIONS.length}
           </span>
         </legend>
@@ -146,8 +148,8 @@ const RoleForm = ({
                 key={permission.key}
                 className={`flex items-start gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors ${
                   isChecked
-                    ? 'border-main bg-[#F7FBFF]'
-                    : 'border-[#DCECFF] bg-white'
+                    ? 'border-main bg-main-faint'
+                    : 'border-main-light bg-white'
                 } ${
                   isDisabled
                     ? 'cursor-not-allowed opacity-60'
@@ -165,7 +167,7 @@ const RoleForm = ({
                   <span className="font-medium text-black">
                     {permission.label}
                   </span>
-                  <span className="text-xs text-[#5F6F82]">
+                  <span className="text-xs text-muted-strong">
                     {permission.description}
                     {!isHeld && ' · цього права немає у вас'}
                   </span>
@@ -177,17 +179,17 @@ const RoleForm = ({
       </fieldset>
 
       {error && (
-        <p role="alert" className="text-sm font-medium text-[#B42323]">
+        <p role="alert" className="text-sm font-medium text-danger-strong">
           {error}
         </p>
       )}
 
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#DCECFF] pt-4">
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-main-light pt-4">
         <button
           type="button"
           onClick={onCancel}
           disabled={isPending}
-          className="h-10 cursor-pointer rounded-full px-5 text-sm text-[#5F6F82] transition hover:bg-[#F7FBFF] hover:text-black disabled:cursor-not-allowed disabled:opacity-50"
+          className="h-10 cursor-pointer rounded-full px-5 text-sm text-muted-strong transition hover:bg-main-faint hover:text-black disabled:cursor-not-allowed disabled:opacity-50"
         >
           Скасувати
         </button>
@@ -326,9 +328,9 @@ export const OrganizationRolesPage = () => {
         </div>
       </PageHeader>
 
-      <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-3 py-5 sm:px-8">
+      <div className={`${pageContainerClass} flex flex-col gap-5 py-5`}>
         {!canManage && (
-          <p className="rounded-xl border border-info bg-[#FFF8E6] px-4 py-3 text-sm text-black">
+          <p className="rounded-xl border border-info bg-info-light px-4 py-3 text-sm text-black">
             {isBlocked
               ? 'Організацію заблоковано: змінювати ролі не можна.'
               : 'Ролі бачить кожен учасник. Створювати, змінювати й призначати їх можуть учасники з правом «Керувати ролями».'}
@@ -339,14 +341,14 @@ export const OrganizationRolesPage = () => {
           <p
             role={notice.tone === 'error' ? 'alert' : 'status'}
             className={`rounded-xl px-4 py-3 text-sm text-black ${
-              notice.tone === 'success' ? 'bg-[#B5F291]/60' : 'bg-[#E14848]/15'
+              notice.tone === 'success' ? 'bg-success/60' : 'bg-danger/15'
             }`}
           >
             {notice.text}
           </p>
         )}
 
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className={pageColumnsClass}>
           <section
             aria-label="Ролі організації"
             className="flex min-w-0 flex-col gap-4"
@@ -377,7 +379,7 @@ export const OrganizationRolesPage = () => {
             )}
 
             {isLoading ? (
-              <p className="py-8 text-center text-sm text-[#5F6F82]">
+              <p className="py-8 text-center text-sm text-muted-strong">
                 Завантаження…
               </p>
             ) : !roles ? (
@@ -419,12 +421,12 @@ export const OrganizationRolesPage = () => {
                                 {role.name}
                               </h2>
                               {!isCustom && (
-                                <span className={chipClass.muted}>
+                                <span className={chipClass('muted')}>
                                   Вбудована
                                 </span>
                               )}
                             </div>
-                            <span className="text-sm text-[#5F6F82]">
+                            <span className="text-sm text-muted-strong">
                               {role.members_count}{' '}
                               {pluralUk(
                                 role.members_count,
@@ -470,7 +472,7 @@ export const OrganizationRolesPage = () => {
                                     aria-describedby={
                                       reason ? reasonId : undefined
                                     }
-                                    className={`${quietButtonClass} hover:bg-[#FDECEC] hover:text-[#B42323]`}
+                                    className={`${quietButtonClass} hover:bg-danger-bg hover:text-danger-strong`}
                                   >
                                     <Trash2
                                       aria-hidden="true"
@@ -513,7 +515,7 @@ export const OrganizationRolesPage = () => {
                             Усі права, зокрема й ті, що з’являться згодом.
                           </p>
                         ) : role.permissions.length === 0 ? (
-                          <p className="text-sm text-[#5F6F82]">
+                          <p className="text-sm text-muted-strong">
                             Без прав: бачить організацію й ролі, але нічого не
                             змінює.
                           </p>
@@ -523,7 +525,7 @@ export const OrganizationRolesPage = () => {
                             className="flex flex-wrap gap-1.5"
                           >
                             {role.permissions.map((p) => (
-                              <li key={p} className={chipClass.role}>
+                              <li key={p} className={chipClass('info')}>
                                 <Check
                                   aria-hidden="true"
                                   className="mr-1 size-3.5"
@@ -538,7 +540,10 @@ export const OrganizationRolesPage = () => {
                           reason &&
                           !isOwnerRole(role) &&
                           !isEditingThis && (
-                            <p id={reasonId} className="text-xs text-[#5F6F82]">
+                            <p
+                              id={reasonId}
+                              className="text-xs text-muted-strong"
+                            >
                               {reason}
                             </p>
                           )}
@@ -570,7 +575,7 @@ export const OrganizationRolesPage = () => {
               </dl>
             )}
             {!canCreateMore && (
-              <p id="roles-limit-note" className="text-sm text-[#B42323]">
+              <p id="roles-limit-note" className="text-sm text-danger-strong">
                 Більше власних ролей створити не можна: видаліть непотрібну.
               </p>
             )}

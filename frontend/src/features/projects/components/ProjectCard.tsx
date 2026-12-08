@@ -85,7 +85,7 @@ export const ProjectCard = ({
   return (
     <article
       data-testid="project-card"
-      className="flex h-full flex-col gap-2 rounded-[5px] border border-main bg-[#DCECFF] p-2"
+      className="flex h-full flex-col gap-2 rounded-[5px] border border-main bg-main-light p-2"
     >
       <div className="relative">
         <ProjectCover
@@ -108,13 +108,13 @@ export const ProjectCard = ({
         <Link
           to={`/organizations/${project.organization_id}`}
           title="Сторінка організації"
-          className="block truncate rounded-[5px] bg-[#F7FBFF] px-2 py-0.5 text-center text-[11px] text-black no-underline transition-colors hover:bg-white hover:underline"
+          className="block truncate rounded-[5px] bg-main-faint px-2 py-0.5 text-center text-[11px] text-black no-underline transition-colors hover:bg-white hover:underline"
         >
           {organizationName ?? 'Організація'}
         </Link>
       )}
 
-      <h2 className="rounded-[5px] bg-[#F7FBFF] px-2 py-0.5 text-center text-sm font-normal break-words text-black">
+      <h2 className="rounded-[5px] bg-main-faint px-2 py-0.5 text-center text-sm font-normal break-words text-black">
         <Link
           to={`/projects/${project.id}`}
           className="text-black no-underline hover:underline"
@@ -149,15 +149,15 @@ export const ProjectCard = ({
           {EXPERIENCE_LABELS[project.experience_level]}
         </li>
         {location && (
-          <li className={`${badgeClass} bg-[#F7FBFF] text-black`}>
+          <li className={`${badgeClass} bg-main-faint text-black`}>
             {location}
           </li>
         )}
         {date && (
-          <li className={`${badgeClass} bg-[#F7FBFF] text-black`}>{date}</li>
+          <li className={`${badgeClass} bg-main-faint text-black`}>{date}</li>
         )}
         {hours && (
-          <li className={`${badgeClass} bg-[#F7FBFF] text-black`}>{hours}</li>
+          <li className={`${badgeClass} bg-main-faint text-black`}>{hours}</li>
         )}
       </ul>
 
@@ -166,7 +166,7 @@ export const ProjectCard = ({
           {project.tags.map((tag) => (
             <li key={tag}>
               <FilterBadge
-                className={`${badgeClass} border border-main bg-[#F7FBFF] text-black`}
+                className={`${badgeClass} border border-main bg-main-faint text-black`}
                 label={`#${tag}`}
                 title="Показати проєкти з цим хештегом"
                 to={projectsCatalogUrl({ tag })}
@@ -184,7 +184,7 @@ export const ProjectCard = ({
           onClick={() => setIsDescriptionOpen((open) => !open)}
           aria-expanded={isDescriptionOpen}
           aria-controls={descriptionId}
-          className="ml-auto cursor-pointer border-b border-[#8B99AA] text-[10px] text-[#8B99AA] hover:text-black"
+          className="ml-auto cursor-pointer border-b border-muted text-[10px] text-muted hover:text-black"
         >
           {isDescriptionOpen ? 'Сховати опис' : 'Опис'}
         </button>
@@ -192,7 +192,7 @@ export const ProjectCard = ({
           id={descriptionId}
           hidden={!isDescriptionOpen}
           // Висота обмежена, щоб відкритий опис не розтягував увесь ряд сітки
-          className="max-h-32 overflow-y-auto rounded-[5px] bg-[#F7FBFF] px-2 py-1 text-[11px] break-words whitespace-pre-line text-black"
+          className="max-h-32 overflow-y-auto rounded-[5px] bg-main-faint px-2 py-1 text-[11px] break-words whitespace-pre-line text-black"
         >
           {project.description}
         </p>
@@ -214,16 +214,16 @@ export const ProjectCard = ({
 export const ProjectCardSkeleton = () => (
   <div
     aria-hidden="true"
-    className="flex h-full animate-pulse flex-col gap-2 rounded-[5px] border border-main bg-[#DCECFF] p-2"
+    className="flex h-full animate-pulse flex-col gap-2 rounded-[5px] border border-main bg-main-light p-2"
   >
-    <div className="aspect-[130/63] rounded-[5px] bg-[#C2D4EA]" />
-    <div className="h-[18px] rounded-[5px] bg-[#F7FBFF]" />
-    <div className="h-[22px] rounded-[5px] bg-[#F7FBFF]" />
+    <div className="aspect-[130/63] rounded-[5px] bg-main-dim" />
+    <div className="h-[18px] rounded-[5px] bg-main-faint" />
+    <div className="h-[22px] rounded-[5px] bg-main-faint" />
     <div className="flex gap-1">
-      <div className="h-4 w-14 rounded-[5px] bg-[#F7FBFF]" />
-      <div className="h-4 w-16 rounded-[5px] bg-[#F7FBFF]" />
+      <div className="h-4 w-14 rounded-[5px] bg-main-faint" />
+      <div className="h-4 w-16 rounded-[5px] bg-main-faint" />
     </div>
-    <div className="mx-auto mt-auto h-6 w-28 rounded-[5px] bg-[#B5F291]/60" />
+    <div className="mx-auto mt-auto h-6 w-28 rounded-[5px] bg-success/60" />
   </div>
 )
 

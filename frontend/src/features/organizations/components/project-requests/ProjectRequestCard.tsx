@@ -74,17 +74,17 @@ export const ProjectRequestCard = ({
               {name}
             </Link>
             {subtitle && (
-              <span className="truncate text-xs text-[#5F6F82]">
+              <span className="truncate text-xs text-muted-strong">
                 {subtitle}
               </span>
             )}
           </div>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <span className={chipClass.role}>
+          <span className={chipClass('info')}>
             {EXPERIENCE_LABELS[request.user.experience_level]}
           </span>
-          <span className={chipClass.plain}>
+          <span className={chipClass('plain')}>
             {formatHours(request.user.confirmed_hours)} волонтерства
           </span>
         </div>
@@ -92,7 +92,7 @@ export const ProjectRequestCard = ({
 
       <div className="flex min-w-0 flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-[#5F6F82]">
+          <span className="text-xs text-muted-strong">
             Подано {created.date}, {created.time}
           </span>
           {!isPending && (
@@ -106,11 +106,11 @@ export const ProjectRequestCard = ({
         </div>
 
         {request.message ? (
-          <p className="rounded-lg bg-[#F7FBFF] px-3 py-2 text-sm break-words whitespace-pre-wrap text-black">
+          <p className="rounded-lg bg-main-faint px-3 py-2 text-sm break-words whitespace-pre-wrap text-black">
             {request.message}
           </p>
         ) : (
-          <p className="text-sm text-[#5F6F82] italic">
+          <p className="text-sm text-muted-strong italic">
             Без супровідного листа
           </p>
         )}
@@ -124,7 +124,7 @@ export const ProjectRequestCard = ({
                 disabled={isBusy || !canAccept}
                 aria-label={`Прийняти заявку: ${name}`}
                 aria-describedby={acceptHint ? hintId : undefined}
-                className={`${actionClass} bg-[#B5F291] text-black hover:brightness-95`}
+                className={`${actionClass} bg-success text-black hover:brightness-95`}
               >
                 <Check aria-hidden="true" className="size-4" />
                 {pendingAction === 'accept' ? 'Прийняття…' : 'Прийняти'}
@@ -134,7 +134,7 @@ export const ProjectRequestCard = ({
                 onClick={onReject}
                 disabled={isBusy}
                 aria-label={`Відхилити заявку: ${name}`}
-                className={`${actionClass} border border-[#E14848]/50 bg-white text-[#B42323] hover:bg-[#FDECEC]`}
+                className={`${actionClass} border border-danger/50 bg-white text-danger-strong hover:bg-danger-bg`}
               >
                 <X aria-hidden="true" className="size-4" />
                 {pendingAction === 'reject' ? 'Відхилення…' : 'Відхилити'}
@@ -144,7 +144,7 @@ export const ProjectRequestCard = ({
                 onClick={onIgnore}
                 disabled={isBusy}
                 aria-label={`Відхилити й ігнорувати: ${name}`}
-                className={`${actionClass} px-3 text-[#5F6F82] hover:bg-[#FDECEC] hover:text-[#B42323] sm:ml-auto`}
+                className={`${actionClass} px-3 text-muted-strong hover:bg-danger-bg hover:text-danger-strong sm:ml-auto`}
               >
                 {pendingAction === 'ignore'
                   ? 'Відхилення…'
@@ -152,7 +152,7 @@ export const ProjectRequestCard = ({
               </button>
             </div>
             {acceptHint && (
-              <p id={hintId} className="text-xs text-[#5F6F82]">
+              <p id={hintId} className="text-xs text-muted-strong">
                 {acceptHint}
               </p>
             )}

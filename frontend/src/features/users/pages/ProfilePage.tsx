@@ -20,10 +20,12 @@ import {
 import { HoursHistoryCard, LevelCard } from '../components/ProfileLevel'
 import { OrganizationCabinet } from '../components/OrganizationCabinet'
 import {
-  PageHeader,
   actionButtonClass,
   cardClass,
   cardTitleClass,
+  pageColumnsClass,
+  pageContainerClass,
+  PageHeader,
   pageHeaderMutedClass,
 } from '@/components/ui'
 import { useMyProfile, useUpdateMyProfile } from '../hooks'
@@ -103,7 +105,7 @@ const toForm = (profile: VolunteerProfile): ProfileForm => ({
 
 /** Поле форми редагування: блакитне, як і в інших формах сайту */
 const editFieldClass = (invalid = false) =>
-  `w-full rounded-[7px] border bg-[#DCECFF] px-4 text-sm text-black focus:ring-2 focus:ring-main/40 focus:outline-none ${
+  `w-full rounded-[7px] border bg-main-light px-4 text-sm text-black focus:ring-2 focus:ring-main/40 focus:outline-none ${
     invalid ? 'border-red-500' : 'border-main'
   }`
 
@@ -364,7 +366,7 @@ export const ProfilePage = () => {
           onSubmit={handleSubmit}
           noValidate
           aria-label="Анкета волонтера"
-          className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-3 pt-5 sm:px-8"
+          className={`${pageContainerClass} flex flex-col gap-5 pt-5`}
         >
           {formError && (
             <div
@@ -538,7 +540,7 @@ export const ProfilePage = () => {
                   ))}
                 </select>
               </EditField>
-              <p className="text-xs text-[#5F6F82]">
+              <p className="text-xs text-muted-strong">
                 Пошту {profile?.email ? `(${profile.email}) ` : ''}тут не
                 змінити: вона прив’язана до входу.
               </p>
@@ -546,12 +548,12 @@ export const ProfilePage = () => {
           </div>
 
           {/* Дії завжди під рукою: смуга прилипає до низу екрана, поки форма прокручується */}
-          <div className="sticky bottom-0 z-10 -mx-3 flex flex-wrap items-center justify-end gap-3 border-t border-[#DCECFF] bg-white/95 px-3 py-3 backdrop-blur sm:-mx-8 sm:px-8">
+          <div className="sticky bottom-0 z-10 -mx-3 flex flex-wrap items-center justify-end gap-3 border-t border-main-light bg-white/95 px-3 py-3 backdrop-blur sm:-mx-8 sm:px-8">
             <button
               type="button"
               onClick={cancelEditing}
               disabled={isSubmitting}
-              className="h-10 cursor-pointer rounded-full px-5 text-sm text-[#5F6F82] transition hover:bg-[#F7FBFF] hover:text-black disabled:cursor-not-allowed disabled:opacity-50"
+              className="h-10 cursor-pointer rounded-full px-5 text-sm text-muted-strong transition hover:bg-main-faint hover:text-black disabled:cursor-not-allowed disabled:opacity-50"
             >
               Скасувати
             </button>
@@ -686,7 +688,7 @@ export const ProfilePage = () => {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="flex cursor-pointer items-center gap-1.5 text-danger underline-offset-2 hover:underline"
+                className="flex cursor-pointer items-center gap-1.5 text-danger-strong underline-offset-2 hover:underline"
               >
                 <img src={logoutIcon} alt="" width={14} height={14} />
                 Вийти
@@ -696,7 +698,7 @@ export const ProfilePage = () => {
         </div>
       </PageHeader>
 
-      <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-3 py-5 sm:px-8">
+      <div className={`${pageContainerClass} flex flex-col gap-5 py-5`}>
         {isSaved && (
           <div
             role="status"
@@ -707,12 +709,9 @@ export const ProfilePage = () => {
         )}
 
         {isProfileLoading ? (
-          <div
-            className="grid animate-pulse gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]"
-            aria-busy="true"
-          >
-            <div className="h-56 rounded-xl bg-[#DCECFF]" />
-            <div className="h-56 rounded-xl bg-[#DCECFF]" />
+          <div className={`${pageColumnsClass} animate-pulse`} aria-busy="true">
+            <div className="h-56 rounded-xl bg-main-light" />
+            <div className="h-56 rounded-xl bg-main-light" />
           </div>
         ) : profileError || !profile ? (
           <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-center text-sm font-medium text-red-700">
@@ -720,7 +719,7 @@ export const ProfilePage = () => {
               'Не вдалося завантажити дані профілю. Оновіть сторінку.'}
           </div>
         ) : (
-          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]">
+          <div className={pageColumnsClass}>
             {/* Головне: рівень, прогрес і за що нараховано години (SCRUM-150) */}
             <div className="flex min-w-0 flex-col gap-5">
               <LevelCard profile={profile} />
@@ -751,13 +750,13 @@ export const ProfilePage = () => {
                       key={label}
                       className={`flex min-w-0 flex-col gap-0.5 ${wide ? 'col-span-2' : ''}`}
                     >
-                      <dt className="text-xs text-[#5F6F82]">{label}</dt>
+                      <dt className="text-xs text-muted-strong">{label}</dt>
                       <dd className="break-words text-black">{value}</dd>
                     </div>
                   ))}
                 </dl>
-                <div className="flex flex-col gap-1 border-t border-[#DCECFF] pt-3">
-                  <h3 className="text-xs font-normal text-[#5F6F82]">
+                <div className="flex flex-col gap-1 border-t border-main-light pt-3">
+                  <h3 className="text-xs font-normal text-muted-strong">
                     Про себе
                   </h3>
                   <p className="text-sm break-words whitespace-pre-wrap text-black">

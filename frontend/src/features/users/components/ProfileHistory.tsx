@@ -25,8 +25,8 @@ const formatHours = (hours: string) =>
 
 const BlockSkeleton = () => (
   <div className="flex animate-pulse flex-col gap-2" aria-busy="true">
-    <div className="h-10 rounded-[5px] bg-[#DCECFF]" />
-    <div className="h-10 rounded-[5px] bg-[#DCECFF]" />
+    <div className="h-10 rounded-[5px] bg-main-light" />
+    <div className="h-10 rounded-[5px] bg-main-light" />
   </div>
 )
 
@@ -54,7 +54,7 @@ export const MyOrganizationsBlock = () => {
       ) : data.length === 0 ? (
         <p
           data-testid="my-organizations-empty"
-          className="text-sm text-[#5F6F82]"
+          className="text-sm text-muted-strong"
         >
           Ви ще не входите до жодної організації.{' '}
           <Link to="/organizations" className="text-black underline">
@@ -83,11 +83,11 @@ export const MyOrganizationsBlock = () => {
                     {org.name}
                   </span>
                 )}
-                <span className={chipClass.role}>
+                <span className={chipClass('info')}>
                   {org.role_name ?? getOrgRoleLabel(org.role)}
                 </span>
                 {org.status !== 'approved' && statusLabel && (
-                  <span className={chipClass.plain}>{statusLabel}</span>
+                  <span className={chipClass('plain')}>{statusLabel}</span>
                 )}
               </li>
             )
@@ -132,7 +132,7 @@ export const CompletedProjectsBlock = () => {
       ) : data.length === 0 ? (
         <p
           data-testid="completed-projects-empty"
-          className="text-sm text-[#5F6F82]"
+          className="text-sm text-muted-strong"
         >
           Ще немає завершених проєктів.{' '}
           <Link to="/projects" className="text-black underline">
@@ -158,10 +158,10 @@ export const CompletedProjectsBlock = () => {
                     >
                       {project.title}
                     </Link>
-                    <span className="text-xs break-words text-[#5F6F82]">
+                    <span className="text-xs break-words text-muted-strong">
                       <Link
                         to={`/organizations/${project.organization.id}`}
-                        className="text-[#5F6F82] no-underline hover:underline"
+                        className="text-muted-strong no-underline hover:underline"
                       >
                         {project.organization.name}
                       </Link>
@@ -171,7 +171,7 @@ export const CompletedProjectsBlock = () => {
                   </div>
                   <span
                     className={
-                      hours !== null ? chipClass.hours : chipClass.muted
+                      hours !== null ? chipClass('success') : chipClass('muted')
                     }
                     title={
                       hours === null

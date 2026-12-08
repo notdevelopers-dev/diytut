@@ -1,15 +1,16 @@
 import type { ReactNode } from 'react'
+import { pageContainerClass } from './cardStyles.ts'
 
 /**
  * Другорядний текст на кремовому тлі: темніший за звичний #5F6F82, щоб контраст
  * лишався не меншим за 4,5:1
  */
-export const pageHeaderMutedClass = 'text-[#4A5565]'
+export const pageHeaderMutedClass = 'text-muted-cream'
 
 /**
  * Кремова шапка сторінки під меню сайту: заголовок і головне про сторінку (хто це, який
  * проєкт). Замість жовтої смуги з назвою розділу, яка дублювала справжній заголовок.
- * Ширина вмісту — як у карток нижче (1440px з відступами).
+ * Ширина вмісту — як у карток нижче (pageContainerClass).
  */
 export const PageHeader = ({
   children,
@@ -24,7 +25,7 @@ export const PageHeader = ({
     aria-label={label}
     className="border-b border-info bg-cream"
   >
-    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-3 px-3 py-5 sm:px-8 sm:py-6">
+    <div className={`${pageContainerClass} flex flex-col gap-3 py-5 sm:py-6`}>
       {children}
     </div>
   </div>

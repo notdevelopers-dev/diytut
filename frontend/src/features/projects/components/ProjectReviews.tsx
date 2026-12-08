@@ -75,7 +75,7 @@ export const ProjectReviews = ({
       {canReview && (
         <div
           data-testid="project-review-cta"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#DCECFF] px-4 py-3"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-main-light px-4 py-3"
         >
           <p className="text-sm text-black">
             Ви брали участь у цьому проєкті. Як усе пройшло?
@@ -100,8 +100,8 @@ export const ProjectReviews = ({
 
       {isLoading ? (
         <div className="flex animate-pulse flex-col gap-2" aria-busy="true">
-          <div className="h-[72px] rounded-lg bg-[#DCECFF]" />
-          <div className="h-[72px] rounded-lg bg-[#DCECFF]" />
+          <div className="h-[72px] rounded-lg bg-main-light" />
+          <div className="h-[72px] rounded-lg bg-main-light" />
         </div>
       ) : !data ? (
         // Велика помилка — лише без даних: невдале «Показати ще» не ховає вже
@@ -114,7 +114,7 @@ export const ProjectReviews = ({
       ) : data.total === 0 ? (
         <p
           data-testid="project-reviews-empty"
-          className="text-sm text-[#5F6F82]"
+          className="text-sm text-muted-strong"
         >
           Відгуків поки немає. Їх залишають учасники після завершення проєкту.
         </p>
@@ -131,7 +131,7 @@ export const ProjectReviews = ({
                   <RatingStars rating={review.rating} />
                   <time
                     dateTime={review.created_at}
-                    className="text-xs text-[#5F6F82]"
+                    className="text-xs text-muted-strong"
                   >
                     {reviewDate.format(new Date(review.created_at))}
                   </time>
@@ -160,7 +160,7 @@ export const ProjectReviews = ({
               type="button"
               onClick={() => void fetchNextPage()}
               disabled={isFetchingNextPage}
-              className="mx-auto h-9 cursor-pointer rounded-full border border-main bg-white px-5 text-sm text-black hover:bg-[#F3F8FF] disabled:cursor-wait disabled:opacity-60"
+              className="mx-auto h-9 cursor-pointer rounded-full border border-main bg-white px-5 text-sm text-black hover:bg-main-faint disabled:cursor-wait disabled:opacity-60"
             >
               {isFetchingNextPage ? 'Завантаження…' : 'Показати ще'}
             </button>

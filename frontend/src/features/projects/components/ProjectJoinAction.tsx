@@ -31,23 +31,23 @@ const VARIANTS = {
   card: {
     wrap: 'flex flex-col gap-1',
     pill: 'mx-auto flex items-center gap-1.5 rounded-[5px] px-4 py-1 text-xs',
-    waiting: 'bg-[#C2D4EA] text-[#8B99AA]',
+    waiting: 'bg-main-dim text-muted',
     button:
-      'mx-auto block cursor-pointer rounded-[5px] bg-[#B5F291] px-5 py-1 text-center text-xs text-black transition-colors hover:bg-[#a3e47c]',
-    link: 'mx-auto block cursor-pointer text-[10px] text-[#8B99AA] underline hover:text-black disabled:cursor-wait',
-    hint: 'text-center text-[10px] text-[#8B99AA]',
-    skeleton: 'mx-auto h-6 w-28 animate-pulse rounded-[5px] bg-[#C2D4EA]',
+      'mx-auto block cursor-pointer rounded-[5px] bg-success px-5 py-1 text-center text-xs text-black transition-colors hover:bg-success-hover',
+    link: 'mx-auto block cursor-pointer text-[10px] text-muted underline hover:text-black disabled:cursor-wait',
+    hint: 'text-center text-[10px] text-muted',
+    skeleton: 'mx-auto h-6 w-28 animate-pulse rounded-[5px] bg-main-dim',
     icon: 14,
   },
   page: {
     wrap: 'flex flex-col gap-2',
     pill: 'flex h-11 w-full items-center justify-center gap-2 rounded-full text-sm font-medium',
-    waiting: 'bg-[#DCECFF] text-[#4A5565]',
+    waiting: 'bg-main-light text-muted-cream',
     button:
       'flex h-11 w-full cursor-pointer items-center justify-center rounded-full bg-main text-sm font-medium text-black transition-colors hover:bg-main-hover',
-    link: 'mx-auto block cursor-pointer text-sm text-[#5F6F82] underline underline-offset-2 hover:text-black disabled:cursor-wait',
-    hint: 'text-center text-xs text-[#5F6F82]',
-    skeleton: 'h-11 w-full animate-pulse rounded-full bg-[#DCECFF]',
+    link: 'mx-auto block cursor-pointer text-sm text-muted-strong underline underline-offset-2 hover:text-black disabled:cursor-wait',
+    hint: 'text-center text-xs text-muted-strong',
+    skeleton: 'h-11 w-full animate-pulse rounded-full bg-main-light',
     icon: 18,
   },
 } as const
@@ -172,7 +172,7 @@ export const ProjectJoinAction = ({
             <p
               data-testid="project-join"
               data-state="member"
-              className={`${pillClass} bg-[#B5F291] text-black`}
+              className={`${pillClass} bg-success text-black`}
             >
               <img
                 src={memberCheckIcon}
