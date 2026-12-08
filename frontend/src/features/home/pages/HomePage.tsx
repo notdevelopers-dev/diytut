@@ -119,10 +119,7 @@ export const HomePage = () => {
     <div className="flex flex-col gap-10 pb-12">
       {/* Герой (Figma «Hero Section») — гостям і волонтерам без організації */}
       {showHero && (
-        <section
-          aria-label="Вітаємо"
-          className="mt-8 bg-[#DCECFF] p-2 sm:mt-12 sm:p-[7px]"
-        >
+        <section aria-label="Вітаємо" className="bg-main-light p-2 sm:p-[7px]">
           <div className="flex flex-col items-center gap-8 bg-[#FAF2E0] px-4 py-10 sm:py-12">
             <h1 className="max-w-[760px] text-center font-head text-2xl font-normal text-black sm:text-[32px]">
               Твоя допомога потрібна зараз. Дій тут.
