@@ -24,9 +24,9 @@ from app.schemas.join_requests import (
 )
 from app.schemas.projects import (
     CancelProject,
+    CatalogProjectItem,
+    CatalogProjectPage,
     ProjectCreate,
-    ProjectListItem,
-    ProjectPage,
     ProjectRead,
     ProjectUpdate,
     TagSuggestion,
@@ -76,7 +76,7 @@ async def list_projects(
     is_adult_only: Annotated[bool | None, Query()] = None,
     # Проєкти, доступні волонтеру цього рівня: вимога рівня не вища за нього
     experience_level: Annotated[ExperienceLevelEnum | None, Query()] = None,
-) -> ProjectPage:
+) -> CatalogProjectPage:
     projects, total, visible = await service.list_active_projects(
         db_session,
         user_id,
@@ -91,9 +91,9 @@ async def list_projects(
         is_adult_only=is_adult_only,
         experience_level=experience_level,
     )
-    return ProjectPage(
+    return CatalogProjectPage(
         items=[
-            ProjectListItem.for_viewer(project, show_details=project.id in visible)
+            CatalogProjectItem.for_viewer(project, show_details=project.id in visible)
             for project in projects
         ],
         total=total,

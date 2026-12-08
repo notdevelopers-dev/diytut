@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import contains_eager, joinedload
 
 from app import errors
 from app.db import search_filter
@@ -177,6 +177,8 @@ async def list_active_projects(
         await db_session.scalars(
             select(Project)
             .join(Project.organization)
+            # Організація вже приєднана для фільтра: її назва йде в картку без окремого запиту
+            .options(contains_eager(Project.organization))
             .where(*filters)
             .order_by(Project.published_at.desc(), Project.id.desc())
             .limit(limit)

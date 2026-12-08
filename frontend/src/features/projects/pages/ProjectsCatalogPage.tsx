@@ -19,7 +19,6 @@ import {
   PROJECTS_PAGE_SIZE,
   useCategories,
   useMyProjectRequestStatuses,
-  useOrganizationNames,
   useProjects,
 } from '@/features/projects/hooks'
 import { EXPERIENCE_LABELS } from '@/features/projects/utils'
@@ -158,7 +157,6 @@ const ProjectsCatalog = () => {
     setCityId(null)
   }
 
-  const { data: organizationNames } = useOrganizationNames()
   const { data: categoryItems = [], isError: isCategoriesError } =
     useCategories()
   const {
@@ -476,9 +474,7 @@ const ProjectsCatalog = () => {
                       onCategoryClick={handleCategoryClick}
                       joinStatus={joinStatuses.statuses.get(project.id)}
                       isJoinStatusLoading={joinStatuses.isLoading}
-                      organizationName={organizationNames?.get(
-                        project.organization_id,
-                      )}
+                      organizationName={project.organization.name}
                       cityName={
                         project.city_id !== null
                           ? cityNames.get(project.city_id)

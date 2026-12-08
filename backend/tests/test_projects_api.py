@@ -469,6 +469,7 @@ def test_list_projects_returns_only_published(
     assert len(data["items"]) == 1
     assert data["items"][0]["title"] == "Опублікований проєкт"
     assert data["items"][0]["status"] == "published"
+    assert data["items"][0]["organization"] == {"id": org_id, "name": "Благодійний фонд Надія"}
 
 
 def test_list_projects_excludes_ended(

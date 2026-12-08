@@ -16,7 +16,6 @@ import {
   parseSearchQuery,
   useCategories,
   useMyProjectRequestStatuses,
-  useOrganizationNames,
   useProjects,
 } from '@/features/projects/hooks'
 import { pluralUk } from '@/lib/plural'
@@ -106,7 +105,6 @@ const ProjectResults = ({ query }: { query: string }) => {
     () => new Map(cities.map((city) => [city.id, city.name])),
     [cities],
   )
-  const { data: organizationNames } = useOrganizationNames()
   const { data: categoryItems = [] } = useCategories()
   const categoryNames = useMemo(
     () => new Map(categoryItems.map((item) => [item.key, item.name])),
@@ -149,9 +147,7 @@ const ProjectResults = ({ query }: { query: string }) => {
                     categoryNames={categoryNames}
                     joinStatus={joinStatuses.statuses.get(project.id)}
                     isJoinStatusLoading={joinStatuses.isLoading}
-                    organizationName={organizationNames?.get(
-                      project.organization_id,
-                    )}
+                    organizationName={project.organization.name}
                     cityName={
                       project.city_id !== null
                         ? cityNames.get(project.city_id)
