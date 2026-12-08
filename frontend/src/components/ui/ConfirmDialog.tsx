@@ -1,9 +1,16 @@
 import { useEffect, useId, useRef } from 'react'
 import type { ReactNode } from 'react'
+import {
+  dialogActionsClass,
+  dialogButtonClass,
+  dialogOverlayClass,
+  dialogPanelClass,
+  dialogTitleClass,
+} from './dialogStyles'
 
 /**
  * Підтвердження дії у стилі сайту замість системного window.confirm: біла картка
- * в блакитній рамці, кнопки «Скасувати» й дії. Закривається Escape, кліком поза
+ * з тінню, кнопки «Скасувати» й дії. Закривається Escape, кліком поза
  * вікном і «Скасувати» (поки дія не виконується).
  */
 export const ConfirmDialog = ({
@@ -23,7 +30,7 @@ export const ConfirmDialog = ({
   /** Текст кнопки дії, поки запит виконується */
   pendingLabel?: string
   cancelLabel?: string
-  /** danger — червона кнопка (відхилити, скасувати участь), primary — блакитна */
+  /** danger — темно-червона кнопка (відхилити, скасувати участь), primary — блакитна */
   tone?: 'danger' | 'primary'
   isPending?: boolean
   onConfirm: () => void
@@ -43,7 +50,7 @@ export const ConfirmDialog = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4 backdrop-blur-xs"
+      className={dialogOverlayClass}
       onClick={(e) => {
         if (e.target === e.currentTarget && !isPending) onCancel()
       }}
@@ -53,21 +60,21 @@ export const ConfirmDialog = ({
         aria-modal="true"
         aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-text`}
-        className="flex w-full max-w-[420px] flex-col gap-4 rounded-[5px] border border-main bg-white p-5 shadow-xl"
+        className={`${dialogPanelClass} max-w-[480px]`}
       >
-        <h2 id={`${id}-title`} className="text-xl font-normal text-black">
+        <h2 id={`${id}-title`} className={dialogTitleClass}>
           {title}
         </h2>
-        <div id={`${id}-text`} className="text-sm text-black">
+        <div id={`${id}-text`} className="text-sm leading-relaxed text-black">
           {children}
         </div>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <div className={dialogActionsClass}>
           <button
             ref={cancelRef}
             type="button"
             onClick={onCancel}
             disabled={isPending}
-            className="h-8 cursor-pointer rounded-[5px] border border-main bg-white px-4 text-sm text-black hover:bg-[#F3F8FF] disabled:cursor-not-allowed disabled:opacity-60"
+            className={dialogButtonClass.cancel}
           >
             {cancelLabel}
           </button>
@@ -75,11 +82,7 @@ export const ConfirmDialog = ({
             type="button"
             onClick={onConfirm}
             disabled={isPending}
-            className={`h-8 cursor-pointer rounded-[5px] px-4 text-sm hover:brightness-95 disabled:cursor-wait disabled:opacity-60 ${
-              tone === 'danger'
-                ? 'bg-[#E14848] text-white'
-                : 'bg-main text-black'
-            }`}
+            className={dialogButtonClass[tone]}
           >
             {isPending && pendingLabel ? pendingLabel : confirmLabel}
           </button>
