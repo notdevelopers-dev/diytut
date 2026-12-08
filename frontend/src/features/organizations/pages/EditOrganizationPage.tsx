@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import type { FormEvent, ChangeEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useToast } from '@/components/feedback'
+import { ConfirmDialog } from '@/components/ui'
 import { useAuth } from '@/features/auth/hooks'
 import {
   apiErrorField,
@@ -21,6 +23,7 @@ import { useCities } from '@/features/cities/hooks'
 import { OrganizationLinksFields } from '@/features/organizations/components/OrganizationLinksFields'
 import { cleanLinks, hasLinkErrors } from '@/features/organizations/links'
 import {
+  useDeleteOrganization,
   useMyOrganization,
   useResubmitOrganization,
   useUpdateOrganization,
@@ -54,7 +57,8 @@ const lockedInputClass =
  * Редагування організації. Сайт і соцмережі змінюються в будь-якому статусі, а назву й
  * ЄДРПОУ перевіряє адміністратор, тож їх можна виправити лише після відхилення (SCRUM-166).
  * Відхилена організація бачить причину й контакт підтримки, а власник одразу подає заявку
- * знову: PATCH, потім POST /organizations/{id}/resubmit.
+ * знову: PATCH, потім POST /organizations/{id}/resubmit. Непотрібну відхилену організацію
+ * власник може видалити (issue #130).
  */
 export const EditOrganizationPage = () => {
   const navigate = useNavigate()
@@ -82,6 +86,22 @@ export const EditOrganizationPage = () => {
   // Поки дані організації не завантажені, зберігати не можна: інакше PATCH затре їх порожніми
   const [isOrgLoaded, setIsOrgLoaded] = useState(false)
 
+  const { showToast } = useToast()
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  // Після видалення сторінка ще мить змонтована (перехід у профіль іде як transition), а
+  // оновлені дані вже без організації: її перенаправлення на створення тоді не потрібні
+  const isDeletedRef = useRef(false)
+  const deleteMutation = useDeleteOrganization(() => {
+    isDeletedRef.current = true
+    showToast(
+      organization
+        ? `Організацію «${organization.name}» видалено`
+        : 'Організацію видалено',
+    )
+    void navigate('/profile', { replace: true })
+  })
+
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -92,7 +112,7 @@ export const EditOrganizationPage = () => {
 
   // Без організації — на створення; без права редагування (учасник, заблокована) — у профіль
   useEffect(() => {
-    if (isLoading || !user) return
+    if (isLoading || !user || isDeletedRef.current) return
     if (!organization) {
       void navigate('/organization/create', { replace: true })
     } else if (!canEditOrganization(organization)) {
@@ -123,7 +143,7 @@ export const EditOrganizationPage = () => {
   }, [orgData])
 
   useEffect(() => {
-    if (!isOrgError) return
+    if (!isOrgError || isDeletedRef.current) return
     if (getErrorStatus(orgError) === 404) {
       void navigate('/organization/create', { replace: true })
     } else {
@@ -347,9 +367,23 @@ export const EditOrganizationPage = () => {
                 </a>
                 .
               </p>
-              {!canResubmit && (
+              {canResubmit ? (
+                <p className="mt-2">
+                  Організація вам більше не потрібна?{' '}
+                  <button
+                    type="button"
+                    data-testid="organization-delete"
+                    onClick={() => setIsDeleteOpen(true)}
+                    disabled={isSubmitting}
+                    className="cursor-pointer font-medium text-red-700 underline hover:text-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Видалити організацію
+                  </button>
+                </p>
+              ) : (
                 <p className="mt-1 text-black/70">
-                  Подати заявку знову може лише власник організації.
+                  Подати заявку знову чи видалити організацію може лише її
+                  власник.
                 </p>
               )}
             </div>
@@ -525,6 +559,48 @@ export const EditOrganizationPage = () => {
       </div>
 
       <div className="h-14 w-full bg-[#DCECFF] border-t-2 border-info" />
+
+      {/* Поза формою: вікно не має перейняти дрібний текст плашки, з якої його відкрили */}
+      {isDeleteOpen && organization && (
+        <ConfirmDialog
+          title="Видалити організацію?"
+          confirmLabel="Видалити"
+          pendingLabel="Видалення…"
+          isPending={deleteMutation.isPending}
+          onConfirm={() => {
+            setDeleteError(null)
+            deleteMutation.mutate(organization.id, {
+              onError: (err) =>
+                setDeleteError(
+                  getApiErrorMessage(
+                    err,
+                    'Не вдалося видалити організацію. Спробуйте ще раз.',
+                    {
+                      messages: {
+                        not_organization_owner:
+                          'Видалити організацію може лише її власник',
+                        organization_not_rejected:
+                          'Видалити можна лише відхилену організацію. Оновіть сторінку',
+                      },
+                    },
+                  ),
+                ),
+            })
+          }}
+          onCancel={() => {
+            setIsDeleteOpen(false)
+            setDeleteError(null)
+          }}
+        >
+          Організацію «{orgData?.name ?? organization.name}» буде видалено
+          назавжди разом із чернетками проєктів. Скасувати це не можна.
+          {deleteError && (
+            <p role="alert" className="mt-2 text-red-700">
+              {deleteError}
+            </p>
+          )}
+        </ConfirmDialog>
+      )}
     </div>
   )
 }

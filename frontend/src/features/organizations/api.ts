@@ -384,3 +384,14 @@ export const resubmitOrganization = async (
   )
   return data
 }
+
+/**
+ * Видалити відхилену організацію назавжди (issue #130) разом із чернетками проєктів.
+ * Лише власник (інакше 403 not_organization_owner) і лише відхилену (інакше 409
+ * organization_not_rejected)
+ */
+export const deleteOrganization = async (
+  organizationId: number,
+): Promise<void> => {
+  await apiClient.delete(`/organizations/${organizationId}`)
+}

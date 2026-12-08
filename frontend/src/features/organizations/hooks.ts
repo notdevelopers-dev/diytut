@@ -18,6 +18,7 @@ import {
   assignMemberRole,
   createJoinRequest,
   createOrganizationRole,
+  deleteOrganization,
   deleteOrganizationRole,
   fetchOrganizationRoles,
   leaveOrganization,
@@ -343,6 +344,29 @@ export const useLeaveOrganization = (onLeft: () => void) => {
     mutationFn: leaveOrganization,
     onSuccess: async () => {
       onLeft()
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ['organizations'],
+          refetchType: 'none',
+        }),
+        queryClient.invalidateQueries({ queryKey: MY_ORGANIZATIONS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY }),
+      ])
+    },
+  })
+}
+
+/**
+ * Видалення відхиленої організації (issue #130). Як і після виходу з організації, спершу
+ * йдемо з її сторінок (onDeleted), а потім оновлюємо дані: запити видаленої організації
+ * не перезапитуються, бо бекенд відповів би на них 404
+ */
+export const useDeleteOrganization = (onDeleted: () => void) => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: deleteOrganization,
+    onSuccess: async () => {
+      onDeleted()
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: ['organizations'],
