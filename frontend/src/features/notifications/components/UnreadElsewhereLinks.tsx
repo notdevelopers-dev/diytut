@@ -26,7 +26,7 @@ export const UnreadElsewhereLinks = ({
           <button
             type="button"
             onClick={() => openCabinet(item.organizationId)}
-            className="cursor-pointer font-medium text-black underline underline-offset-2 hover:text-main"
+            className="cursor-pointer font-medium text-main underline hover:text-main-hover"
           >
             {item.label}
           </button>

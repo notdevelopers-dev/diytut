@@ -33,15 +33,15 @@ export const NotificationsDropdown = ({
       role="dialog"
       aria-label={title}
       style={style}
-      className="fixed z-40 flex max-h-[min(560px,calc(100dvh-7rem))] flex-col overflow-hidden rounded-2xl border border-main-light bg-white shadow-xl"
+      className="fixed z-40 flex max-h-[min(560px,calc(100dvh-7rem))] flex-col overflow-hidden rounded-2xl border-2 border-[#DCECFF] bg-white shadow-xl"
     >
-      <div className="flex items-center justify-between gap-3 border-b border-main-light px-4 py-3">
+      <div className="flex items-center justify-between gap-3 border-b-2 border-[#DCECFF] px-4 py-3">
         <span className="text-base font-bold text-black">{title}</span>
         <button
           type="button"
           onClick={() => markAllRead()}
           disabled={unreadCount === 0 || isPending}
-          className="cursor-pointer text-xs font-medium text-black underline-offset-2 hover:underline disabled:cursor-default disabled:text-muted disabled:no-underline"
+          className="cursor-pointer text-xs font-medium text-main hover:text-main-hover disabled:cursor-default disabled:text-[#8B99AA]"
         >
           ✓ Позначити все прочитаним
         </button>
@@ -49,12 +49,12 @@ export const NotificationsDropdown = ({
 
       <UnreadElsewhereLinks
         items={elsewhere}
-        className="border-b border-main-light bg-main-faint px-4 py-2 text-xs text-muted-strong"
+        className="border-b-2 border-[#DCECFF] bg-[#F3F8FF] px-4 py-2 text-xs text-[#5F6F82]"
       />
 
-      <div className="flex-1 divide-y divide-main-light overflow-y-auto">
+      <div className="flex-1 divide-y divide-[#EEF4FB] overflow-y-auto">
         {isLoading ? (
-          <p className="px-4 py-6 text-center text-sm text-muted-strong">
+          <p className="px-4 py-6 text-center text-sm text-[#8B99AA]">
             Завантаження...
           </p>
         ) : isError ? (
@@ -62,7 +62,7 @@ export const NotificationsDropdown = ({
             Не вдалося завантажити сповіщення
           </p>
         ) : items.length === 0 ? (
-          <p className="px-4 py-8 text-center text-sm text-muted-strong">
+          <p className="px-4 py-8 text-center text-sm text-[#8B99AA]">
             Сповіщень поки немає
           </p>
         ) : (
@@ -82,7 +82,7 @@ export const NotificationsDropdown = ({
       <Link
         to="/notifications"
         onClick={onClose}
-        className="border-t border-main-light px-4 py-3 text-center text-sm font-medium text-black no-underline hover:bg-main-faint"
+        className="border-t-2 border-[#DCECFF] px-4 py-3 text-center text-sm font-medium text-main no-underline hover:bg-[#F3F8FF]"
       >
         Усі сповіщення
       </Link>
