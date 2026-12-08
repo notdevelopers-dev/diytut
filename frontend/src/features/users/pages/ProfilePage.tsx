@@ -855,7 +855,7 @@ export const ProfilePage = () => {
         {/*
           Рівень і прогрес (SCRUM-150), історія участі з годинами й відгуками та мої
           організації (SCRUM-155). Макета цих блоків немає (MVP-105), тож вони в картках,
-          як решта сторінок без макета. Дані організації — у її режимі профілю
+          як решта сторінок без макета
         */}
         {!isEditing && (
           <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
@@ -864,6 +864,45 @@ export const ProfilePage = () => {
               <ParticipationHistoryCard />
             </div>
             <MyOrganizationsBlock />
+          </div>
+        )}
+
+        {/* Дані організації, якщо вона є */}
+        {activeOrg && !isEditing && (
+          <div className="flex flex-col gap-3 rounded-lg border border-[#DCECFF] bg-[#F7FBFF] p-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-lg font-bold">
+                {orgData?.name ?? activeOrg.name}
+              </span>
+              <Chip tone="role">Роль: {getMembershipRoleLabel(activeOrg)}</Chip>
+              {getOrgStatusLabel(activeOrg.status) && (
+                <Chip>{getOrgStatusLabel(activeOrg.status)}</Chip>
+              )}
+            </div>
+            {isOrgLoading ? (
+              <div className="text-sm text-ink-muted">
+                Завантаження даних організації...
+              </div>
+            ) : orgError ? (
+              <div className="text-sm text-red-700">{orgError}</div>
+            ) : (
+              <>
+                <FieldRow label="Електронна пошта">
+                  <ValuePill>{orgData?.email ?? '—'}</ValuePill>
+                </FieldRow>
+                <FieldRow label="Телефон">
+                  <ValuePill>{orgData?.phone ?? '—'}</ValuePill>
+                </FieldRow>
+                <FieldRow label="Код ЄДРПОУ">
+                  <ValuePill>{orgData?.edrpou || 'Не вказано'}</ValuePill>
+                </FieldRow>
+                <FieldRow label="Опис">
+                  <ValuePill multiline>
+                    {orgData?.description || 'Опис відсутній'}
+                  </ValuePill>
+                </FieldRow>
+              </>
+            )}
           </div>
         )}
       </div>
