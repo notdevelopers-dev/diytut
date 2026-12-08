@@ -8,33 +8,17 @@ import { AUTH_ME_QUERY_KEY } from '@/features/auth/hooks'
 import { USER_SCOPED_META } from '@/lib/query-client'
 import {
   fetchMyCompletedProjects,
-  fetchMyHours,
   fetchMyProjectAttendance,
   getMyProfile,
-  MY_HOURS_PAGE_SIZE,
   MY_PROJECTS_PAGE_SIZE,
   updateMyProfile,
 } from './api'
 
-/** Історія участі й участь в окремих проєктах: префікс, щоб оновити все разом */
+/**
+ * Участь волонтера: історія в профілі й участь в окремих проєктах. Префікс, щоб після
+ * відгуку про проєкт оновити все разом
+ */
 export const MY_HOURS_QUERY_KEY = ['users', 'me', 'hours'] as const
-
-/** Історія участі (години за проєкти) з «Показати ще» */
-export const useMyHoursHistory = () =>
-  useInfiniteQuery({
-    queryKey: MY_HOURS_QUERY_KEY,
-    initialPageParam: 0,
-    queryFn: ({ pageParam }) => fetchMyHours(pageParam),
-    getNextPageParam: (lastPage, _pages, lastOffset) =>
-      lastOffset + MY_HOURS_PAGE_SIZE < lastPage.total
-        ? lastOffset + MY_HOURS_PAGE_SIZE
-        : undefined,
-    meta: USER_SCOPED_META,
-    select: (data) => ({
-      items: data.pages.flatMap((page) => page.items),
-      total: data.pages.at(-1)?.total ?? 0,
-    }),
-  })
 
 /** Участь волонтера в проєкті: чи нараховано години й чи залишено відгук */
 export const useMyProjectAttendance = (projectId: number, enabled: boolean) =>
@@ -45,10 +29,13 @@ export const useMyProjectAttendance = (projectId: number, enabled: boolean) =>
     meta: USER_SCOPED_META,
   })
 
-/** Завершені проєкти волонтера в профілі з «Показати ще» */
+/**
+ * Історія участі в профілі: завершені проєкти з годинами й станом відгуку, з «Показати
+ * ще». Ключ під MY_HOURS_QUERY_KEY: новий відгук одразу ховає кнопку «Залишити відгук»
+ */
 export const useMyCompletedProjects = () =>
   useInfiniteQuery({
-    queryKey: ['users', 'me', 'projects', 'completed'],
+    queryKey: [...MY_HOURS_QUERY_KEY, 'completed-projects'],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => fetchMyCompletedProjects(pageParam),
     getNextPageParam: (lastPage, _pages, lastOffset) =>

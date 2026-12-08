@@ -1,29 +1,12 @@
-import { useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { RetryNotice } from '@/components/feedback'
-import { ProjectReviewForm } from '@/features/projects/components/ProjectReviewForm'
 import { EXPERIENCE_LABELS } from '@/features/projects/utils'
 import type { VolunteerProfile } from '../api'
-import { useMyHoursHistory } from '../hooks'
 import {
   formatHoursValue,
   LEVEL_STEPS,
   levelNumber,
   levelProgress,
 } from '../level'
-import {
-  cardClass,
-  cardTitleClass,
-  chipClass,
-  cardListClass,
-} from '@/components/ui'
-
-const confirmedDate = new Intl.DateTimeFormat('uk-UA', {
-  timeZone: 'Europe/Kyiv',
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-})
+import { cardClass } from '@/components/ui'
 
 /**
  * Рівень волонтера (SCRUM-150): звання, підтверджені години, прогрес до наступного рівня
@@ -129,154 +112,6 @@ export const LevelCard = ({ profile }: { profile: VolunteerProfile }) => {
           )
         })}
       </ol>
-    </section>
-  )
-}
-
-/**
- * Історія участі з GET /users/me/hours: за що й коли нараховано години, і відгук про
- * проєкт (R-28, SCRUM-151) прямо з рядка.
- */
-export const HoursHistoryCard = () => {
-  const history = useMyHoursHistory()
-  // Сюди повертаємо фокус після відгуку: кнопки «Залишити відгук» тоді вже немає
-  const historyTitleRef = useRef<HTMLHeadingElement>(null)
-  const [reviewing, setReviewing] = useState<{
-    attendanceId: number
-    title: string
-  } | null>(null)
-
-  return (
-    <section aria-labelledby="hours-history-title" className={cardClass}>
-      <h2
-        id="hours-history-title"
-        ref={historyTitleRef}
-        tabIndex={-1}
-        className={cardTitleClass}
-      >
-        Історія участі
-      </h2>
-      {history.isLoading ? (
-        <div className="flex animate-pulse flex-col gap-2" aria-busy="true">
-          <div className="h-12 rounded-[5px] bg-main-light" />
-          <div className="h-12 rounded-[5px] bg-main-light" />
-        </div>
-      ) : !history.data ? (
-        // Велика помилка — лише без даних: невдале «Показати ще» не ховає вже
-        // показаних записів
-        <RetryNotice
-          message="Не вдалося завантажити історію."
-          onRetry={() => void history.refetch()}
-          isRetrying={history.isFetching}
-        />
-      ) : history.data.total === 0 ? (
-        <p
-          data-testid="hours-history-empty"
-          className="text-sm text-muted-strong"
-        >
-          Годин ще не нараховано: вони з’являться, коли організатор підтвердить
-          вашу участь у проєкті.{' '}
-          <Link to="/projects" className="text-black underline">
-            Знайти проєкт
-          </Link>
-        </p>
-      ) : (
-        <>
-          <ul className={`-my-2 ${cardListClass}`}>
-            {history.data.items.map((item) => {
-              const isNoShow = Number(item.hours) === 0
-              return (
-                <li
-                  key={item.id}
-                  data-testid="hours-history-item"
-                  className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
-                >
-                  <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
-                    <Link
-                      to={`/projects/${item.project.id}`}
-                      className="font-medium break-words text-black no-underline hover:text-main hover:underline"
-                    >
-                      {item.project.title}
-                    </Link>
-                    <span className="text-xs text-muted-strong">
-                      Підтверджено{' '}
-                      {confirmedDate.format(new Date(item.confirmed_at))}
-                    </span>
-                  </div>
-                  <span
-                    className={`inline-flex h-7 shrink-0 items-center rounded-full px-3 text-sm whitespace-nowrap text-black ${
-                      isNoShow ? 'bg-main-dim' : 'bg-success'
-                    }`}
-                  >
-                    {isNoShow
-                      ? 'Не взяли участь'
-                      : `+${formatHoursValue(item.hours)}`}
-                  </span>
-                  {/* Відгук — лише за участь із годинами понад 0 (R-28, SCRUM-151) */}
-                  <span className="flex w-[170px] shrink-0 justify-end">
-                    {isNoShow ? (
-                      <span
-                        className="text-xs text-muted"
-                        title="Відгук можна залишити лише після нарахування годин"
-                      >
-                        Відгук недоступний
-                      </span>
-                    ) : item.has_project_feedback ? (
-                      <span
-                        data-testid="review-left"
-                        className={chipClass('muted')}
-                      >
-                        ✓ Відгук залишено
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        data-testid="review-open"
-                        onClick={() =>
-                          setReviewing({
-                            attendanceId: item.id,
-                            title: item.project.title,
-                          })
-                        }
-                        className="h-8 cursor-pointer rounded-full bg-info px-4 text-sm whitespace-nowrap text-black transition hover:brightness-95"
-                      >
-                        Залишити відгук
-                      </button>
-                    )}
-                  </span>
-                </li>
-              )
-            })}
-          </ul>
-          {history.isFetchNextPageError && (
-            <RetryNotice
-              variant="inline"
-              message="Не вдалося завантажити наступні записи."
-              onRetry={() => void history.fetchNextPage()}
-              isRetrying={history.isFetchingNextPage}
-            />
-          )}
-          {history.hasNextPage && !history.isFetchNextPageError && (
-            <button
-              type="button"
-              onClick={() => void history.fetchNextPage()}
-              disabled={history.isFetchingNextPage}
-              className="mx-auto h-8 cursor-pointer rounded-[5px] bg-main px-6 text-sm text-black hover:bg-main-hover disabled:cursor-wait disabled:opacity-60"
-            >
-              {history.isFetchingNextPage ? 'Завантаження…' : 'Показати ще'}
-            </button>
-          )}
-        </>
-      )}
-
-      {reviewing && (
-        <ProjectReviewForm
-          attendanceId={reviewing.attendanceId}
-          projectTitle={reviewing.title}
-          onClose={() => setReviewing(null)}
-          fallbackFocusRef={historyTitleRef}
-        />
-      )}
     </section>
   )
 }

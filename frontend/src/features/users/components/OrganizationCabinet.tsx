@@ -1,6 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { Star } from 'lucide-react'
-import logoutIcon from '@/assets/icons/menu/logout.svg'
 import organizationIcon from '@/assets/icons/menu/organization.svg'
 import profileIcon from '@/assets/icons/menu/profile.svg'
 import {
@@ -61,7 +60,6 @@ export const OrganizationCabinet = ({
   error,
   onSwitchToVolunteer,
   onChangeAccount,
-  onLogout,
 }: {
   org: OrganizationMembership
   orgData: MyOrganization | null
@@ -70,7 +68,6 @@ export const OrganizationCabinet = ({
   error: string | null
   onSwitchToVolunteer: () => void
   onChangeAccount: () => void
-  onLogout: () => void
 }) => {
   const navigate = useNavigate()
   const isApproved = org.status === 'approved'
@@ -87,7 +84,7 @@ export const OrganizationCabinet = ({
   return (
     <div className="flex flex-col">
       <PageHeader label="Профіль організації">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:gap-8">
           <div className="flex min-w-0 flex-1 items-center gap-4 sm:gap-6">
             <div className="flex size-20 shrink-0 items-center justify-center self-start rounded-full bg-main ring-4 ring-white sm:size-28 sm:self-center">
               <img
@@ -128,8 +125,9 @@ export const OrganizationCabinet = ({
             </div>
           </div>
 
-          <div className="flex flex-col gap-3 sm:items-end">
-            <div className="flex flex-wrap gap-2 sm:justify-end">
+          {/* Дії кабінету. «Вийти» — у меню аватара, як і на інших сторінках */}
+          <div className="flex flex-col gap-3 lg:max-w-[520px] lg:items-end">
+            <div className="flex flex-wrap gap-2 lg:justify-end">
               {canEditOrganization(org) && (
                 <button
                   type="button"
@@ -156,23 +154,13 @@ export const OrganizationCabinet = ({
                 Переключити на волонтера
               </button>
             </div>
-            <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm sm:justify-end">
-              <button
-                type="button"
-                onClick={onChangeAccount}
-                className={`cursor-pointer underline-offset-2 hover:text-black hover:underline ${pageHeaderMutedClass}`}
-              >
-                Змінити профіль
-              </button>
-              <button
-                type="button"
-                onClick={onLogout}
-                className="flex cursor-pointer items-center gap-1.5 text-danger-strong underline-offset-2 hover:underline"
-              >
-                <img src={logoutIcon} alt="" width={14} height={14} />
-                Вийти
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={onChangeAccount}
+              className={`w-fit cursor-pointer text-sm underline-offset-2 hover:text-black hover:underline ${pageHeaderMutedClass}`}
+            >
+              Увійти іншим акаунтом
+            </button>
           </div>
         </div>
       </PageHeader>

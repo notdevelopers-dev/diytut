@@ -6,7 +6,6 @@ import { useCities } from '@/features/cities'
 import { EXPERIENCE_LABELS } from '@/features/projects/utils'
 import { useMyOrganization } from '@/features/organizations/hooks'
 import addOrganizationIcon from '@/assets/icons/menu/add-organization.svg'
-import logoutIcon from '@/assets/icons/menu/logout.svg'
 import organizationIcon from '@/assets/icons/menu/organization.svg'
 import { getApiErrorMessage, getApiFieldErrors } from '@/lib/errors'
 import { kyivAge } from '@/lib/kyiv-time'
@@ -14,10 +13,10 @@ import { USER_FIELD_LABELS } from '@/features/users/utils'
 import { isValidPhone, normalizePhone } from '@/lib/phone'
 import type { Gender, VolunteerProfile } from '../api'
 import {
-  CompletedProjectsBlock,
   MyOrganizationsBlock,
+  ParticipationHistoryCard,
 } from '../components/ProfileHistory'
-import { HoursHistoryCard, LevelCard } from '../components/ProfileLevel'
+import { LevelCard } from '../components/ProfileLevel'
 import { OrganizationCabinet } from '../components/OrganizationCabinet'
 import {
   actionButtonClass,
@@ -55,6 +54,10 @@ const GENDER_LABELS: Record<Gender, string> = {
   female: 'Жіноча',
   male: 'Чоловіча',
 }
+
+/** Другорядні дії в шапці профілю: тихі посилання під кнопками */
+const quietLinkClass =
+  'cursor-pointer underline-offset-2 hover:text-black hover:underline'
 
 /** Найдовша біографія, яку приймає бекенд */
 const BIO_MAX_LENGTH = 2000
@@ -139,7 +142,7 @@ const EditField = ({
 )
 
 export const ProfilePage = () => {
-  const { user, logout } = useAuth()
+  const { user } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const { cities, error: citiesError } = useCities()
@@ -191,12 +194,6 @@ export const ProfilePage = () => {
     ? birthDateProblem(form.birth_date, profile?.parental_consent ?? false)
     : null
   const birthDateError = birthDateLocalError ?? birthDateApiError
-
-  const handleLogout = () => {
-    setProfileMode('volunteer')
-    logout()
-    void navigate('/login')
-  }
 
   const startEditing = () => {
     if (!profile) return
@@ -588,7 +585,6 @@ export const ProfilePage = () => {
         error={orgError}
         onSwitchToVolunteer={() => switchMode('volunteer')}
         onChangeAccount={() => void changeAccount()}
-        onLogout={handleLogout}
       />
     )
   }
@@ -610,7 +606,7 @@ export const ProfilePage = () => {
         збоку довідкові дані
       */}
       <PageHeader label="Профіль волонтера">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:gap-8">
           <div className="flex min-w-0 flex-1 items-center gap-4 sm:gap-6">
             <UserAvatar
               userId={profile?.id ?? user?.id}
@@ -646,25 +642,16 @@ export const ProfilePage = () => {
             </div>
           </div>
 
-          {/* Дії профілю; ті самі є й у меню ☰ */}
-          <div className="flex flex-col gap-3 sm:items-end">
-            <div className="flex flex-wrap gap-2 sm:justify-end">
+          {/* Дії профілю. «Вийти» — у меню аватара, як і на інших сторінках */}
+          <div className="flex flex-col gap-3 lg:max-w-[520px] lg:items-end">
+            <div className="flex flex-wrap gap-2 lg:justify-end">
               <button
                 type="button"
                 onClick={startEditing}
                 disabled={isProfileLoading || !profile}
-                className="flex h-10 cursor-pointer items-center gap-2 rounded-full bg-main px-5 text-sm font-medium text-black transition hover:bg-main-hover disabled:cursor-not-allowed disabled:opacity-50"
+                className={actionButtonClass.primary}
               >
                 Редагувати профіль
-              </button>
-              {/* Нову організацію можна створити завжди, навіть якщо вже є (SCRUM-158) */}
-              <button
-                type="button"
-                onClick={() => void navigate('/organization/create')}
-                className={actionButtonClass.secondary}
-              >
-                <img src={addOrganizationIcon} alt="" width={18} height={18} />
-                Створити організацію
               </button>
               {activeOrg && (
                 <button
@@ -676,22 +663,42 @@ export const ProfilePage = () => {
                   Переключити на організацію
                 </button>
               )}
+              {/* Нову організацію можна створити завжди, навіть якщо вже є (SCRUM-158):
+                  без організації це кнопка, з нею — тихе посилання нижче */}
+              {!activeOrg && (
+                <button
+                  type="button"
+                  onClick={() => void navigate('/organization/create')}
+                  className={actionButtonClass.secondary}
+                >
+                  <img
+                    src={addOrganizationIcon}
+                    alt=""
+                    width={18}
+                    height={18}
+                  />
+                  Створити організацію
+                </button>
+              )}
             </div>
-            <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm sm:justify-end">
+            <div
+              className={`flex flex-wrap gap-x-5 gap-y-1 text-sm lg:justify-end ${pageHeaderMutedClass}`}
+            >
+              {activeOrg && (
+                <button
+                  type="button"
+                  onClick={() => void navigate('/organization/create')}
+                  className={quietLinkClass}
+                >
+                  Створити ще організацію
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => void changeAccount()}
-                className={`cursor-pointer underline-offset-2 hover:text-black hover:underline ${pageHeaderMutedClass}`}
+                className={quietLinkClass}
               >
-                Змінити профіль
-              </button>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="flex cursor-pointer items-center gap-1.5 text-danger-strong underline-offset-2 hover:underline"
-              >
-                <img src={logoutIcon} alt="" width={14} height={14} />
-                Вийти
+                Увійти іншим акаунтом
               </button>
             </div>
           </div>
@@ -720,13 +727,14 @@ export const ProfilePage = () => {
           </div>
         ) : (
           <div className={pageColumnsClass}>
-            {/* Головне: рівень, прогрес і за що нараховано години (SCRUM-150) */}
+            {/* Головне: рівень, прогрес і пройдені проєкти з годинами й відгуками
+                (SCRUM-150, SCRUM-155) */}
             <div className="flex min-w-0 flex-col gap-5">
               <LevelCard profile={profile} />
-              <HoursHistoryCard />
+              <ParticipationHistoryCard />
             </div>
 
-            {/* Довідкове: анкета, організації й завершені проєкти (SCRUM-155) */}
+            {/* Довідкове: анкета й організації */}
             <div className="flex min-w-0 flex-col gap-5">
               <section
                 aria-labelledby="personal-data-title"
@@ -765,7 +773,6 @@ export const ProfilePage = () => {
                 </div>
               </section>
               <MyOrganizationsBlock />
-              <CompletedProjectsBlock />
             </div>
           </div>
         )}
