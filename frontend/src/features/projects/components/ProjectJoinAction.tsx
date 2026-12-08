@@ -23,10 +23,15 @@ import {
 import { useNowUntil } from '@/hooks/useNowUntil'
 import type { ProjectJoinRequestStatus } from '@/types/project'
 
-/** Класи кнопки й позначок: маленькі на картці, 185×32 на сторінці проєкту (Figma) */
+/**
+ * Класи кнопки й позначок: маленькі на картці (Figma), на всю ширину бічної картки
+ * на сторінці проєкту. waiting — «Запит очікує» й «Запит відхилено»
+ */
 const VARIANTS = {
   card: {
+    wrap: 'flex flex-col gap-1',
     pill: 'mx-auto flex items-center gap-1.5 rounded-[5px] px-4 py-1 text-xs',
+    waiting: 'bg-[#C2D4EA] text-[#8B99AA]',
     button:
       'mx-auto block cursor-pointer rounded-[5px] bg-[#B5F291] px-5 py-1 text-center text-xs text-black transition-colors hover:bg-[#a3e47c]',
     link: 'mx-auto block cursor-pointer text-[10px] text-[#8B99AA] underline hover:text-black disabled:cursor-wait',
@@ -35,14 +40,15 @@ const VARIANTS = {
     icon: 14,
   },
   page: {
-    pill: 'mx-auto flex h-8 w-full max-w-[185px] items-center justify-center gap-2 rounded-[11px] text-base',
+    wrap: 'flex flex-col gap-2',
+    pill: 'flex h-11 w-full items-center justify-center gap-2 rounded-full text-sm font-medium',
+    waiting: 'bg-[#DCECFF] text-[#4A5565]',
     button:
-      'mx-auto block h-8 w-full max-w-[185px] cursor-pointer rounded-[11px] bg-main text-center text-base text-black transition-colors hover:bg-main-hover',
-    link: 'mx-auto block cursor-pointer text-xs text-[#5F6F82] underline hover:text-black disabled:cursor-wait',
+      'flex h-11 w-full cursor-pointer items-center justify-center rounded-full bg-main text-sm font-medium text-black transition-colors hover:bg-main-hover',
+    link: 'mx-auto block cursor-pointer text-sm text-[#5F6F82] underline underline-offset-2 hover:text-black disabled:cursor-wait',
     hint: 'text-center text-xs text-[#5F6F82]',
-    skeleton:
-      'mx-auto h-8 w-full max-w-[185px] animate-pulse rounded-[11px] bg-[#C2D4EA]',
-    icon: 21,
+    skeleton: 'h-11 w-full animate-pulse rounded-full bg-[#DCECFF]',
+    icon: 18,
   },
 } as const
 
@@ -69,7 +75,9 @@ export const ProjectJoinAction = ({
   variant = 'card',
 }: ProjectJoinActionProps) => {
   const {
+    wrap: wrapClass,
     pill: pillClass,
+    waiting: waitingClass,
     button: buttonClass,
     link: linkButtonClass,
     hint: hintClass,
@@ -150,7 +158,7 @@ export const ProjectJoinAction = ({
             <p
               data-testid="project-join"
               data-state="pending"
-              className={`${pillClass} bg-[#C2D4EA] text-[#8B99AA]`}
+              className={`${pillClass} ${waitingClass}`}
             >
               <img src={clockIcon} alt="" width={iconSize} height={iconSize} />
               Запит очікує
@@ -197,7 +205,7 @@ export const ProjectJoinAction = ({
             <p
               data-testid="project-join"
               data-state="rejected"
-              className={`${pillClass} bg-[#C2D4EA] text-[#8B99AA]`}
+              className={`${pillClass} ${waitingClass}`}
             >
               Запит відхилено
             </p>
@@ -227,7 +235,7 @@ export const ProjectJoinAction = ({
   })()
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className={wrapClass}>
       {content}
       {isModalOpen && (
         <JoinRequestModal
