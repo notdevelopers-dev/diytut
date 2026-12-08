@@ -962,3 +962,15 @@ def test_get_project_details_404_for_nonexistent(client: TestClient) -> None:
     response = client.get("/api/projects/99999999")
     assert response.status_code == 404
     assert error_type(response) == "project_not_found"
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["/api/projects?search=a%00b", "/api/projects?tags=%00", "/api/projects/tags?q=%00"],
+)
+def test_nul_in_search_is_422(client: TestClient, query: str) -> None:
+    """Postgres не приймає NUL у тексті: без перевірки запит падав би з 500."""
+    response = client.get(query)
+
+    assert response.status_code == 422
+    assert error_type(response) == "nul_character"

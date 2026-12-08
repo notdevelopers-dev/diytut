@@ -494,6 +494,28 @@ def test_deleted_organization_frees_edrpou(
     assert create(client, form).status_code == 201
 
 
+def test_delete_leaves_owners_other_organizations(
+    client: TestClient, db, form: dict, organization_id: int
+) -> None:
+    other = create(client, form, name="Інші справи", edrpou=None)
+    assert other.status_code == 201
+    other_id = other.json()["id"]
+    set_status(db, other_id, OrgStatusEnum.approved)
+    draft = client.post(
+        "/api/projects",
+        json={"title": "Толока", "status": "draft", "organization_id": other_id},
+    )
+    assert draft.status_code == 201
+    before = rows_of(db, other_id)
+    set_status(db, organization_id, OrgStatusEnum.rejected, "Причина")
+
+    assert delete_organization(client, organization_id).status_code == 204
+
+    assert rows_of(db, other_id) == before
+    mine = client.get("/api/users/me/organizations").json()
+    assert [organization["id"] for organization in mine] == [other_id]
+
+
 @pytest.mark.parametrize(
     "org_status", [OrgStatusEnum.pending, OrgStatusEnum.approved, OrgStatusEnum.blocked]
 )

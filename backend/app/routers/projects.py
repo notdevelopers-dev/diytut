@@ -1,10 +1,10 @@
 from typing import Annotated
 
 from fastapi import APIRouter, File, Path, Query, UploadFile, status
-from pydantic import Field, StringConstraints
+from pydantic import AfterValidator, Field, StringConstraints
 
 from app.auth import CurrentUserId, OptionalUserId
-from app.db import DbSessionDep
+from app.db import DbSessionDep, SearchQuery, reject_nul
 from app.models import JoinRequestStatusEnum, ProjectCategoryEnum
 from app.models.experience import ExperienceLevelEnum
 from app.schemas.attendances import (
@@ -56,7 +56,7 @@ async def list_projects(
     user_id: OptionalUserId,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
-    search: Annotated[str | None, Query(max_length=200)] = None,
+    search: SearchQuery = None,
     city_id: Annotated[int | None, Query(gt=0, le=MAX_INT32)] = None,
     # ?categories=ecology&categories=idp: проєкти з будь-якою з переданих сфер (R-14);
     # невідома сфера — 422. Ліміт — кількість сфер, тож повтори не пройдуть понад нього
@@ -65,7 +65,14 @@ async def list_projects(
     ] = None,
     # ?tags=толока&tags=дніпро: проєкти з будь-яким із переданих хештегів
     tags: Annotated[
-        list[Annotated[str, StringConstraints(max_length=MAX_TAG_FILTER_LENGTH)]] | None,
+        list[
+            Annotated[
+                str,
+                StringConstraints(max_length=MAX_TAG_FILTER_LENGTH),
+                AfterValidator(reject_nul),
+            ]
+        ]
+        | None,
         Query(max_length=MAX_TAG_FILTERS),
     ] = None,
     # Проміжок дат і часу (ISO 8601; без поясу — UTC): події, що відбуваються в ньому
@@ -106,7 +113,7 @@ async def suggest_tags(
     db_session: DbSessionDep,
     # Початок хештегу; «#», регістр і варіанти апострофа не важливі. Порожній —
     # найпопулярніші хештеги
-    q: Annotated[str, Query(max_length=MAX_TAG_FILTER_LENGTH)] = "",
+    q: Annotated[str, Query(max_length=MAX_TAG_FILTER_LENGTH), AfterValidator(reject_nul)] = "",
     limit: Annotated[int, Query(ge=1, le=MAX_TAG_SUGGESTIONS)] = 10,
 ) -> list[TagSuggestion]:
     suggestions = await service.suggest_tags(db_session, q, limit=limit)

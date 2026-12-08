@@ -228,6 +228,13 @@ def test_list_organizations_search_too_long(client: TestClient) -> None:
     assert response.status_code == 422
 
 
+def test_list_organizations_search_with_nul_is_422(client: TestClient) -> None:
+    response = client.get("/api/organizations?search=a%00b")
+
+    assert response.status_code == 422
+    assert error_type(response) == "nul_character"
+
+
 def test_list_organizations_invalid_city_id(client: TestClient) -> None:
     response = client.get("/api/organizations?city_id=0")
     assert response.status_code == 422
