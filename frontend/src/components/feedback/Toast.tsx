@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { CircleAlert, CircleCheck, X } from 'lucide-react'
 
 import { ToastContext } from './useToast'
 import type { ToastKind } from './useToast'
@@ -43,20 +44,28 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
           <div
             key={toast.id}
             data-testid="toast"
-            className={`pointer-events-auto flex max-w-sm items-center gap-3 rounded-[5px] border px-4 py-2 text-sm text-black shadow-md ${
+            className={`pointer-events-auto flex max-w-sm items-center gap-2.5 rounded-xl py-2 pr-2 pl-3.5 text-sm font-medium text-black shadow-lg ${
               toast.kind === 'success'
-                ? 'border-[#8fd46a] bg-[#B5F291]'
-                : 'border-red-300 bg-red-50'
+                ? 'bg-success'
+                : 'border border-danger/40 bg-white'
             }`}
           >
+            {toast.kind === 'success' ? (
+              <CircleCheck aria-hidden="true" className="size-4 shrink-0" />
+            ) : (
+              <CircleAlert
+                aria-hidden="true"
+                className="size-4 shrink-0 text-danger-strong"
+              />
+            )}
             <span>{toast.message}</span>
             <button
               type="button"
               onClick={() => dismiss(toast.id)}
               aria-label="Закрити сповіщення"
-              className="cursor-pointer text-black/60 hover:text-black"
+              className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-black/60 transition-colors hover:bg-black/5 hover:text-black"
             >
-              ✕
+              <X aria-hidden="true" className="size-4" />
             </button>
           </div>
         ))}
