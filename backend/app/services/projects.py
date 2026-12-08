@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import errors
+from app.db import escape_like
 from app.models import (
     JoinRequest,
     JoinRequestStatusEnum,
@@ -91,11 +92,6 @@ NOT_EDITABLE_STATUSES = frozenset({ProjectStatusEnum.completed, ProjectStatusEnu
 PUBLIC_STATUSES = frozenset({ProjectStatusEnum.published, ProjectStatusEnum.completed})
 
 
-def _escape_like(value: str) -> str:
-    """Екранує %, _ і \\, щоб пошуковий запит не працював як шаблон LIKE."""
-    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-
 def active_project_filters() -> list[ColumnElement[bool]]:
     """Активний проєкт: опублікований і ще не завершився. Так його рахують каталог,
     статистика платформи й кількість проєктів у списку організацій."""
@@ -149,7 +145,7 @@ async def list_active_projects(
 
     filters = _catalog_filters()
     if search and search.strip():
-        pattern = f"%{_escape_like(search.strip())}%"
+        pattern = f"%{escape_like(search.strip())}%"
         filters.append(or_(Project.title.ilike(pattern), Project.description.ilike(pattern)))
     if city_id is not None:
         filters.append(Project.city_id == city_id)
@@ -306,7 +302,7 @@ async def list_organization_projects(
     # Пошук за назвою: проєктів однієї організації небагато, тож вистачає індексу за
     # organization_id без окремого триграмного
     if search and search.strip():
-        filters.append(Project.title.ilike(f"%{_escape_like(search.strip())}%"))
+        filters.append(Project.title.ilike(f"%{escape_like(search.strip())}%"))
     total = await db_session.scalar(select(func.count()).select_from(Project).where(*filters))
     projects = await db_session.scalars(
         select(Project)

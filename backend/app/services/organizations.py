@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import errors
-from app.db import violated_constraint
+from app.db import escape_like, violated_constraint
 from app.models import (
     NotificationTypeEnum,
     Organization,
@@ -375,13 +375,23 @@ async def resubmit_organization(
 
 
 async def list_approved_organizations(
-    db_session: AsyncSession, *, limit: int, offset: int, city_id: int | None = None
+    db_session: AsyncSession,
+    *,
+    limit: int,
+    offset: int,
+    city_id: int | None = None,
+    search: str | None = None,
 ) -> tuple[list[Organization], int]:
     """Публічний каталог (R-15): лише схвалені організації, нові спершу, і їх загальна
-    кількість під фільтром."""
+    кількість під фільтром. `search` шукає в назві й описі без урахування регістру."""
     filters = [Organization.status == OrgStatusEnum.approved]
     if city_id is not None:
         filters.append(Organization.city_id == city_id)
+    if search and search.strip():
+        pattern = f"%{escape_like(search.strip())}%"
+        filters.append(
+            or_(Organization.name.ilike(pattern), Organization.description.ilike(pattern))
+        )
     total = await db_session.scalar(select(func.count()).select_from(Organization).where(*filters))
     organizations = await db_session.scalars(
         select(Organization)

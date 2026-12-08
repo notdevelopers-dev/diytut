@@ -93,9 +93,10 @@ async def list_organizations(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
     city_id: Annotated[int | None, Query(gt=0, le=MAX_INT32)] = None,
+    search: Annotated[str | None, Query(max_length=200)] = None,
 ) -> OrganizationPage:
     organizations, total = await service.list_approved_organizations(
-        db_session, limit=limit, offset=offset, city_id=city_id
+        db_session, limit=limit, offset=offset, city_id=city_id, search=search
     )
     ids = [organization.id for organization in organizations]
     counts = await projects_service.count_active_projects(db_session, ids)

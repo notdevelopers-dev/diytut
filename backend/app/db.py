@@ -22,3 +22,8 @@ DbSessionDep = Annotated[AsyncSession, Depends(get_db_session)]
 def violated_constraint(error: IntegrityError) -> str | None:
     """Назва обмеження БД, яке порушив запис, якщо asyncpg її повідомив."""
     return getattr(error.orig.__cause__, "constraint_name", None)
+
+
+def escape_like(value: str) -> str:
+    """Екранує %, _ і \\, щоб пошуковий запит не працював як шаблон LIKE."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

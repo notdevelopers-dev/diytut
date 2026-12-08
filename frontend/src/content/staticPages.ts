@@ -366,7 +366,7 @@ export const STATIC_PAGES: StaticPageContent[] = [
           {
             id: 'support',
             question: 'Як зв’язатися з підтримкою?',
-            answer: `Пишіть на ${SUPPORT_EMAIL}. Чат підтримки на сайті ще в розробці.`,
+            answer: `Пишіть на ${SUPPORT_EMAIL}: ми відповімо на ту саму пошту.`,
           },
         ],
       },
@@ -389,12 +389,6 @@ export const STATIC_PAGES: StaticPageContent[] = [
         heading: 'Перевірка організацій',
         paragraphs: [
           `Перевірка нової організації триває ${REVIEW_TERM}. Якщо вона затягнулася, напишіть на пошту підтримки й укажіть назву організації.`,
-        ],
-      },
-      {
-        heading: 'Чат підтримки',
-        paragraphs: [
-          'Чат на сайті ще в розробці. Поки що пишіть на пошту: ми відповімо туди ж.',
         ],
       },
     ],
