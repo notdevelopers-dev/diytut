@@ -468,10 +468,6 @@ export const ProjectJoinRequestsPage = () => {
             )}
             <div className="flex flex-col gap-2 border-t border-main-light pt-4 text-xs text-muted-strong">
               <p>
-                Прийняті волонтери отримають сповіщення й побачать проєкт у
-                своїх заявках.
-              </p>
-              <p>
                 «Відхилити й ігнорувати» закриває волонтерові всі проєкти
                 організації. Зняти ігнор можна у вкладці «Ігноровані».
               </p>

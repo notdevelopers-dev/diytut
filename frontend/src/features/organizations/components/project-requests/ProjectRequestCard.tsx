@@ -80,14 +80,11 @@ export const ProjectRequestCard = ({
             )}
           </div>
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          <span className={chipClass('info')}>
-            {EXPERIENCE_LABELS[request.user.experience_level]}
-          </span>
-          <span className={chipClass('plain')}>
-            {formatHours(request.user.confirmed_hours)} волонтерства
-          </span>
-        </div>
+        {/* Досвід волонтера одним рядком: рівень і підтверджені години */}
+        <span className={`${chipClass('info')} self-start`}>
+          {EXPERIENCE_LABELS[request.user.experience_level]} ·{' '}
+          {formatHours(request.user.confirmed_hours)} волонтерства
+        </span>
       </div>
 
       <div className="flex min-w-0 flex-col gap-3">
