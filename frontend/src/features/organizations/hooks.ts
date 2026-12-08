@@ -366,6 +366,10 @@ const useExitOrganizationMutation = (
         queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY }),
       ])
     },
+    // Відмова (403, 409) означає, що дані на сторінці застаріли: напр. організацію вже
+    // подали на перевірку з іншої вкладки. Оновлюємо їх, щоб сторінка це показала
+    onError: () =>
+      queryClient.invalidateQueries({ queryKey: ['organizations'] }),
   })
 }
 

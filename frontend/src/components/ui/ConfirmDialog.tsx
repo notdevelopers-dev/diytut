@@ -8,7 +8,8 @@ import { createPortal } from 'react-dom'
  * вікном і «Скасувати» (поки дія не виконується).
  *
  * Вікно рендериться в body: інакше воно успадковує стилі місця, звідки його відкрили
- * (у «Моїх заявках» — центрування з клітинки таблиці).
+ * (у «Моїх заявках» — центрування з клітинки таблиці). Поки воно відкрите, сторінка під
+ * ним недоступна (inert), а після закриття фокус повертається на кнопку, що його відкрила.
  */
 export const ConfirmDialog = ({
   title,
@@ -42,10 +43,24 @@ export const ConfirmDialog = ({
   // Лише при відкритті: батьки передають onCancel новою функцією щоразу, і з нею в
   // залежностях фокус стрибав би на «Скасувати» з кожним їхнім рендером
   useEffect(() => {
+    // Після закриття фокус повертається туди, звідки вікно відкрили
+    const opener =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
+    // Сторінка під вікном (вікно поза #root) не отримує фокус і не читається читачем
+    // екрана, поки вікно відкрите: Tab лишається у вікні
+    const root = document.getElementById('root')
+    const wasInert = root?.inert ?? false
+    if (root) root.inert = true
     cancelRef.current?.focus()
     const listener = (e: KeyboardEvent) => onKeyDown(e)
     document.addEventListener('keydown', listener)
-    return () => document.removeEventListener('keydown', listener)
+    return () => {
+      document.removeEventListener('keydown', listener)
+      if (root) root.inert = wasInert
+      if (opener?.isConnected) opener.focus()
+    }
   }, [])
 
   return createPortal(
@@ -69,6 +84,8 @@ export const ConfirmDialog = ({
           {children}
         </div>
         {/*
+          aria-disabled замість disabled: вимкнена кнопка втрачає фокус, і після помилки
+          він опинявся б поза вікном.
           Підписи не переносяться: кнопка має сталу висоту, і другий рядок обрізався б.
           Якщо обидві не влазять в один рядок, дія переходить вище, як на телефоні
         */}
@@ -76,17 +93,17 @@ export const ConfirmDialog = ({
           <button
             ref={cancelRef}
             type="button"
-            onClick={onCancel}
-            disabled={isPending}
-            className="h-8 cursor-pointer rounded-[5px] border border-main bg-white px-4 text-sm whitespace-nowrap text-black hover:bg-[#F3F8FF] disabled:cursor-not-allowed disabled:opacity-60"
+            onClick={isPending ? undefined : onCancel}
+            aria-disabled={isPending}
+            className="h-8 cursor-pointer rounded-[5px] border border-main bg-white px-4 text-sm whitespace-nowrap text-black hover:bg-[#F3F8FF] aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
           >
             {cancelLabel}
           </button>
           <button
             type="button"
-            onClick={onConfirm}
-            disabled={isPending}
-            className={`h-8 cursor-pointer rounded-[5px] px-4 text-sm whitespace-nowrap hover:brightness-95 disabled:cursor-wait disabled:opacity-60 ${
+            onClick={isPending ? undefined : onConfirm}
+            aria-disabled={isPending}
+            className={`h-8 cursor-pointer rounded-[5px] px-4 text-sm whitespace-nowrap hover:brightness-95 aria-disabled:cursor-wait aria-disabled:opacity-60 ${
               tone === 'danger' ? 'bg-danger text-white' : 'bg-main text-black'
             }`}
           >
