@@ -1,8 +1,6 @@
 import { useMemo } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight } from 'lucide-react'
-import { actionButtonClass, pageContainerClass } from '@/components/ui'
 import { Accordion } from '@/components/ui/Accordion'
 import { useAuth } from '@/features/auth/hooks'
 import { useCities } from '@/features/cities/hooks'
@@ -20,19 +18,27 @@ import {
   useStats,
 } from '../hooks'
 
-/** Лічильник у банері: велике число й підпис під ним */
+/** Кнопка героя за макетом: 325×54, тінь, текст 24px (на телефоні менше) */
+const heroButtonClass =
+  'flex h-[54px] w-full max-w-[325px] cursor-pointer items-center justify-center rounded-[5px] px-4 text-xl whitespace-nowrap text-black no-underline shadow-[0px_3px_4px_0px_rgba(26,44,74,0.25)] transition hover:brightness-95 lg:text-2xl'
+
+/** Картка лічильника за макетом «Наша статистика»: рамка й зелене число */
 const StatCard = ({
-  label,
+  title,
   value,
+  frame,
 }: {
-  label: string
+  title: string
   value: number | undefined
+  frame: string
 }) => (
-  <div className="flex flex-col gap-0.5 rounded-xl border border-info bg-white px-5 py-4">
-    <dd className="order-first text-3xl font-bold text-black tabular-nums sm:text-4xl">
+  <div
+    className={`flex flex-col items-center gap-3 rounded-[5px] border-3 bg-white px-4 py-4 ${frame}`}
+  >
+    <h3 className="text-center text-lg text-black sm:text-2xl">{title}</h3>
+    <span className="flex h-[46px] min-w-[173px] items-center justify-center rounded-[5px] bg-[#B5F291] px-6 text-2xl text-black">
       {value === undefined ? '…' : value.toLocaleString('uk-UA')}
-    </dd>
-    <dt className="text-sm text-muted-cream">{label}</dt>
+    </span>
   </div>
 )
 
@@ -47,31 +53,28 @@ const ShowcaseHeader = ({
   linkLabel: string
 }) => (
   <div className="flex flex-wrap items-end justify-between gap-2">
-    <h2 className="text-2xl font-bold text-black">{title}</h2>
+    <h2 className="font-head text-2xl font-normal text-black sm:text-3xl">
+      {title}
+    </h2>
     <Link
       to={to}
-      className="inline-flex items-center gap-1 text-sm font-medium text-black no-underline hover:text-main hover:underline"
+      className="text-sm font-medium text-main no-underline hover:text-main-hover sm:text-base"
     >
-      {linkLabel}
-      <ArrowRight aria-hidden="true" className="size-4" />
+      {linkLabel} →
     </Link>
   </div>
 )
 
 const Section = ({ children }: { children: ReactNode }) => (
-  <section className={`${pageContainerClass} flex flex-col gap-4`}>
+  <section className="mx-auto flex w-full max-w-[1100px] flex-col gap-4 px-4 sm:px-8">
     {children}
   </section>
 )
 
-/** Порожній чи помилковий стан вітрини: тихий рядок, а не окрема картка */
-const showcaseNoteClass =
-  'rounded-xl border border-dashed border-main-border px-4 py-6 text-center text-sm text-muted-strong'
-
 /**
  * Головна сторінка (SCRUM-134): відкривається першою й за кліком на логотип.
- * Кремовий банер із лічильниками; гостям і волонтерам без організації — ще й заклики.
- * Далі вітрина з 3 проєктів і 3 організацій та FAQ.
+ * Гостям — герой із закликами (Figma «Hero Section»); далі для всіх — лічильники
+ * (Figma «main menu»), вітрина з 3 проєктів і 3 організацій та FAQ.
  */
 export const HomePage = () => {
   const navigate = useNavigate()
@@ -114,70 +117,56 @@ export const HomePage = () => {
 
   return (
     <div className="flex flex-col gap-10 pb-12">
-      <section
-        aria-labelledby="home-title"
-        className="border-b border-info bg-cream"
-      >
-        <div
-          className={`${pageContainerClass} grid items-center gap-8 py-10 sm:py-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]`}
-        >
-          <div className="flex flex-col gap-5">
-            <h1
-              id="home-title"
-              className="font-head text-3xl leading-tight text-black sm:text-5xl"
-            >
-              {showHero
-                ? 'Твоя допомога потрібна зараз. Дій тут.'
-                : 'Що нового на ДійТут'}
+      {/* Герой (Figma «Hero Section») — гостям і волонтерам без організації */}
+      {showHero && (
+        <section aria-label="Вітаємо" className="bg-main-light p-2 sm:p-[7px]">
+          <div className="flex flex-col items-center gap-8 bg-[#FAF2E0] px-4 py-10 sm:py-12">
+            <h1 className="max-w-[760px] text-center font-head text-2xl font-normal text-black sm:text-[32px]">
+              Твоя допомога потрібна зараз. Дій тут.
             </h1>
-            <p className="max-w-xl text-base text-muted-cream sm:text-lg">
-              {showHero
-                ? 'Знайди волонтерський проєкт у своєму місті чи онлайн — або збери команду для своєї організації.'
-                : 'Свіжі проєкти й перевірені організації платформи.'}
-            </p>
-            {/* Заклики — гостям і волонтерам без організації (ні власникам, ні учасникам) */}
-            {showHero && (
-              <div className="flex flex-col gap-3 sm:flex-row">
-                <button
-                  type="button"
-                  onClick={() => void navigate(volunteerTarget)}
-                  className={`${actionButtonClass.primary} h-12 justify-center px-7 text-base`}
-                >
-                  Стати волонтером
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void navigate(createOrganizationTarget)}
-                  className="flex h-12 cursor-pointer items-center justify-center rounded-full border border-info bg-white px-7 text-base font-medium text-black transition-colors hover:bg-info/40"
-                >
-                  Створити організацію
-                </button>
-              </div>
-            )}
+            <div className="flex w-full flex-col items-center justify-center gap-4 sm:flex-row sm:gap-8 lg:gap-[86px]">
+              <button
+                type="button"
+                onClick={() => void navigate(volunteerTarget)}
+                className={`${heroButtonClass} bg-main`}
+              >
+                Стати волонтером
+              </button>
+              <button
+                type="button"
+                onClick={() => void navigate(createOrganizationTarget)}
+                className={`${heroButtonClass} bg-info`}
+              >
+                Створити організацію
+              </button>
+            </div>
           </div>
+        </section>
+      )}
 
-          <div className="flex flex-col gap-2">
-            <dl
-              aria-label="Статистика платформи"
-              className="grid grid-cols-2 gap-3"
-            >
-              <StatCard
-                label="волонтерів на платформі"
-                value={stats?.volunteers_count}
-              />
-              <StatCard
-                label="перевірених організацій"
-                value={stats?.organizations_count}
-              />
-            </dl>
-            {isStatsError && (
-              <p className="text-sm text-muted-cream">
-                Не вдалося завантажити статистику
-              </p>
-            )}
-          </div>
+      {/* Лічильники (Figma «main menu») */}
+      <Section>
+        <div
+          className={`flex flex-col gap-6 ${showHero ? '' : 'pt-8'}`}
+          aria-label="Статистика платформи"
+        >
+          <StatCard
+            title="Кількість активних волонтерів"
+            value={stats?.volunteers_count}
+            frame="border-main"
+          />
+          <StatCard
+            title="Кількість зареєстрованих організацій"
+            value={stats?.organizations_count}
+            frame="border-info"
+          />
+          {isStatsError && (
+            <p className="text-center text-sm text-[#8B99AA]">
+              Не вдалося завантажити статистику
+            </p>
+          )}
         </div>
-      </section>
+      </Section>
 
       {/* Вітрина: свіжі проєкти */}
       <Section>
@@ -214,7 +203,7 @@ export const HomePage = () => {
             ))}
           </ul>
         ) : (
-          <p className={showcaseNoteClass}>
+          <p className="rounded-[5px] border-2 border-dashed border-[#DCECFF] bg-white px-4 py-6 text-center text-sm text-[#5F6F82]">
             {projectsQuery.isError
               ? 'Не вдалося завантажити проєкти'
               : 'Проєктів поки немає — вони з’являться тут щойно організації їх опублікують'}
@@ -241,7 +230,7 @@ export const HomePage = () => {
             ))}
           </ul>
         ) : (
-          <p className={showcaseNoteClass}>
+          <p className="rounded-[5px] border-2 border-dashed border-[#DCECFF] bg-white px-4 py-6 text-center text-sm text-[#5F6F82]">
             {organizationsQuery.isLoading
               ? 'Завантаження організацій...'
               : organizationsQuery.isError
@@ -253,12 +242,13 @@ export const HomePage = () => {
 
       {/* Часті запитання (SCRUM-134, Could) */}
       <Section>
-        <ShowcaseHeader
-          title="Часті запитання"
-          to="/faq"
-          linkLabel="Усі запитання"
-        />
+        <h2 className="font-head text-2xl font-normal text-black sm:text-3xl">
+          Часті запитання
+        </h2>
         <Accordion items={FAQ_ITEMS} />
+        <Link to="/faq" className="w-fit text-main underline">
+          Усі запитання
+        </Link>
       </Section>
     </div>
   )

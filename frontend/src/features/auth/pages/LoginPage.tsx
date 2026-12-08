@@ -53,6 +53,9 @@ export const LoginPage = () => {
           </span>
         </button>
       </div>
+
+      {/* Нижня декоративна смужка */}
+      <div className="h-14 w-full bg-[#DCECFF] border-t-2 border-info" />
     </div>
   )
 }

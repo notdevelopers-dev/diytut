@@ -502,6 +502,9 @@ export const RegistrationCompletePage = () => {
           </button>
         </form>
       </div>
+
+      {/* Нижня смужка з макета Figma */}
+      <div className="h-14 w-full bg-[#DCECFF] border-t-2 border-info" />
     </div>
   )
 }
