@@ -332,8 +332,6 @@ export const CreateOrganizationPage = () => {
           </button>
         </form>
       </div>
-
-      <div className="h-14 w-full bg-[#DCECFF] border-t-2 border-info" />
     </div>
   )
 }
