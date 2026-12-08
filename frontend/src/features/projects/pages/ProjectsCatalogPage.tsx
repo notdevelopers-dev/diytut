@@ -1,6 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { inputClass, selectClass } from '@/components/ui/formStyles'
+import { Check, Search, SlidersHorizontal, X } from 'lucide-react'
+import {
+  cardClass,
+  compactFieldClass,
+  EmptyNote,
+  fieldClass,
+  PageHeader,
+  pageContainerClass,
+  pageHeaderMutedClass,
+  pillFieldClass,
+  searchFieldClass,
+  searchInputClass,
+} from '@/components/ui'
 import { CityCombobox } from '@/features/cities/components/CityCombobox'
 import { useCities } from '@/features/cities/hooks'
 import {
@@ -29,6 +41,7 @@ import {
   useFiltersRemountKey,
 } from '@/hooks/useFiltersRemountKey'
 import { kyivToIso } from '@/lib/kyiv-time'
+import { pluralUk } from '@/lib/plural'
 import type { ExperienceLevel, ProjectCategory } from '@/types/project'
 
 /**
@@ -61,32 +74,40 @@ const PeriodEdgeInput = ({
   value: PeriodEdge
   onChange: (edge: PeriodEdge) => void
 }) => (
-  <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_7rem] items-center gap-2">
-    <span className="text-xs text-black">{label}</span>
-    <input
-      type="date"
-      aria-label={`${label}: дата`}
-      value={value.date}
-      // Без дати час нічого не означає, тож стираємо й його
-      onChange={(e) =>
-        onChange({
-          date: e.target.value,
-          time: e.target.value ? value.time : '',
-        })
-      }
-      className={inputClass('md')}
-    />
-    <input
-      type="time"
-      aria-label={`${label}: час`}
-      value={value.time}
-      onChange={(e) => onChange({ ...value, time: e.target.value })}
-      disabled={!value.date}
-      title={value.date ? undefined : 'Спершу оберіть дату'}
-      className={`${inputClass('md')} disabled:opacity-50`}
-    />
+  <div className="flex flex-col gap-1">
+    <span className="text-xs text-muted-strong">{label}</span>
+    <div className="grid grid-cols-[minmax(0,1fr)_5.75rem] gap-2">
+      <input
+        type="date"
+        aria-label={`${label}: дата`}
+        value={value.date}
+        // Без дати час нічого не означає, тож стираємо й його
+        onChange={(e) =>
+          onChange({
+            date: e.target.value,
+            time: e.target.value ? value.time : '',
+          })
+        }
+        className={compactFieldClass}
+      />
+      <input
+        type="time"
+        aria-label={`${label}: час`}
+        value={value.time}
+        onChange={(e) => onChange({ ...value, time: e.target.value })}
+        disabled={!value.date}
+        title={value.date ? undefined : 'Спершу оберіть дату'}
+        className={compactFieldClass}
+      />
+    </div>
   </div>
 )
+
+/** Скільки сфер видно до «Усі сфери»: решта з 21 розтягнула б картку фільтрів на екран */
+const COLLAPSED_CATEGORIES = 8
+
+/** Підпис групи фільтрів у бічній картці */
+const filterLegendClass = 'mb-2 text-sm font-bold text-black'
 
 /**
  * Каталог тримає фільтри у своєму стані й сам дописує їх в адресу сторінки; перехід
@@ -220,6 +241,23 @@ const ProjectsCatalog = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
+  // Фільтри з бічної картки (пошук і місто — у шапці, їх видно завжди): скільки ввімкнено,
+  // щоб на телефоні кнопка «Фільтри» показувала це й у згорнутому стані
+  const activeFilterCount =
+    categories.length +
+    (periodStart.date !== '' || periodEnd.date !== '' ? 1 : 0) +
+    (isAdultOnly !== null ? 1 : 0) +
+    (experienceLevel !== null ? 1 : 0)
+  const [isFiltersOpen, setIsFiltersOpen] = useState(false)
+  const [isAllCategoriesShown, setIsAllCategoriesShown] = useState(false)
+  // Згорнутий список — перші сфери й усі вибрані, щоб вибране не ховалося
+  const shownCategories = isAllCategoriesShown
+    ? categoryItems
+    : categoryItems.filter(
+        (item, index) =>
+          index < COLLAPSED_CATEGORIES || categories.includes(item.key),
+      )
+
   const resetFilters = () => {
     setSearchInput('')
     setCityId(null)
@@ -231,291 +269,348 @@ const ProjectsCatalog = () => {
   }
 
   return (
-    <div
-      data-testid="projects-catalog-page"
-      className="mx-auto w-full max-w-5xl px-3 py-4 sm:px-4 sm:py-6"
-    >
-      <h1 className="mx-auto mb-5 w-full max-w-[569px] rounded-[5px] bg-info py-0.5 text-center text-2xl font-normal text-black">
-        Актуальні проєкти
-      </h1>
-
-      {/* Пошук і місто ділять ширину навпіл, як сітка карток нижче */}
-      <div
-        className={`mb-5 grid grid-cols-1 items-start gap-3 ${
-          hasFilters ? 'sm:grid-cols-[1fr_1fr_auto]' : 'sm:grid-cols-2'
-        }`}
-      >
-        <label className="block w-full">
-          <span className="sr-only">Пошук проєктів</span>
-          <input
-            type="search"
-            data-testid="project-search"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Пошук або #хештег"
-            aria-describedby="project-search-hint"
-            className={inputClass('md')}
-          />
-          <span
-            id="project-search-hint"
-            className="mt-1 block text-[10px] text-[#8B99AA]"
-          >
-            Пошук за назвою й описом; #хештег шукає за тегами
-          </span>
-        </label>
-        {/* label охоплює поле combobox, тож читач екрана чує «Місто» */}
-        <label className="block w-full" data-testid="project-city">
-          <span className="sr-only">Місто</span>
-          <CityCombobox
-            cities={cities}
-            value={cityId ?? ''}
-            onChange={(value) => setCityId(value === '' ? null : value)}
-            disabled={isCitiesLoading && cities.length === 0}
-            placeholder="Усі міста"
-            inputClassName={inputClass('md')}
-          />
-        </label>
-        {hasFilters && (
-          <button
-            type="button"
-            onClick={resetFilters}
-            className="cursor-pointer justify-self-start rounded-[5px] bg-[#DCECFF] px-3 py-1.5 text-xs whitespace-nowrap text-black hover:bg-main sm:mt-1"
-          >
-            ✕ Скинути фільтри
-          </button>
-        )}
-        {citiesError && (
-          <span className="text-xs text-red-600 sm:col-span-3">
-            {citiesError}
-          </span>
-        )}
-      </div>
-
-      {/* Коли: дата й необов'язковий час для кожної межі; час — лише разом із датою */}
-      <fieldset className="mb-5 min-w-0" data-testid="project-period">
-        <legend className="mb-1 text-xs text-[#8B99AA]">
-          Коли відбувається подія (за київським часом)
-        </legend>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <PeriodEdgeInput
-            label="Від"
-            value={periodStart}
-            onChange={setPeriodStart}
-          />
-          <PeriodEdgeInput
-            label="До"
-            value={periodEnd}
-            onChange={setPeriodEnd}
-          />
-        </div>
-        {isPeriodInvalid && (
-          <p role="alert" className="mt-1 text-xs text-red-600">
-            Початок проміжку пізніший за кінець: фільтр за часом не застосовано.
+    <div data-testid="projects-catalog-page" className="pb-10">
+      <PageHeader>
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-bold text-black sm:text-3xl">
+            Актуальні проєкти
+          </h1>
+          <p className={`text-sm ${pageHeaderMutedClass}`}>
+            Події, до яких можна долучитися: у вашому місті чи онлайн.
           </p>
-        )}
-      </fieldset>
-
-      {/* Вимоги до учасників: вік і рівень досвіду (R-14) */}
-      <div className="mb-5 grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
-        <label className="block min-w-0">
-          <span className="mb-1 block text-xs text-[#8B99AA]">
-            Вік учасників
-          </span>
-          <select
-            data-testid="project-age"
-            value={isAdultOnly === null ? '' : String(isAdultOnly)}
-            onChange={(e) =>
-              setIsAdultOnly(
-                e.target.value === '' ? null : e.target.value === 'true',
-              )
-            }
-            className={selectClass('md')}
-          >
-            {AGE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {/* Підказка поза label: інакше читач екрана почує її і в назві поля, і в описі */}
-        <div className="min-w-0">
-          <label className="block">
-            <span className="mb-1 block text-xs text-[#8B99AA]">
-              Мій рівень досвіду
+        </div>
+        {/* Пошук і місто — головні фільтри, тож вони в шапці й завжди на виду */}
+        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_16rem]">
+          <div className="flex flex-col gap-1">
+            <label className={searchFieldClass}>
+              <Search
+                aria-hidden="true"
+                className="size-4 shrink-0 text-muted-strong"
+              />
+              <span className="sr-only">Пошук проєктів</span>
+              <input
+                type="search"
+                data-testid="project-search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Назва, опис або #хештег"
+                aria-describedby="project-search-hint"
+                className={searchInputClass}
+              />
+            </label>
+            <span
+              id="project-search-hint"
+              className={`px-4 text-xs ${pageHeaderMutedClass}`}
+            >
+              #хештег шукає за тегами проєкту
             </span>
+          </div>
+          {/* label охоплює поле combobox, тож читач екрана чує «Місто» */}
+          <label className="block w-full" data-testid="project-city">
+            <span className="sr-only">Місто</span>
+            <CityCombobox
+              cities={cities}
+              value={cityId ?? ''}
+              onChange={(value) => setCityId(value === '' ? null : value)}
+              disabled={isCitiesLoading && cities.length === 0}
+              placeholder="Усі міста"
+              inputClassName={pillFieldClass}
+            />
+          </label>
+          {citiesError && (
+            <span className="text-xs text-danger-strong sm:col-span-2">
+              {citiesError}
+            </span>
+          )}
+        </div>
+      </PageHeader>
+
+      <div
+        className={`${pageContainerClass} mt-5 grid items-start gap-5 lg:grid-cols-[18rem_minmax(0,1fr)]`}
+      >
+        {/* На телефоні фільтри згорнуті під кнопкою, щоб картки були на першому екрані */}
+        <button
+          type="button"
+          onClick={() => setIsFiltersOpen((open) => !open)}
+          aria-expanded={isFiltersOpen}
+          aria-controls="project-filters"
+          className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full border border-main-border bg-white text-sm font-medium text-black lg:hidden"
+        >
+          <SlidersHorizontal aria-hidden="true" className="size-4" />
+          {isFiltersOpen ? 'Сховати фільтри' : 'Фільтри'}
+          {activeFilterCount > 0 && (
+            <span className="flex size-5 items-center justify-center rounded-full bg-main text-xs">
+              {activeFilterCount}
+            </span>
+          )}
+        </button>
+
+        <aside
+          id="project-filters"
+          aria-label="Фільтри"
+          className={`${cardClass} gap-5 ${isFiltersOpen ? '' : 'max-lg:hidden'}`}
+        >
+          {/* Коли: дата й необов'язковий час для кожної межі; час — лише разом із датою */}
+          <fieldset className="min-w-0" data-testid="project-period">
+            <legend className={filterLegendClass}>Коли</legend>
+            <div className="flex flex-col gap-3">
+              <PeriodEdgeInput
+                label="Від"
+                value={periodStart}
+                onChange={setPeriodStart}
+              />
+              <PeriodEdgeInput
+                label="До"
+                value={periodEnd}
+                onChange={setPeriodEnd}
+              />
+            </div>
+            <p className="mt-1.5 text-xs text-muted-strong">
+              За київським часом
+            </p>
+            {isPeriodInvalid && (
+              <p role="alert" className="mt-1.5 text-xs text-danger-strong">
+                Початок пізніший за кінець: фільтр за часом не застосовано.
+              </p>
+            )}
+          </fieldset>
+
+          {/* Вимоги до учасників: вік і рівень досвіду (R-14) */}
+          <label className="flex min-w-0 flex-col">
+            <span className={filterLegendClass}>Вік учасників</span>
             <select
-              data-testid="project-level"
-              value={experienceLevel ?? ''}
+              data-testid="project-age"
+              value={isAdultOnly === null ? '' : String(isAdultOnly)}
               onChange={(e) =>
-                setExperienceLevel(
-                  isExperienceLevel(e.target.value) ? e.target.value : null,
+                setIsAdultOnly(
+                  e.target.value === '' ? null : e.target.value === 'true',
                 )
               }
-              aria-describedby="project-level-hint"
-              className={selectClass('md')}
+              className={fieldClass}
             >
-              <option value="">Будь-який</option>
-              {EXPERIENCE_LEVELS.map((level) => (
-                <option key={level} value={level}>
-                  {EXPERIENCE_LABELS[level]}
+              {AGE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
                 </option>
               ))}
             </select>
           </label>
-          <p
-            id="project-level-hint"
-            className="mt-1 text-[10px] text-[#8B99AA]"
-          >
-            Проєкти, на які можна подати запит із цим рівнем
-          </p>
-        </div>
-      </div>
-
-      {/* Сфери: можна обрати кілька — покажемо проєкти з будь-якою з них */}
-      {categoryItems.length > 0 && (
-        <fieldset className="mb-5 min-w-0">
-          <legend className="sr-only">Сфери проєктів</legend>
-          {/* На телефоні — один ряд із горизонтальною прокруткою, щоб 21 сфера не
-              займала пів екрана; від sm — переносяться на кілька рядів */}
-          <ul
-            className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
-            data-testid="category-filter"
-          >
-            {categoryItems.map((item) => {
-              const isSelected = categories.includes(item.key)
-              return (
-                <li key={item.key} className="shrink-0">
-                  <button
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => toggleCategory(item.key)}
-                    className={`cursor-pointer rounded-[5px] border px-2.5 py-1 text-xs whitespace-nowrap text-black transition-colors ${
-                      isSelected
-                        ? 'border-main bg-main'
-                        : 'border-main bg-[#F7FBFF] hover:bg-[#DCECFF]'
-                    }`}
-                  >
-                    {isSelected && <span aria-hidden="true">✓ </span>}
-                    {item.name}
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        </fieldset>
-      )}
-      {isCategoriesError && (
-        <p className="mb-5 text-xs text-red-600">
-          Не вдалося завантажити сфери проєктів.
-        </p>
-      )}
-
-      {isError ? (
-        <div
-          data-testid="error-state"
-          className="rounded-[5px] border border-red-300 bg-red-50 p-8 text-center"
-        >
-          <p className="mb-1 text-base font-bold text-black">
-            Не вдалося завантажити проєкти
-          </p>
-          <p className="mb-4 text-sm text-black/70">
-            Перевірте з’єднання й спробуйте ще раз.
-          </p>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="cursor-pointer rounded-[5px] bg-main px-4 py-2 text-sm text-black hover:bg-main-hover"
-          >
-            Спробувати знову
-          </button>
-        </div>
-      ) : !isLoading && projects.length === 0 ? (
-        <div
-          data-testid="empty-state"
-          className="rounded-[5px] border border-main bg-[#DCECFF] p-10 text-center"
-        >
-          <p className="mb-1 text-base font-bold text-black">
-            Проєктів не знайдено
-          </p>
-          <p className="mb-4 text-sm text-black/70">
-            {hasFilters
-              ? 'Спробуйте змінити пошук або фільтри.'
-              : 'Зараз немає актуальних проєктів.'}
-          </p>
-          {hasFilters && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="cursor-pointer rounded-[5px] bg-info px-4 py-2 text-sm text-black hover:opacity-90"
-            >
-              Скинути фільтри
-            </button>
-          )}
-        </div>
-      ) : (
-        <>
-          <ul
-            aria-busy={isPlaceholderData}
-            className={`grid grid-cols-1 gap-4 transition-opacity sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 ${
-              isPlaceholderData ? 'opacity-50' : ''
-            }`}
-          >
-            {isLoading
-              ? Array.from({ length: PROJECTS_PAGE_SIZE }, (_, i) => (
-                  <li key={i}>
-                    <ProjectCardSkeleton />
-                  </li>
-                ))
-              : projects.map((project) => (
-                  <li key={project.id}>
-                    <ProjectCard
-                      project={project}
-                      categoryNames={categoryNames}
-                      onTagClick={handleTagClick}
-                      onCategoryClick={handleCategoryClick}
-                      joinStatus={joinStatuses.statuses.get(project.id)}
-                      isJoinStatusLoading={joinStatuses.isLoading}
-                      organizationName={organizationNames?.get(
-                        project.organization_id,
-                      )}
-                      cityName={
-                        project.city_id !== null
-                          ? cityNames.get(project.city_id)
-                          : undefined
-                      }
-                    />
-                  </li>
+          {/* Підказка поза label: інакше читач екрана почує її і в назві поля, і в описі */}
+          <div className="min-w-0">
+            <label className="flex flex-col">
+              <span className={filterLegendClass}>Мій рівень досвіду</span>
+              <select
+                data-testid="project-level"
+                value={experienceLevel ?? ''}
+                onChange={(e) =>
+                  setExperienceLevel(
+                    isExperienceLevel(e.target.value) ? e.target.value : null,
+                  )
+                }
+                aria-describedby="project-level-hint"
+                className={fieldClass}
+              >
+                <option value="">Будь-який</option>
+                {EXPERIENCE_LEVELS.map((level) => (
+                  <option key={level} value={level}>
+                    {EXPERIENCE_LABELS[level]}
+                  </option>
                 ))}
-          </ul>
-
-          {!isLoading && data && (
+              </select>
+            </label>
             <p
-              data-testid="projects-count"
-              aria-live="polite"
-              className={`mt-6 text-center text-xs text-[#8B99AA] transition-opacity ${
-                isPlaceholderData ? 'opacity-50' : ''
-              }`}
+              id="project-level-hint"
+              className="mt-1.5 text-xs text-muted-strong"
             >
-              Показано {projects.length} з {data.total}
+              Покажемо проєкти, на які можна подати запит із цим рівнем
+            </p>
+          </div>
+
+          {/* Сфери: можна обрати кілька — покажемо проєкти з будь-якою з них */}
+          {categoryItems.length > 0 && (
+            <fieldset className="min-w-0">
+              <legend className={filterLegendClass}>Сфери</legend>
+              <ul
+                className="flex flex-wrap gap-1.5"
+                data-testid="category-filter"
+              >
+                {shownCategories.map((item) => {
+                  const isSelected = categories.includes(item.key)
+                  return (
+                    <li key={item.key} className="min-w-0">
+                      <button
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => toggleCategory(item.key)}
+                        className={`inline-flex min-h-7 max-w-full cursor-pointer items-center gap-1 rounded-full border px-3 py-1 text-left text-xs text-black transition-colors ${
+                          isSelected
+                            ? 'border-main bg-main font-medium'
+                            : 'border-main-light bg-white hover:border-main-border hover:bg-main-faint'
+                        }`}
+                      >
+                        {isSelected && (
+                          <Check
+                            aria-hidden="true"
+                            className="size-3.5 shrink-0"
+                          />
+                        )}
+                        {item.name}
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+              {categoryItems.length > shownCategories.length ||
+              isAllCategoriesShown ? (
+                <button
+                  type="button"
+                  onClick={() => setIsAllCategoriesShown((shown) => !shown)}
+                  aria-expanded={isAllCategoriesShown}
+                  className="mt-2 cursor-pointer text-sm text-muted-strong underline underline-offset-2 hover:text-black"
+                >
+                  {isAllCategoriesShown
+                    ? 'Згорнути'
+                    : `Усі сфери (${categoryItems.length})`}
+                </button>
+              ) : null}
+            </fieldset>
+          )}
+          {isCategoriesError && (
+            <p className="text-xs text-danger-strong">
+              Не вдалося завантажити сфери проєктів.
             </p>
           )}
+        </aside>
 
-          {hasNextPage && (
-            <div className="mt-3 flex justify-center">
-              <button
-                type="button"
-                data-testid="load-more"
-                onClick={() => void fetchNextPage()}
-                disabled={isFetchingNextPage}
-                className="cursor-pointer rounded-[5px] bg-main px-6 py-1.5 text-sm text-black transition-colors hover:bg-main-hover disabled:cursor-wait disabled:opacity-60"
-              >
-                {isFetchingNextPage ? 'Завантаження...' : 'Показати ще'}
-              </button>
+        <section aria-label="Проєкти" className="flex min-w-0 flex-col gap-4">
+          {/* Скільки знайдено й скидання — над сіткою, щоб було видно, що фільтри діють */}
+          {(hasFilters || (data && !isLoading)) && (
+            <div className="flex min-h-9 flex-wrap items-center justify-between gap-2">
+              {data && !isLoading && (
+                <p
+                  data-testid="projects-total"
+                  className={`text-sm text-muted-strong transition-opacity ${
+                    isPlaceholderData ? 'opacity-50' : ''
+                  }`}
+                >
+                  {hasFilters ? 'Знайдено' : 'Усього'} {data.total}{' '}
+                  {pluralUk(data.total, 'проєкт', 'проєкти', 'проєктів')}
+                </p>
+              )}
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="ml-auto inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm text-muted-strong transition-colors hover:bg-white hover:text-black"
+                >
+                  <X aria-hidden="true" className="size-4" />
+                  Скинути фільтри
+                </button>
+              )}
             </div>
           )}
-        </>
-      )}
+
+          {isError ? (
+            <div data-testid="error-state" className={cardClass}>
+              <EmptyNote
+                title="Не вдалося завантажити проєкти"
+                text="Перевірте з’єднання й спробуйте ще раз."
+              >
+                <button
+                  type="button"
+                  onClick={() => void refetch()}
+                  className="mt-2 h-10 cursor-pointer rounded-full bg-main px-5 text-sm font-medium text-black hover:bg-main-hover"
+                >
+                  Спробувати знову
+                </button>
+              </EmptyNote>
+            </div>
+          ) : !isLoading && projects.length === 0 ? (
+            <div data-testid="empty-state" className={cardClass}>
+              <EmptyNote
+                title="Проєктів не знайдено"
+                text={
+                  hasFilters
+                    ? 'Спробуйте змінити пошук або фільтри.'
+                    : 'Зараз немає актуальних проєктів. Зазирніть трохи згодом.'
+                }
+              >
+                {hasFilters && (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="mt-2 h-10 cursor-pointer rounded-full border border-main/40 bg-main-light px-5 text-sm font-medium text-black hover:bg-main-light-hover"
+                  >
+                    Скинути фільтри
+                  </button>
+                )}
+              </EmptyNote>
+            </div>
+          ) : (
+            <>
+              <ul
+                aria-busy={isPlaceholderData}
+                className={`grid grid-cols-1 gap-4 transition-opacity sm:grid-cols-2 xl:grid-cols-3 ${
+                  isPlaceholderData ? 'opacity-50' : ''
+                }`}
+              >
+                {isLoading
+                  ? Array.from({ length: PROJECTS_PAGE_SIZE }, (_, i) => (
+                      <li key={i}>
+                        <ProjectCardSkeleton />
+                      </li>
+                    ))
+                  : projects.map((project) => (
+                      <li key={project.id}>
+                        <ProjectCard
+                          project={project}
+                          categoryNames={categoryNames}
+                          onTagClick={handleTagClick}
+                          onCategoryClick={handleCategoryClick}
+                          joinStatus={joinStatuses.statuses.get(project.id)}
+                          isJoinStatusLoading={joinStatuses.isLoading}
+                          organizationName={organizationNames?.get(
+                            project.organization_id,
+                          )}
+                          cityName={
+                            project.city_id !== null
+                              ? cityNames.get(project.city_id)
+                              : undefined
+                          }
+                        />
+                      </li>
+                    ))}
+              </ul>
+
+              {!isLoading && data && (
+                <p
+                  data-testid="projects-count"
+                  aria-live="polite"
+                  className={`mt-2 text-center text-xs text-muted-strong transition-opacity ${
+                    isPlaceholderData ? 'opacity-50' : ''
+                  }`}
+                >
+                  Показано {projects.length} з {data.total}
+                </p>
+              )}
+
+              {hasNextPage && (
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    data-testid="load-more"
+                    onClick={() => void fetchNextPage()}
+                    disabled={isFetchingNextPage}
+                    className="h-10 cursor-pointer rounded-full border border-main bg-white px-6 text-sm font-medium text-black transition-colors hover:bg-main-faint disabled:cursor-wait disabled:opacity-60"
+                  >
+                    {isFetchingNextPage ? 'Завантаження…' : 'Показати ще'}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      </div>
     </div>
   )
 }

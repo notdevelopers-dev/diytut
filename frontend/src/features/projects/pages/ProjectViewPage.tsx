@@ -313,7 +313,7 @@ export const ProjectViewPage = () => {
           {project.cover_url && (
             <ProjectCover
               url={project.cover_url}
-              className="aspect-video w-full shrink-0 rounded-xl lg:w-[360px]"
+              className="aspect-video w-full shrink-0 rounded-xl border border-info lg:w-[360px]"
               iconSize={56}
             />
           )}

@@ -24,20 +24,20 @@ import { useNowUntil } from '@/hooks/useNowUntil'
 import type { ProjectJoinRequestStatus } from '@/types/project'
 
 /**
- * Класи кнопки й позначок: маленькі на картці (Figma), на всю ширину бічної картки
+ * Класи кнопки й позначок: на всю ширину картки в каталозі (нижчі) і бічної картки
  * на сторінці проєкту. waiting — «Запит очікує» й «Запит відхилено»
  */
 const VARIANTS = {
   card: {
-    wrap: 'flex flex-col gap-1',
-    pill: 'mx-auto flex items-center gap-1.5 rounded-[5px] px-4 py-1 text-xs',
-    waiting: 'bg-main-dim text-muted',
+    wrap: 'flex flex-col gap-1.5',
+    pill: 'flex h-9 w-full items-center justify-center gap-1.5 rounded-full text-sm font-medium',
+    waiting: 'bg-main-faint text-muted-strong',
     button:
-      'mx-auto block cursor-pointer rounded-[5px] bg-success px-5 py-1 text-center text-xs text-black transition-colors hover:bg-success-hover',
-    link: 'mx-auto block cursor-pointer text-[10px] text-muted underline hover:text-black disabled:cursor-wait',
-    hint: 'text-center text-[10px] text-muted',
-    skeleton: 'mx-auto h-6 w-28 animate-pulse rounded-[5px] bg-main-dim',
-    icon: 14,
+      'flex h-9 w-full cursor-pointer items-center justify-center rounded-full border border-main/40 bg-main-light text-sm font-medium text-black transition-colors hover:bg-main-light-hover',
+    link: 'mx-auto block cursor-pointer text-xs text-muted-strong underline underline-offset-2 hover:text-black disabled:cursor-wait',
+    hint: 'text-center text-xs text-muted-strong',
+    skeleton: 'h-9 w-full animate-pulse rounded-full bg-main-light',
+    icon: 16,
   },
   page: {
     wrap: 'flex flex-col gap-2',
