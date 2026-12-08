@@ -5,17 +5,16 @@ import { Check, Pencil, X } from 'lucide-react'
 import { RetryNotice } from '@/components/feedback'
 import {
   ConfirmDialog,
-  PageHeader,
   StatTile,
   UserAvatar,
   cardClass,
   cardListClass,
   cardTitleClass,
   chipClass,
-  pageHeaderMutedClass,
 } from '@/components/ui'
 import { useAuth } from '@/features/auth/hooks'
 import { useCities } from '@/features/cities/hooks'
+import { OrgProjectHeader } from '@/features/organizations/components/OrgProjectHeader'
 import { VolunteerFeedbackForm } from '@/features/organizations/components/VolunteerFeedbackForm'
 import { EmptyState } from '@/features/organizations/components/dashboard/shared'
 import { useMyOrganizations } from '@/features/organizations/hooks'
@@ -26,11 +25,6 @@ import {
   useProjectAttendances,
   useUpdateAttendance,
 } from '@/features/projects/hooks'
-import {
-  formatEventDays,
-  formatEventTime,
-  formatWorkHours,
-} from '@/features/projects/utils'
 import { getApiErrorMessage, getErrorStatus } from '@/lib/errors'
 import { hasOrgPermission } from '@/types/organization'
 import type { ProjectParticipantAttendance } from '@/types/project'
@@ -171,28 +165,6 @@ const VolunteerInfo = ({
     </div>
   )
 }
-
-/** «Проєкти організації › Участь і години» у шапці сторінки */
-const Breadcrumbs = () => (
-  <nav aria-label="Навігаційний ланцюжок" className="text-sm">
-    <ol
-      className={`flex flex-wrap items-center gap-1.5 ${pageHeaderMutedClass}`}
-    >
-      <li>
-        <Link
-          to="/organization/dashboard"
-          className={`underline-offset-2 hover:text-black hover:underline ${pageHeaderMutedClass}`}
-        >
-          Проєкти організації
-        </Link>
-      </li>
-      <li aria-hidden="true">›</li>
-      <li aria-current="page" className="text-black">
-        Участь і години
-      </li>
-    </ol>
-  </nav>
-)
 
 /**
  * Підтвердження участі й нарахування годин після події (SCRUM-162,
@@ -373,12 +345,12 @@ export const ProjectAttendancesPage = () => {
     const status = getErrorStatus(projectError)
     return (
       <div className="flex flex-col">
-        <PageHeader>
-          <Breadcrumbs />
-          <h1 className="font-head text-3xl text-black sm:text-4xl">
-            Участь і години
-          </h1>
-        </PageHeader>
+        <OrgProjectHeader
+          page="Участь і години"
+          project={undefined}
+          cityName={null}
+          isLoading={false}
+        />
         <div className="mx-auto w-full max-w-[1440px] px-3 py-5 sm:px-8">
           <EmptyState
             title={
@@ -420,25 +392,6 @@ export const ProjectAttendancesPage = () => {
               : membership && !canCredit
                 ? 'Підтверджувати участь і виправляти години можуть учасники з правом нараховувати години. Ви можете залишити відгуки про волонтерів, яким години вже нараховано.'
                 : null
-
-  const eventMeta = project
-    ? [
-        formatEventDays(project.starts_on, project.ends_on),
-        formatEventTime(project.starts_at, project.ends_at),
-        project.is_online
-          ? 'Онлайн'
-          : [
-              project.city_id !== null ? cityNames.get(project.city_id) : null,
-              project.address,
-            ]
-              .filter(Boolean)
-              .join(', '),
-        formatWorkHours(project.volunteer_hours) &&
-          `${formatWorkHours(project.volunteer_hours)} за участь`,
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : ''
 
   const canConfirm = canEditAttendance && pending.length > 0
   const confirmSummary = (
@@ -765,31 +718,21 @@ export const ProjectAttendancesPage = () => {
 
   return (
     <div className="flex flex-col">
-      <PageHeader>
-        <Breadcrumbs />
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h1 className="font-head text-3xl break-words text-black sm:text-4xl">
-            {project ? (
-              <Link
-                to={`/projects/${project.id}`}
-                className="text-black no-underline hover:underline"
-              >
-                {project.title}
-              </Link>
-            ) : (
-              'Завантаження…'
-            )}
-          </h1>
-          {isFinished && (
+      <OrgProjectHeader
+        page="Участь і години"
+        project={project}
+        cityName={
+          project?.city_id != null ? cityNames.get(project.city_id) : null
+        }
+        isLoading={isProjectLoading}
+        chips={
+          isFinished && (
             <span className="inline-flex h-7 items-center rounded-full bg-white px-3 text-sm text-black">
               Подію завершено
             </span>
-          )}
-        </div>
-        {eventMeta && (
-          <p className={`text-sm ${pageHeaderMutedClass}`}>{eventMeta}</p>
-        )}
-      </PageHeader>
+          )
+        }
+      />
 
       <section
         aria-label="Підтвердження участі"
