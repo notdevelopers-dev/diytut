@@ -159,6 +159,7 @@ const ReviewState = ({
 /**
  * Історія участі в профілі (SCRUM-150, SCRUM-155): завершені проєкти волонтера з
  * організацією, датою, нарахованими годинами й відгуком про проєкт (R-28) прямо з рядка.
+ * Неявку (0 годин) показуємо приглушено: про неї волонтерові вже прийшло сповіщення.
  * Усе з одного запиту GET /users/me/projects; підсумок годин — у картці рівня.
  */
 export const ParticipationHistoryCard = () => {
@@ -220,16 +221,19 @@ export const ParticipationHistoryCard = () => {
             {data.map((item) => {
               const { project, hours } = item
               const days = formatDays(project.starts_on, project.ends_on)
+              // Участь підтверджено з 0 годин: організатор позначив, що волонтер не прийшов
+              const noShow = hours !== null && !(Number(hours) > 0)
               return (
                 <li
                   key={project.id}
                   data-testid="completed-project"
+                  data-state={noShow ? 'no-show' : undefined}
                   className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-4"
                 >
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <Link
                       to={`/projects/${project.id}`}
-                      className="font-medium break-words text-black no-underline hover:text-main hover:underline"
+                      className={`font-medium break-words no-underline hover:text-main hover:underline ${noShow ? 'text-muted-strong' : 'text-black'}`}
                     >
                       {project.title}
                     </Link>
@@ -252,7 +256,15 @@ export const ParticipationHistoryCard = () => {
                         setReviewing({ attendanceId, title: project.title })
                       }
                     />
-                    {hours !== null ? (
+                    {noShow ? (
+                      <span
+                        data-testid="completed-project-no-show"
+                        className={chipClass('muted')}
+                        title="Організатор позначив, що ви не прийшли, тож години не нараховано"
+                      >
+                        Неявка
+                      </span>
+                    ) : hours !== null ? (
                       <Chip tone="success" testId="completed-project-hours">
                         +{formatHoursValue(hours)}
                       </Chip>
