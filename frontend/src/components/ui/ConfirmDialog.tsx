@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
 import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import {
   dialogActionsClass,
   dialogButtonClass,
@@ -12,6 +13,9 @@ import {
  * Підтвердження дії у стилі сайту замість системного window.confirm: біла картка
  * з тінню, кнопки «Скасувати» й дії. Закривається Escape, кліком поза
  * вікном і «Скасувати» (поки дія не виконується).
+ *
+ * Вікно рендериться в body: інакше воно успадковує стилі місця, звідки його відкрили
+ * (у «Моїх заявках» — центрування з клітинки таблиці).
  */
 export const ConfirmDialog = ({
   title,
@@ -48,7 +52,7 @@ export const ConfirmDialog = ({
     return () => document.removeEventListener('keydown', onKey)
   }, [isPending, onCancel])
 
-  return (
+  return createPortal(
     <div
       className={dialogOverlayClass}
       onClick={(e) => {
@@ -88,6 +92,7 @@ export const ConfirmDialog = ({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
