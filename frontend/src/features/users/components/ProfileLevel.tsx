@@ -8,6 +8,29 @@ import {
 } from '../level'
 import { cardClass } from '@/components/ui'
 
+const valueBox =
+  'w-[160px] rounded-[5px] border border-[#DCECFF] bg-white px-3 py-0.5 text-sm text-black'
+
+/** Рівень і години біля аватара, як у макеті «volunteer info page» */
+export const LevelSummary = ({ profile }: { profile: VolunteerProfile }) => (
+  <dl
+    data-testid="level-summary"
+    className="flex w-full flex-col gap-3 sm:ml-auto sm:w-[330px]"
+  >
+    <div className="flex items-center justify-between gap-3">
+      <dt className="text-sm whitespace-nowrap text-black">Рівень волонтера</dt>
+      <dd className={valueBox}>
+        {levelNumber(profile.experience_level)} ·{' '}
+        {EXPERIENCE_LABELS[profile.experience_level]}
+      </dd>
+    </div>
+    <div className="flex items-center justify-between gap-3">
+      <dt className="text-sm whitespace-nowrap text-black">Кількість годин</dt>
+      <dd className={valueBox}>{formatHoursValue(profile.confirmed_hours)}</dd>
+    </div>
+  </dl>
+)
+
 /**
  * Рівень волонтера (SCRUM-150): звання, підтверджені години, прогрес до наступного рівня
  * й шкала рівнів R-27. Макета блоку ще немає (MVP-105): він стоїть першим у профілі, бо

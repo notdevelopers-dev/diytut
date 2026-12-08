@@ -3,10 +3,18 @@ import type { ChangeEvent, FormEvent, ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/features/auth/hooks'
 import { useCities } from '@/features/cities'
-import { EXPERIENCE_LABELS } from '@/features/projects/utils'
 import { useMyOrganization } from '@/features/organizations/hooks'
+import {
+  canEditOrganization,
+  getMembershipRoleLabel,
+  getOrgStatusLabel,
+} from '@/features/organizations/utils'
 import addOrganizationIcon from '@/assets/icons/menu/add-organization.svg'
+import closeIcon from '@/assets/icons/menu/close.svg'
+import logoutIcon from '@/assets/icons/menu/logout.svg'
 import organizationIcon from '@/assets/icons/menu/organization.svg'
+import profileIcon from '@/assets/icons/menu/profile.svg'
+import settingsIcon from '@/assets/icons/menu/settings.svg'
 import { getApiErrorMessage, getApiFieldErrors } from '@/lib/errors'
 import { kyivAge } from '@/lib/kyiv-time'
 import { USER_FIELD_LABELS } from '@/features/users/utils'
@@ -16,17 +24,7 @@ import {
   MyOrganizationsBlock,
   ParticipationHistoryCard,
 } from '../components/ProfileHistory'
-import { LevelCard } from '../components/ProfileLevel'
-import { OrganizationCabinet } from '../components/OrganizationCabinet'
-import {
-  actionButtonClass,
-  cardClass,
-  cardTitleClass,
-  pageColumnsClass,
-  pageContainerClass,
-  PageHeader,
-  pageHeaderMutedClass,
-} from '@/components/ui'
+import { LevelCard, LevelSummary } from '../components/ProfileLevel'
 import { useMyProfile, useUpdateMyProfile } from '../hooks'
 import {
   changeAccount,
@@ -54,13 +52,6 @@ const GENDER_LABELS: Record<Gender, string> = {
   female: 'Жіноча',
   male: 'Чоловіча',
 }
-
-/** Другорядні дії в шапці профілю: тихі посилання під кнопками */
-const quietLinkClass =
-  'cursor-pointer underline-offset-2 hover:text-black hover:underline'
-
-/** Найдовша біографія, яку приймає бекенд */
-const BIO_MAX_LENGTH = 2000
 
 /** Ті самі обмеження, що й у бекенду: 3–30 символів, латиниця, цифри, «_» і «.» */
 const NICKNAME_PATTERN = /^[A-Za-z0-9_.]{3,30}$/
@@ -106,9 +97,84 @@ const toForm = (profile: VolunteerProfile): ProfileForm => ({
   bio: profile.bio ?? '',
 })
 
-/** Поле форми редагування: блакитне, як і в інших формах сайту */
+/** Заокруглена «пігулка» із макета: ім’я, пошта, роль. */
+const Chip = ({
+  children,
+  tone = 'plain',
+}: {
+  children: ReactNode
+  tone?: 'plain' | 'role'
+}) => (
+  <span
+    className={`inline-flex h-8 items-center rounded-full border px-4 text-sm ${
+      tone === 'role'
+        ? 'border-main bg-[#DCECFF] text-main'
+        : 'border-[#DCECFF] bg-white text-black'
+    }`}
+  >
+    {children}
+  </span>
+)
+
+/** Значення поля у режимі перегляду: «пігулка» фіксованої ширини, як у макеті (трохи більша). */
+const ValuePill = ({
+  children,
+  multiline = false,
+}: {
+  children: ReactNode
+  multiline?: boolean
+}) => (
+  <div
+    className={`w-full max-w-[440px] border border-[#DCECFF] bg-white px-5 text-sm text-gray-700 ${
+      multiline
+        ? 'min-h-10 rounded-[20px] whitespace-pre-wrap py-2.5'
+        : 'flex min-h-10 items-center rounded-full py-1.5'
+    }`}
+  >
+    {children}
+  </div>
+)
+
+/** Підпис ліворуч, значення або поле праворуч (на вузькому екрані — стовпчиком). */
+const FieldRow = ({
+  label,
+  htmlFor,
+  required = false,
+  hint,
+  hintIsError = false,
+  children,
+}: {
+  label: string
+  htmlFor?: string
+  required?: boolean
+  hint?: string
+  hintIsError?: boolean
+  children: ReactNode
+}) => (
+  <div className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-6">
+    <label
+      htmlFor={htmlFor}
+      className="flex shrink-0 items-center text-base font-bold whitespace-nowrap text-black sm:h-10 sm:w-48"
+    >
+      {label}
+      {required && <span className="ml-1 text-red-500">*</span>}
+    </label>
+    <div className="flex w-full flex-col gap-1">
+      {children}
+      {hint && (
+        <span
+          className={`text-xs ${hintIsError ? 'text-red-500' : 'text-ink-muted'}`}
+        >
+          {hint}
+        </span>
+      )}
+    </div>
+  </div>
+)
+
+/** Поле форми редагування (макет «profile edit page», трохи збільшене): блакитне поле 40px висотою. */
 const editFieldClass = (invalid = false) =>
-  `w-full rounded-[7px] border bg-main-light px-4 text-sm text-black focus:ring-2 focus:ring-main/40 focus:outline-none ${
+  `w-full rounded-[7px] border bg-[#DCECFF] px-4 text-sm text-black focus:ring-2 focus:ring-main/40 focus:outline-none ${
     invalid ? 'border-red-500' : 'border-main'
   }`
 
@@ -141,8 +207,45 @@ const EditField = ({
   </div>
 )
 
+/** Аватар, згенерований з id користувача: фото профілю бекенд не зберігає (R-02) */
+const ProfileAvatar = ({ userId }: { userId: number | string | undefined }) => (
+  <UserAvatar userId={userId} size={128} className="size-32" />
+)
+
+/** Блакитна кнопка дії з макета. */
+const ActionButton = ({
+  children,
+  icon,
+  iconSrc,
+  type = 'button',
+  onClick,
+  disabled = false,
+}: {
+  children: ReactNode
+  icon?: string
+  iconSrc?: string
+  type?: 'button' | 'submit'
+  onClick?: () => void
+  disabled?: boolean
+}) => (
+  <button
+    type={type}
+    onClick={onClick}
+    disabled={disabled}
+    className="flex h-11 min-w-[220px] cursor-pointer items-center gap-3 rounded-full border border-main/40 bg-[#DCECFF] px-5 text-sm font-medium text-black transition-colors hover:bg-[#cde2fe] disabled:cursor-not-allowed disabled:opacity-50"
+  >
+    {iconSrc && <img src={iconSrc} alt="" width={20} height={20} />}
+    {icon && (
+      <span aria-hidden="true" className="text-main">
+        {icon}
+      </span>
+    )}
+    {children}
+  </button>
+)
+
 export const ProfilePage = () => {
-  const { user } = useAuth()
+  const { user, logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const { cities, error: citiesError } = useCities()
@@ -194,6 +297,12 @@ export const ProfilePage = () => {
     ? birthDateProblem(form.birth_date, profile?.parental_consent ?? false)
     : null
   const birthDateError = birthDateLocalError ?? birthDateApiError
+
+  const handleLogout = () => {
+    setProfileMode('volunteer')
+    logout()
+    void navigate('/login')
+  }
 
   const startEditing = () => {
     if (!profile) return
@@ -313,106 +422,77 @@ export const ProfilePage = () => {
 
   const roleLabel = user?.role === 'admin' ? 'Адміністратор' : 'Волонтер'
 
-  // Редагування анкети — окрема сторінка в загальному макеті сайту (з шапкою й меню):
-  // зверху кремова шапка, поля в двох картках, дії — у смузі, що лишається видимою внизу
+  // Режим редагування — окремий екран за макетом «profile edit page»
   if (isEditing && form) {
-    const isSaveDisabled =
-      isSubmitting ||
-      Boolean(phoneError) ||
-      Boolean(birthDateLocalError) ||
-      !form.city_id ||
-      cities.length === 0
     return (
-      <div className="flex flex-col">
-        <PageHeader label="Редагування профілю">
-          <div className="flex items-center gap-4 sm:gap-6">
-            <UserAvatar
-              userId={profile?.id ?? user?.id}
-              size={80}
-              className="size-16 shrink-0 rounded-full ring-4 ring-white sm:size-20"
-            />
-            <div className="flex min-w-0 flex-col gap-1">
-              <nav aria-label="Навігаційний ланцюжок" className="text-sm">
-                <ol
-                  className={`flex flex-wrap items-center gap-1.5 ${pageHeaderMutedClass}`}
-                >
-                  <li>
-                    <button
-                      type="button"
-                      onClick={cancelEditing}
-                      disabled={isSubmitting}
-                      className={`cursor-pointer underline-offset-2 hover:text-black hover:underline ${pageHeaderMutedClass}`}
-                    >
-                      Особистий кабінет
-                    </button>
-                  </li>
-                  <li aria-hidden="true">›</li>
-                  <li aria-current="page" className="text-black">
-                    Редагування
-                  </li>
-                </ol>
-              </nav>
-              <h1 className="font-head text-3xl text-black sm:text-4xl">
-                Редагувати профіль
-              </h1>
-            </div>
+      // Як «Редагувати організацію»: окремий екран поверх шапки сайту (без логотипа й меню)
+      <div className="fixed inset-0 z-40 flex flex-col justify-between overflow-y-auto bg-[#F7FBFF]">
+        <div className="w-full">
+          <div className="flex w-full items-center justify-between gap-4 px-8 pt-6 pb-4">
+            <h1 className="font-head text-2xl font-normal text-main sm:text-3xl">
+              Редагувати профіль
+            </h1>
+            <button
+              type="button"
+              onClick={cancelEditing}
+              disabled={isSubmitting}
+              aria-label="Скасувати редагування"
+              title="Скасувати"
+              className="flex h-[46px] w-[55px] shrink-0 cursor-pointer items-center justify-center rounded-[11px] bg-[#F8B26C] transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <img src={closeIcon} alt="" width={35} height={35} />
+            </button>
           </div>
-        </PageHeader>
+          <div className="h-1 bg-main" />
+        </div>
 
         <form
           onSubmit={handleSubmit}
           noValidate
-          aria-label="Анкета волонтера"
-          className={`${pageContainerClass} flex flex-col gap-5 pt-5`}
+          className="mx-auto flex w-full max-w-[1040px] flex-col gap-8 px-4 py-8 sm:px-8"
         >
+          <div className="flex justify-center">
+            <ProfileAvatar userId={profile?.id ?? user?.id} />
+          </div>
+
           {formError && (
-            <div
-              role="alert"
-              className="rounded-xl bg-red-100 px-4 py-3 text-sm text-red-700"
-            >
+            <div className="rounded-lg bg-red-100 p-3 text-center text-sm text-red-700">
               {formError}
             </div>
           )}
           {citiesError && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-center text-sm font-medium text-red-700">
               {citiesError}
             </div>
           )}
 
-          <div className="grid items-start gap-5 lg:grid-cols-2">
-            <section aria-labelledby="edit-about-title" className={cardClass}>
-              <h2 id="edit-about-title" className={cardTitleClass}>
-                Про вас
-              </h2>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <EditField label="Ім’я" htmlFor="profile-first-name">
-                  <input
-                    id="profile-first-name"
-                    type="text"
-                    required
-                    value={form.first_name}
-                    onChange={(e) => updateForm({ first_name: e.target.value })}
-                    className={`h-10 ${editFieldClass()}`}
-                  />
-                </EditField>
-                <EditField label="Прізвище" htmlFor="profile-last-name">
-                  <input
-                    id="profile-last-name"
-                    type="text"
-                    required
-                    value={form.last_name}
-                    onChange={(e) => updateForm({ last_name: e.target.value })}
-                    className={`h-10 ${editFieldClass()}`}
-                  />
-                </EditField>
-              </div>
-              <EditField
-                label="Нікнейм"
-                htmlFor="profile-nickname"
-                hint="3–30 символів: латиниця, цифри, «_» і «.»"
-              >
+          <div className="mx-auto grid w-full max-w-[420px] gap-x-12 gap-y-5 lg:max-w-none lg:grid-cols-[minmax(0,320px)_1fr_minmax(0,320px)]">
+            {/* Ліва колонка */}
+            <div className="flex flex-col gap-5">
+              <EditField label="Ім’я" htmlFor="profile-first-name">
+                <input
+                  id="profile-first-name"
+                  type="text"
+                  required
+                  value={form.first_name}
+                  onChange={(e) => updateForm({ first_name: e.target.value })}
+                  className={`h-10 ${editFieldClass()}`}
+                />
+              </EditField>
+              <EditField label="Прізвище" htmlFor="profile-last-name">
+                <input
+                  id="profile-last-name"
+                  type="text"
+                  required
+                  value={form.last_name}
+                  onChange={(e) => updateForm({ last_name: e.target.value })}
+                  className={`h-10 ${editFieldClass()}`}
+                />
+              </EditField>
+              <EditField label="Нікнейм" htmlFor="profile-nickname">
                 <input
                   id="profile-nickname"
+                  title="3–30 символів: латиниця, цифри, «_» і «.»"
                   type="text"
                   required
                   maxLength={30}
@@ -421,31 +501,73 @@ export const ProfilePage = () => {
                   className={`h-10 ${editFieldClass()}`}
                 />
               </EditField>
-              {/* Порожня біографія зберігається як null */}
               <EditField
-                label="Про себе"
-                htmlFor="profile-bio"
-                hint={`${form.bio.length} / ${BIO_MAX_LENGTH}`}
+                label="Дата народження"
+                htmlFor="profile-birth-date"
+                hint={birthDateError}
+                hintIsError
               >
-                <textarea
-                  id="profile-bio"
-                  rows={5}
-                  maxLength={BIO_MAX_LENGTH}
-                  placeholder="Що вам цікаво, чим можете допомогти"
-                  value={form.bio}
-                  onChange={(e) => updateForm({ bio: e.target.value })}
-                  className={`resize-y py-2 ${editFieldClass()}`}
+                <input
+                  id="profile-birth-date"
+                  type="date"
+                  required
+                  value={form.birth_date}
+                  onChange={(e) => {
+                    updateForm({ birth_date: e.target.value })
+                    setBirthDateApiError(null)
+                  }}
+                  aria-invalid={Boolean(birthDateError)}
+                  className={`h-10 ${editFieldClass(Boolean(birthDateError))}`}
                 />
               </EditField>
-            </section>
+            </div>
 
-            <section
-              aria-labelledby="edit-personal-title"
-              className={cardClass}
-            >
-              <h2 id="edit-personal-title" className={cardTitleClass}>
-                Особисті дані
-              </h2>
+            {/* «Зберегти» посередині (на телефоні — під полями) */}
+            <div className="order-last flex items-center justify-center pt-2 lg:order-none lg:pt-0">
+              <button
+                type="submit"
+                disabled={
+                  isSubmitting ||
+                  Boolean(phoneError) ||
+                  Boolean(birthDateLocalError) ||
+                  !form.city_id ||
+                  cities.length === 0
+                }
+                className="h-[52px] w-[200px] cursor-pointer rounded-full bg-main text-base font-medium text-black shadow-[0px_3px_4px_0px_rgba(26,44,74,0.25)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isSubmitting ? 'Збереження...' : 'Зберегти'}
+              </button>
+            </div>
+
+            {/* Права колонка */}
+            <div className="flex flex-col gap-5">
+              {/* Значення відповідають GenderEnum бекенду */}
+              <EditField label="Стать" htmlFor="profile-gender">
+                <select
+                  id="profile-gender"
+                  value={form.gender}
+                  onChange={(e) =>
+                    updateForm({ gender: e.target.value as Gender })
+                  }
+                  className={`h-10 ${editFieldClass()}`}
+                >
+                  <option value="prefer_not_to_say">Волію не вказувати</option>
+                  <option value="female">Жіноча</option>
+                  <option value="male">Чоловіча</option>
+                </select>
+              </EditField>
+              {/* Порожня біографія зберігається як null */}
+              <EditField label="Біографія" htmlFor="profile-bio">
+                <textarea
+                  id="profile-bio"
+                  rows={1}
+                  maxLength={2000}
+                  placeholder="Біографія"
+                  value={form.bio}
+                  onChange={(e) => updateForm({ bio: e.target.value })}
+                  className={`min-h-10 resize-y py-2 ${editFieldClass()}`}
+                />
+              </EditField>
               <EditField
                 label="Телефон"
                 htmlFor="profile-phone"
@@ -459,48 +581,9 @@ export const ProfilePage = () => {
                   placeholder="+380"
                   value={form.phone}
                   onChange={handlePhoneChange}
-                  aria-invalid={Boolean(phoneError)}
                   className={`h-10 ${editFieldClass(Boolean(phoneError))}`}
                 />
               </EditField>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <EditField
-                  label="Дата народження"
-                  htmlFor="profile-birth-date"
-                  hint={birthDateError}
-                  hintIsError
-                >
-                  <input
-                    id="profile-birth-date"
-                    type="date"
-                    required
-                    value={form.birth_date}
-                    onChange={(e) => {
-                      updateForm({ birth_date: e.target.value })
-                      setBirthDateApiError(null)
-                    }}
-                    aria-invalid={Boolean(birthDateError)}
-                    className={`h-10 ${editFieldClass(Boolean(birthDateError))}`}
-                  />
-                </EditField>
-                {/* Значення відповідають GenderEnum бекенду */}
-                <EditField label="Стать" htmlFor="profile-gender">
-                  <select
-                    id="profile-gender"
-                    value={form.gender}
-                    onChange={(e) =>
-                      updateForm({ gender: e.target.value as Gender })
-                    }
-                    className={`h-10 ${editFieldClass()}`}
-                  >
-                    <option value="prefer_not_to_say">
-                      Волію не вказувати
-                    </option>
-                    <option value="female">Жіноча</option>
-                    <option value="male">Чоловіча</option>
-                  </select>
-                </EditField>
-              </div>
               <EditField
                 label="Місто"
                 htmlFor="profile-city"
@@ -529,251 +612,258 @@ export const ProfilePage = () => {
                   )}
                   {cities.map((city) => (
                     <option key={city.id} value={city.id}>
-                      {city.name}
-                      {city.region && city.region !== city.name
-                        ? ` (${city.region})`
-                        : ''}
+                      {city.name} {city.region ? `(${city.region})` : ''}
                     </option>
                   ))}
                 </select>
               </EditField>
-              <p className="text-xs text-muted-strong">
-                Пошту {profile?.email ? `(${profile.email}) ` : ''}тут не
-                змінити: вона прив’язана до входу.
-              </p>
-            </section>
-          </div>
-
-          {/* Дії завжди під рукою: смуга прилипає до низу екрана, поки форма прокручується */}
-          <div className="sticky bottom-0 z-10 -mx-3 flex flex-wrap items-center justify-end gap-3 border-t border-main-light bg-white/95 px-3 py-3 backdrop-blur sm:-mx-8 sm:px-8">
-            <button
-              type="button"
-              onClick={cancelEditing}
-              disabled={isSubmitting}
-              className="h-10 cursor-pointer rounded-full px-5 text-sm text-muted-strong transition hover:bg-main-faint hover:text-black disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Скасувати
-            </button>
-            <button
-              type="submit"
-              disabled={isSaveDisabled}
-              className={`${actionButtonClass.primary} h-11 px-6`}
-            >
-              {isSubmitting ? 'Збереження...' : 'Зберегти зміни'}
-            </button>
+            </div>
           </div>
         </form>
+
+        <div className="h-14 w-full shrink-0 border-t-2 border-info bg-[#DCECFF]" />
       </div>
     )
   }
 
-  // Режим організації: дані з GET /organizations/me, цифри — з публічної сторінки
+  // Режим організації: та сама розмітка, але з даними організації з GET /organizations/me.
+  // Списки проєктів і учасників — окрема задача (SCRUM-131)
   if (isOrgMode && activeOrg) {
+    const org = activeOrg
     const city = cities.find((c) => c.id === orgData?.city_id)
     return (
-      <OrganizationCabinet
-        org={activeOrg}
-        orgData={orgData}
-        cityLabel={
-          city
-            ? city.region && city.region !== city.name
-              ? `${city.name} (${city.region})`
-              : city.name
-            : null
-        }
-        isLoading={isOrgLoading}
-        error={orgError}
-        onSwitchToVolunteer={() => switchMode('volunteer')}
-        onChangeAccount={() => void changeAccount()}
-      />
+      <div className="flex flex-col">
+        <div className="border-y border-info bg-cream px-3 py-1">
+          <h1 className="text-3xl font-normal text-black">
+            Кабінет організації
+          </h1>
+        </div>
+
+        <div className="flex w-full flex-col gap-5 px-3 py-4">
+          <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
+            <div className="flex size-32 shrink-0 items-center justify-center rounded-full bg-main">
+              <img
+                src={organizationIcon}
+                alt=""
+                width={72}
+                height={72}
+                className="brightness-0 invert"
+              />
+            </div>
+            <div className="flex flex-col items-start gap-3">
+              <Chip>{orgData?.name ?? org.name}</Chip>
+              {orgData?.email && <Chip>{orgData.email}</Chip>}
+              <Chip tone="role">Організація</Chip>
+            </div>
+          </div>
+
+          <div className="h-0.5 w-full bg-[#DCECFF]" />
+
+          {isOrgLoading ? (
+            <div className="text-sm text-ink-muted">
+              Завантаження даних організації...
+            </div>
+          ) : orgError ? (
+            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-center text-sm font-medium text-red-700">
+              {orgError}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              <FieldRow label="Назва">
+                <ValuePill>{orgData?.name ?? org.name}</ValuePill>
+              </FieldRow>
+              <FieldRow label="Електронна пошта">
+                <ValuePill>{orgData?.email ?? '—'}</ValuePill>
+              </FieldRow>
+              <FieldRow label="Телефон">
+                <ValuePill>{orgData?.phone ?? '—'}</ValuePill>
+              </FieldRow>
+              <FieldRow label="Місто">
+                <ValuePill>
+                  {city
+                    ? `${city.name}${city.region ? ` (${city.region})` : ''}`
+                    : 'Не вказано'}
+                </ValuePill>
+              </FieldRow>
+              <FieldRow label="Код ЄДРПОУ">
+                <ValuePill>{orgData?.edrpou || 'Не вказано'}</ValuePill>
+              </FieldRow>
+              <FieldRow label="Статус">
+                <ValuePill>
+                  {getOrgStatusLabel(org.status) ?? 'Невідомий'}
+                </ValuePill>
+              </FieldRow>
+              <FieldRow label="Ваша роль">
+                <ValuePill>{getMembershipRoleLabel(org)}</ValuePill>
+              </FieldRow>
+              <FieldRow label="Опис">
+                <ValuePill multiline>
+                  {orgData?.description || 'Опис відсутній'}
+                </ValuePill>
+              </FieldRow>
+            </div>
+          )}
+
+          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+            {canEditOrganization(org) && (
+              <ActionButton
+                onClick={() => void navigate('/organization/edit')}
+                iconSrc={settingsIcon}
+              >
+                Редагувати організацію
+              </ActionButton>
+            )}
+            <ActionButton
+              onClick={() => switchMode('volunteer')}
+              iconSrc={profileIcon}
+            >
+              Переключити на волонтера
+            </ActionButton>
+            <ActionButton
+              onClick={() => void changeAccount()}
+              iconSrc={profileIcon}
+            >
+              Змінити профіль
+            </ActionButton>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex h-11 cursor-pointer items-center gap-2 rounded-full border-2 border-[#E14848] bg-white px-5 text-sm font-medium text-[#E14848] transition-colors hover:bg-red-50"
+            >
+              <img src={logoutIcon} alt="" width={18} height={18} /> Вийти
+            </button>
+          </div>
+        </div>
+      </div>
     )
   }
 
-  const fullName =
-    [profile?.first_name, profile?.last_name].filter(Boolean).join(' ') ||
-    user?.name ||
-    'Користувач'
-  const cityLabel = profile?.city
-    ? profile.city.region && profile.city.region !== profile.city.name
-      ? `${profile.city.name} (${profile.city.region})`
-      : profile.city.name
-    : null
-
   return (
     <div className="flex flex-col">
-      {/*
-        Кремова шапка: хто це і що можна зробити. Нижче головне — рівень та історія участі,
-        збоку довідкові дані
-      */}
-      <PageHeader label="Профіль волонтера">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:gap-8">
-          <div className="flex min-w-0 flex-1 items-center gap-4 sm:gap-6">
-            <UserAvatar
-              userId={profile?.id ?? user?.id}
-              size={112}
-              className="size-20 shrink-0 self-start rounded-full ring-4 ring-white sm:size-28 sm:self-center"
-            />
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <p className={`text-sm ${pageHeaderMutedClass}`}>
-                Особистий кабінет
-              </p>
-              <h1
-                data-testid="profile-name"
-                className="font-head text-3xl break-words text-black sm:text-4xl"
-              >
-                {fullName}
-              </h1>
-              {profile && (
-                <p className={`text-sm break-words ${pageHeaderMutedClass}`}>
-                  @{profile.nickname}
-                  {cityLabel && ` · ${cityLabel}`}
-                </p>
-              )}
-              <div className="flex flex-wrap gap-2">
-                <span className="inline-flex h-8 items-center rounded-full bg-white px-4 text-sm text-black">
-                  {roleLabel}
-                </span>
-                {profile && (
-                  <span className="inline-flex h-8 items-center rounded-full bg-info px-4 text-sm text-black">
-                    {EXPERIENCE_LABELS[profile.experience_level]}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
+      {/* Жовта смуга із заголовком сторінки (макет «volunteer info page») */}
+      <div className="border-y border-info bg-cream px-3 py-1">
+        <h1 className="text-3xl font-normal text-black">Особистий кабінет</h1>
+      </div>
 
-          {/* Дії профілю. «Вийти» — у меню аватара, як і на інших сторінках */}
-          <div className="flex flex-col gap-3 lg:max-w-[520px] lg:items-end">
-            <div className="flex flex-wrap gap-2 lg:justify-end">
-              <button
-                type="button"
-                onClick={startEditing}
-                disabled={isProfileLoading || !profile}
-                className={actionButtonClass.primary}
-              >
-                Редагувати профіль
-              </button>
-              {activeOrg && (
-                <button
-                  type="button"
-                  onClick={() => switchMode('organization')}
-                  className={actionButtonClass.secondary}
-                >
-                  <img src={organizationIcon} alt="" width={18} height={18} />
-                  Переключити на організацію
-                </button>
-              )}
-              {/* Нову організацію можна створити завжди, навіть якщо вже є (SCRUM-158):
-                  без організації це кнопка, з нею — тихе посилання нижче */}
-              {!activeOrg && (
-                <button
-                  type="button"
-                  onClick={() => void navigate('/organization/create')}
-                  className={actionButtonClass.secondary}
-                >
-                  <img
-                    src={addOrganizationIcon}
-                    alt=""
-                    width={18}
-                    height={18}
-                  />
-                  Створити організацію
-                </button>
-              )}
-            </div>
-            <div
-              className={`flex flex-wrap gap-x-5 gap-y-1 text-sm lg:justify-end ${pageHeaderMutedClass}`}
-            >
-              {activeOrg && (
-                <button
-                  type="button"
-                  onClick={() => void navigate('/organization/create')}
-                  className={quietLinkClass}
-                >
-                  Створити ще організацію
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => void changeAccount()}
-                className={quietLinkClass}
-              >
-                Увійти іншим акаунтом
-              </button>
-            </div>
+      {/* Макет: увесь вміст притиснутий до лівого краю (відступ ~13px) */}
+      <div className="flex w-full flex-col gap-5 px-3 py-4">
+        {/* Аватар, ім’я, пошта й роль */}
+        <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
+          <ProfileAvatar userId={profile?.id ?? user?.id} />
+          <div className="flex flex-col items-start gap-3">
+            <Chip>{user?.name ?? 'Користувач'}</Chip>
+            <Chip>{user?.email}</Chip>
+            <Chip tone="role">{roleLabel}</Chip>
           </div>
+          {/* Рівень і години праворуч від аватара, як у макеті (SCRUM-150) */}
+          {profile && <LevelSummary profile={profile} />}
         </div>
-      </PageHeader>
 
-      <div className={`${pageContainerClass} flex flex-col gap-5 py-5`}>
-        {isSaved && (
-          <div
-            role="status"
-            className="rounded-lg border border-green-200 bg-green-50 p-3 text-center text-sm font-medium text-green-700"
-          >
+        <div className="h-0.5 w-full bg-[#DCECFF]" />
+
+        {isSaved && !isEditing && (
+          <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-center text-sm font-medium text-green-700">
             Дані профілю збережено!
           </div>
         )}
 
         {isProfileLoading ? (
-          <div className={`${pageColumnsClass} animate-pulse`} aria-busy="true">
-            <div className="h-56 rounded-xl bg-main-light" />
-            <div className="h-56 rounded-xl bg-main-light" />
+          <div className="text-sm text-ink-muted">
+            Завантаження даних профілю...
           </div>
-        ) : profileError || !profile ? (
+        ) : profileError ? (
           <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-center text-sm font-medium text-red-700">
-            {profileError ??
-              'Не вдалося завантажити дані профілю. Оновіть сторінку.'}
+            {profileError}
           </div>
-        ) : (
-          <div className={pageColumnsClass}>
-            {/* Головне: рівень, прогрес і пройдені проєкти з годинами й відгуками
-                (SCRUM-150, SCRUM-155) */}
+        ) : profile ? (
+          <div className="flex flex-col gap-3">
+            <FieldRow label="Електронна пошта">
+              <ValuePill>{profile.email}</ValuePill>
+            </FieldRow>
+            <FieldRow label="Ім’я">
+              <ValuePill>{profile.first_name}</ValuePill>
+            </FieldRow>
+            <FieldRow label="Прізвище">
+              <ValuePill>{profile.last_name}</ValuePill>
+            </FieldRow>
+            <FieldRow label="Нікнейм">
+              <ValuePill>{profile.nickname}</ValuePill>
+            </FieldRow>
+            <FieldRow label="Дата народження">
+              <ValuePill>{formatDate(profile.birth_date)}</ValuePill>
+            </FieldRow>
+            <FieldRow label="Стать">
+              <ValuePill>{GENDER_LABELS[profile.gender]}</ValuePill>
+            </FieldRow>
+            <FieldRow label="Телефон">
+              <ValuePill>{profile.phone}</ValuePill>
+            </FieldRow>
+            <FieldRow label="Місто">
+              <ValuePill>
+                {profile.city
+                  ? `${profile.city.name} (${profile.city.region})`
+                  : 'Не вказано'}
+              </ValuePill>
+            </FieldRow>
+            <FieldRow label="Біографія">
+              <ValuePill multiline>{profile.bio || 'Не вказано'}</ValuePill>
+            </FieldRow>
+          </div>
+        ) : null}
+
+        {/* Кнопки дій: редагувати, організація, вийти */}
+        {!isEditing && (
+          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <ActionButton
+              onClick={startEditing}
+              disabled={isProfileLoading || !profile}
+              iconSrc={settingsIcon}
+            >
+              Редагувати профіль
+            </ActionButton>
+            {/* Нову організацію можна створити завжди, навіть якщо вже є (SCRUM-158) */}
+            <ActionButton
+              onClick={() => void navigate('/organization/create')}
+              iconSrc={addOrganizationIcon}
+            >
+              Створити організацію
+            </ActionButton>
+            {activeOrg && (
+              <ActionButton
+                onClick={() => switchMode('organization')}
+                iconSrc={profileIcon}
+              >
+                Переключити на організацію
+              </ActionButton>
+            )}
+            <ActionButton
+              onClick={() => void changeAccount()}
+              iconSrc={profileIcon}
+            >
+              Змінити профіль
+            </ActionButton>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex h-11 cursor-pointer items-center gap-2 rounded-full border-2 border-[#E14848] bg-white px-5 text-sm font-medium text-[#E14848] transition-colors hover:bg-red-50"
+            >
+              <img src={logoutIcon} alt="" width={18} height={18} /> Вийти
+            </button>
+          </div>
+        )}
+
+        {/*
+          Рівень і прогрес (SCRUM-150), історія участі з годинами й відгуками та мої
+          організації (SCRUM-155). Макета цих блоків немає (MVP-105), тож вони в картках,
+          як решта сторінок без макета. Дані організації — у її режимі профілю
+        */}
+        {!isEditing && (
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
             <div className="flex min-w-0 flex-col gap-5">
-              <LevelCard profile={profile} />
+              {profile && <LevelCard profile={profile} />}
               <ParticipationHistoryCard />
             </div>
-
-            {/* Довідкове: анкета й організації */}
-            <div className="flex min-w-0 flex-col gap-5">
-              <section
-                aria-labelledby="personal-data-title"
-                data-testid="personal-data"
-                className={cardClass}
-              >
-                <h2 id="personal-data-title" className={cardTitleClass}>
-                  Особисті дані
-                </h2>
-                <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-                  {(
-                    [
-                      ['Пошта', profile.email, true],
-                      ['Телефон', profile.phone],
-                      ['Дата народження', formatDate(profile.birth_date)],
-                      ['Стать', GENDER_LABELS[profile.gender]],
-                      ['Місто', cityLabel ?? 'Не вказано'],
-                    ] as const
-                  ).map(([label, value, wide]) => (
-                    <div
-                      key={label}
-                      className={`flex min-w-0 flex-col gap-0.5 ${wide ? 'col-span-2' : ''}`}
-                    >
-                      <dt className="text-xs text-muted-strong">{label}</dt>
-                      <dd className="break-words text-black">{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <div className="flex flex-col gap-1 border-t border-main-light pt-3">
-                  <h3 className="text-xs font-normal text-muted-strong">
-                    Про себе
-                  </h3>
-                  <p className="text-sm break-words whitespace-pre-wrap text-black">
-                    {profile.bio || 'Ще нічого не написано.'}
-                  </p>
-                </div>
-              </section>
-              <MyOrganizationsBlock />
-            </div>
+            <MyOrganizationsBlock />
           </div>
         )}
       </div>
