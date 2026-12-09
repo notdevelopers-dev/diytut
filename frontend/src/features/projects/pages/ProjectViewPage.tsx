@@ -78,7 +78,7 @@ export const ProjectViewPage = () => {
       >
         <div className="grid gap-4 md:grid-cols-[213px_1fr_223px]">
           <div className="h-[216px] rounded-[5px] bg-[#DCECFF]" />
-          <div className="h-[139px] rounded-[5px] bg-[#DCECFF]" />
+          <div className="aspect-[130/63] rounded-[5px] bg-[#DCECFF]" />
           <div className="h-[216px] rounded-[5px] bg-[#DCECFF]" />
         </div>
       </div>
@@ -270,9 +270,11 @@ export const ProjectViewPage = () => {
           </ul>
         </div>
 
+        {/* Ті самі пропорції, що на картці в каталозі й у формі проєкту: організація бачить
+            обкладинку обрізаною однаково, а фото ~2:1 (мінімум бекенду 800×400) — повністю */}
         <ProjectCover
           url={project.cover_url}
-          className="h-[139px] md:mt-[37px]"
+          className="aspect-[130/63] md:mt-[37px]"
           iconSize={75}
         />
 
