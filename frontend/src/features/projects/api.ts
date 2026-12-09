@@ -237,6 +237,21 @@ export const updateProject = async (
 }
 
 /**
+ * Скасувати опублікований проєкт, поки подія не завершилася (право cancel_projects).
+ * Причину (до 2000 символів) бачать волонтери у сповіщенні й на сторінці проєкту
+ */
+export const cancelProject = async (
+  projectId: number,
+  reason: string,
+): Promise<ProjectDetail> => {
+  const { data } = await apiClient.post<ProjectDetail>(
+    `/projects/${projectId}/cancel`,
+    { reason },
+  )
+  return data
+}
+
+/**
  * Опублікувати чернетку: повна перевірка полів, як під час створення опублікованого
  * проєкту. Бракує полів — 422 з помилками полів, і чернетка лишається чернеткою
  */

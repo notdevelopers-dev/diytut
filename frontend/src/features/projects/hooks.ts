@@ -23,6 +23,7 @@ import type {
 } from '@/types/project'
 import {
   ATTENDANCES_PAGE_SIZE,
+  cancelProject,
   cancelProjectJoinRequest,
   confirmAttendances,
   createProjectJoinRequest,
@@ -391,6 +392,19 @@ export const useUpdateAttendance = (projectId: number) =>
     ({ userId, hours }: { userId: number; hours: string }) =>
       updateAttendance(projectId, userId, hours),
   )
+
+/** Скасувати проєкт; оновлює проєкти й кабінет організації (дані під ['organizations']) */
+export const useCancelProject = (projectId: number) => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (reason: string) => cancelProject(projectId, reason),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['projects'] }),
+        queryClient.invalidateQueries({ queryKey: ['organizations'] }),
+      ]),
+  })
+}
 
 /** Відгук про волонтера: після успіху рядок учасника показує «Відгук залишено» */
 export const useCreateVolunteerFeedback = (projectId: number) =>

@@ -21,7 +21,7 @@ import {
 } from '@/features/organizations'
 import {
   CreateProjectPage,
-  EditDraftPage,
+  EditProjectPage,
   MyApplicationsPage,
   ProjectsCatalogPage,
   ProjectViewPage,
@@ -112,12 +112,13 @@ export const AppRoutes = () => (
           </ProtectedRoute>
         }
       />
-      {/* Редагування й публікація чернетки (SCRUM-160) */}
+      {/* Редагування чернетки з публікацією (SCRUM-160), опублікованого проєкту й його
+          скасування (SCRUM-161) */}
       <Route
         path="/organization/projects/:id/edit"
         element={
           <ProtectedRoute>
-            <EditDraftPage />
+            <EditProjectPage />
           </ProtectedRoute>
         }
       />
