@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Path, Query, status
 
 from app.auth import CurrentUserId
-from app.db import DbSessionDep
+from app.db import DbSessionDep, SearchQuery
 from app.schemas.organizations import OrganizationMemberListItem, OrganizationMemberPage
 from app.schemas.users import MAX_BIGINT, MAX_INT32
 from app.services import organization_members as service
@@ -22,7 +22,7 @@ async def list_members(
     db_session: DbSessionDep,
     user_id: CurrentUserId,
     # Пошук за ім'ям, прізвищем чи нікнеймом
-    search: Annotated[str | None, Query(max_length=200)] = None,
+    search: SearchQuery = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> OrganizationMemberPage:

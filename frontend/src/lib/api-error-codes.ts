@@ -21,6 +21,7 @@ export const API_ERROR_CODES = [
   'terms_consent_required',
   'personal_data_consent_required',
   'null_not_allowed',
+  'nul_character',
   'no_organization',
   'not_organization_member',
   'organization_not_found',

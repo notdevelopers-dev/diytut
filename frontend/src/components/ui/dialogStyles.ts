@@ -16,11 +16,14 @@ export const dialogActionsClass =
   'flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:flex-wrap-reverse sm:justify-end'
 
 const dialogButtonBase =
-  'flex h-10 grow cursor-pointer items-center justify-center rounded-full px-5 text-sm font-medium whitespace-nowrap transition-colors disabled:opacity-60'
+  'flex h-10 grow cursor-pointer items-center justify-center rounded-full px-5 text-sm font-medium whitespace-nowrap transition-colors disabled:opacity-60 aria-disabled:opacity-60'
 
-/** Кнопки вікна: cancel — тиха, primary — блакитна, danger — темно-червона з білим текстом */
+/**
+ * Кнопки вікна: cancel — тиха, primary — блакитна, danger — темно-червона з білим текстом.
+ * Вимкнений вигляд — і для disabled, і для aria-disabled (ConfirmDialog лишає кнопки у фокусі)
+ */
 export const dialogButtonClass = {
-  cancel: `${dialogButtonBase} border border-main-border bg-white text-black hover:bg-main-faint disabled:cursor-not-allowed`,
-  primary: `${dialogButtonBase} bg-main text-black hover:bg-main-hover disabled:cursor-wait`,
-  danger: `${dialogButtonBase} bg-danger-strong text-white hover:bg-red-800 disabled:cursor-wait`,
+  cancel: `${dialogButtonBase} border border-main-border bg-white text-black hover:bg-main-faint disabled:cursor-not-allowed aria-disabled:cursor-not-allowed`,
+  primary: `${dialogButtonBase} bg-main text-black hover:bg-main-hover disabled:cursor-wait aria-disabled:cursor-wait`,
+  danger: `${dialogButtonBase} bg-danger-strong text-white hover:bg-red-800 disabled:cursor-wait aria-disabled:cursor-wait`,
 }

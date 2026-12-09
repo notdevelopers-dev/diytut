@@ -16,9 +16,6 @@ import type {
   OrganizationMembership,
 } from '@/types/organization'
 
-/** Найдовший запит пошуку, який приймає бекенд (Query max_length) */
-export const SEARCH_MAX_LENGTH = 200
-
 export interface FetchOrganizationsParams {
   city_id?: number | null
   /** Пошук за назвою й описом (без урахування регістру) */
@@ -389,4 +386,15 @@ export const resubmitOrganization = async (
     `/organizations/${organizationId}/resubmit`,
   )
   return data
+}
+
+/**
+ * Видалити відхилену організацію назавжди (issue #130) разом із чернетками проєктів.
+ * Лише власник (інакше 403 not_organization_owner) і лише відхилену (інакше 409
+ * organization_not_rejected)
+ */
+export const deleteOrganization = async (
+  organizationId: number,
+): Promise<void> => {
+  await apiClient.delete(`/organizations/${organizationId}`)
 }

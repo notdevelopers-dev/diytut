@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { inputClass, selectClass } from '@/components/ui/formStyles'
 import { CityCombobox } from '@/features/cities/components/CityCombobox'
@@ -19,14 +19,13 @@ import {
   PROJECTS_PAGE_SIZE,
   useCategories,
   useMyProjectRequestStatuses,
-  useOrganizationNames,
   useProjects,
 } from '@/features/projects/hooks'
 import { EXPERIENCE_LABELS } from '@/features/projects/utils'
 import { useDebounce } from '@/hooks/useDebounce'
 import {
-  OWN_FILTERS_UPDATE,
   useFiltersRemountKey,
+  useWriteFiltersToUrl,
 } from '@/hooks/useFiltersRemountKey'
 import { kyivToIso } from '@/lib/kyiv-time'
 import type { ExperienceLevel, ProjectCategory } from '@/types/project'
@@ -100,7 +99,7 @@ export const ProjectsCatalogPage = () => {
 
 const ProjectsCatalog = () => {
   // Фільтри з адреси: /projects?q=%23толока&categories=ecology&is_adult_only=false…
-  const [searchParams, setSearchParams] = useSearchParams()
+  const [searchParams] = useSearchParams()
   const [initial] = useState(() => parseCatalogFilters(searchParams))
   const [searchInput, setSearchInput] = useState(initial.query)
   const [cityId, setCityId] = useState(initial.cityId)
@@ -138,14 +137,7 @@ const ProjectsCatalog = () => {
     isAdultOnly,
     experienceLevel,
   }).toString()
-  useEffect(() => {
-    if (filtersSearch !== searchParams.toString()) {
-      setSearchParams(filtersSearch, {
-        replace: true,
-        state: OWN_FILTERS_UPDATE,
-      })
-    }
-  }, [filtersSearch, searchParams, setSearchParams])
+  useWriteFiltersToUrl(filtersSearch)
 
   const { cities, isLoading: isCitiesLoading, error: citiesError } = useCities()
   const cityNames = useMemo(
@@ -158,7 +150,6 @@ const ProjectsCatalog = () => {
     setCityId(null)
   }
 
-  const { data: organizationNames } = useOrganizationNames()
   const { data: categoryItems = [], isError: isCategoriesError } =
     useCategories()
   const {
@@ -258,7 +249,7 @@ const ProjectsCatalog = () => {
           />
           <span
             id="project-search-hint"
-            className="mt-1 block text-[10px] text-[#8B99AA]"
+            className="mt-1 block text-[10px] text-muted"
           >
             Пошук за назвою й описом; #хештег шукає за тегами
           </span>
@@ -279,7 +270,7 @@ const ProjectsCatalog = () => {
           <button
             type="button"
             onClick={resetFilters}
-            className="cursor-pointer justify-self-start rounded-[5px] bg-[#DCECFF] px-3 py-1.5 text-xs whitespace-nowrap text-black hover:bg-main sm:mt-1"
+            className="cursor-pointer justify-self-start rounded-[5px] bg-main-light px-3 py-1.5 text-xs whitespace-nowrap text-black hover:bg-main sm:mt-1"
           >
             ✕ Скинути фільтри
           </button>
@@ -293,7 +284,7 @@ const ProjectsCatalog = () => {
 
       {/* Коли: дата й необов'язковий час для кожної межі; час — лише разом із датою */}
       <fieldset className="mb-5 min-w-0" data-testid="project-period">
-        <legend className="mb-1 text-xs text-[#8B99AA]">
+        <legend className="mb-1 text-xs text-muted">
           Коли відбувається подія (за київським часом)
         </legend>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -318,9 +309,7 @@ const ProjectsCatalog = () => {
       {/* Вимоги до учасників: вік і рівень досвіду (R-14) */}
       <div className="mb-5 grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
         <label className="block min-w-0">
-          <span className="mb-1 block text-xs text-[#8B99AA]">
-            Вік учасників
-          </span>
+          <span className="mb-1 block text-xs text-muted">Вік учасників</span>
           <select
             data-testid="project-age"
             value={isAdultOnly === null ? '' : String(isAdultOnly)}
@@ -341,7 +330,7 @@ const ProjectsCatalog = () => {
         {/* Підказка поза label: інакше читач екрана почує її і в назві поля, і в описі */}
         <div className="min-w-0">
           <label className="block">
-            <span className="mb-1 block text-xs text-[#8B99AA]">
+            <span className="mb-1 block text-xs text-muted">
               Мій рівень досвіду
             </span>
             <select
@@ -363,10 +352,7 @@ const ProjectsCatalog = () => {
               ))}
             </select>
           </label>
-          <p
-            id="project-level-hint"
-            className="mt-1 text-[10px] text-[#8B99AA]"
-          >
+          <p id="project-level-hint" className="mt-1 text-[10px] text-muted">
             Проєкти, на які можна подати запит із цим рівнем
           </p>
         </div>
@@ -393,7 +379,7 @@ const ProjectsCatalog = () => {
                     className={`cursor-pointer rounded-[5px] border px-2.5 py-1 text-xs whitespace-nowrap text-black transition-colors ${
                       isSelected
                         ? 'border-main bg-main'
-                        : 'border-main bg-[#F7FBFF] hover:bg-[#DCECFF]'
+                        : 'border-main bg-[#F7FBFF] hover:bg-main-light'
                     }`}
                   >
                     {isSelected && <span aria-hidden="true">✓ </span>}
@@ -433,7 +419,7 @@ const ProjectsCatalog = () => {
       ) : !isLoading && projects.length === 0 ? (
         <div
           data-testid="empty-state"
-          className="rounded-[5px] border border-main bg-[#DCECFF] p-10 text-center"
+          className="rounded-[5px] border border-main bg-main-light p-10 text-center"
         >
           <p className="mb-1 text-base font-bold text-black">
             Проєктів не знайдено
@@ -476,9 +462,7 @@ const ProjectsCatalog = () => {
                       onCategoryClick={handleCategoryClick}
                       joinStatus={joinStatuses.statuses.get(project.id)}
                       isJoinStatusLoading={joinStatuses.isLoading}
-                      organizationName={organizationNames?.get(
-                        project.organization_id,
-                      )}
+                      organizationName={project.organization.name}
                       cityName={
                         project.city_id !== null
                           ? cityNames.get(project.city_id)
@@ -493,7 +477,7 @@ const ProjectsCatalog = () => {
             <p
               data-testid="projects-count"
               aria-live="polite"
-              className={`mt-6 text-center text-xs text-[#8B99AA] transition-opacity ${
+              className={`mt-6 text-center text-xs text-muted transition-opacity ${
                 isPlaceholderData ? 'opacity-50' : ''
               }`}
             >

@@ -75,6 +75,14 @@ export interface Project {
   hidden_reason?: string | null
 }
 
+/**
+ * Проєкт у каталозі GET /api/projects (app.schemas.projects.CatalogProjectItem): назва
+ * організації для картки приходить разом із ним
+ */
+export interface CatalogProject extends Project {
+  organization: { id: number; name: string }
+}
+
 /** Підказка хештегу з GET /api/projects/tags (app.schemas.projects.TagSuggestion) */
 export interface TagSuggestion {
   tag: string

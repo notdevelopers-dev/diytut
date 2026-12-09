@@ -8,7 +8,6 @@ import {
   pageHeaderMutedClass,
 } from '@/components/ui'
 import { useCities } from '@/features/cities/hooks'
-import { SEARCH_MAX_LENGTH } from '@/features/organizations/api'
 import {
   OrganizationCard,
   OrganizationCardSkeleton,
@@ -22,10 +21,11 @@ import {
   parseSearchQuery,
   useCategories,
   useMyProjectRequestStatuses,
-  useOrganizationNames,
   useProjects,
 } from '@/features/projects/hooks'
+import { RetryNotice } from '@/components/feedback'
 import { pluralUk } from '@/lib/plural'
+import { SEARCH_MAX_LENGTH, withSearchQuery } from '@/lib/search'
 
 /** Скільки результатів кожного виду показуємо тут; решта — у каталозі за посиланням */
 const PREVIEW_SIZE = 6
@@ -85,33 +85,9 @@ const Notice = ({ children }: { children: ReactNode }) => (
   </p>
 )
 
-const ErrorNotice = ({
-  what,
-  onRetry,
-}: {
-  what: string
-  onRetry: () => void
-}) => (
-  <div
-    role="alert"
-    className="flex flex-wrap items-center gap-3 rounded-xl border border-danger/40 bg-white px-4 py-3 text-sm text-black"
-  >
-    <span>Не вдалося завантажити {what}.</span>
-    <button
-      type="button"
-      onClick={onRetry}
-      className="h-8 cursor-pointer rounded-full bg-main px-4 text-sm font-medium text-black hover:bg-main-hover"
-    >
-      Спробувати знову
-    </button>
-  </div>
-)
-
 const ProjectResults = ({ query }: { query: string }) => {
-  const { data, isLoading, isPlaceholderData, isError, refetch } = useProjects(
-    { query, cityId: null, categories: [] },
-    PREVIEW_SIZE,
-  )
+  const { data, isLoading, isPlaceholderData, isError, isFetching, refetch } =
+    useProjects({ query, cityId: null, categories: [] }, PREVIEW_SIZE)
   // Новий запит із шапки на цій самій сторінці: поки він іде, хук показує результати
   // попереднього (keepPreviousData), а видавати їх за нові не можна
   const isPending = isLoading || isPlaceholderData
@@ -123,7 +99,6 @@ const ProjectResults = ({ query }: { query: string }) => {
     () => new Map(cities.map((city) => [city.id, city.name])),
     [cities],
   )
-  const { data: organizationNames } = useOrganizationNames()
   const { data: categoryItems = [] } = useCategories()
   const categoryNames = useMemo(
     () => new Map(categoryItems.map((item) => [item.key, item.name])),
@@ -141,14 +116,18 @@ const ProjectResults = ({ query }: { query: string }) => {
       moreLink={
         total !== undefined && total > projects.length
           ? {
-              to: `/projects?${new URLSearchParams({ q: query }).toString()}`,
+              to: withSearchQuery('/projects', query),
               label: `Усі ${total} ${pluralUk(total, 'проєкт', 'проєкти', 'проєктів')}`,
             }
           : undefined
       }
     >
       {isError ? (
-        <ErrorNotice what="проєкти" onRetry={() => void refetch()} />
+        <RetryNotice
+          message="Не вдалося завантажити проєкти."
+          onRetry={() => void refetch()}
+          isRetrying={isFetching}
+        />
       ) : !isPending && projects.length === 0 ? (
         <Notice>Проєктів за цим запитом не знайдено.</Notice>
       ) : (
@@ -166,9 +145,7 @@ const ProjectResults = ({ query }: { query: string }) => {
                     categoryNames={categoryNames}
                     joinStatus={joinStatuses.statuses.get(project.id)}
                     isJoinStatusLoading={joinStatuses.isLoading}
-                    organizationName={organizationNames?.get(
-                      project.organization_id,
-                    )}
+                    organizationName={project.organization.name}
                     cityName={
                       project.city_id !== null
                         ? cityNames.get(project.city_id)
@@ -184,7 +161,7 @@ const ProjectResults = ({ query }: { query: string }) => {
 }
 
 const OrganizationResults = ({ search }: { search: string }) => {
-  const { data, isLoading, isPlaceholderData, isError, refetch } =
+  const { data, isLoading, isPlaceholderData, isError, isFetching, refetch } =
     useOrganizations({ cityId: null, search }, PREVIEW_SIZE)
   // Як і в проєктах: результатів попереднього запиту не показуємо
   const isPending = isLoading || isPlaceholderData
@@ -205,14 +182,18 @@ const OrganizationResults = ({ search }: { search: string }) => {
       moreLink={
         total !== undefined && total > organizations.length
           ? {
-              to: `/organizations?${new URLSearchParams({ q: search }).toString()}`,
+              to: withSearchQuery('/organizations', search),
               label: `Усі ${total} ${pluralUk(total, 'організація', 'організації', 'організацій')}`,
             }
           : undefined
       }
     >
       {isError ? (
-        <ErrorNotice what="організації" onRetry={() => void refetch()} />
+        <RetryNotice
+          message="Не вдалося завантажити організації."
+          onRetry={() => void refetch()}
+          isRetrying={isFetching}
+        />
       ) : !isPending && organizations.length === 0 ? (
         <Notice>Організацій за цим запитом не знайдено.</Notice>
       ) : (

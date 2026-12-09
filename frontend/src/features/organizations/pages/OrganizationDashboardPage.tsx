@@ -127,6 +127,7 @@ export const OrganizationDashboardPage = () => {
   // теж може розглядати заявки чи вести проєкти (SCRUM-165)
   const canReview = hasOrgPermission(membership, 'review_requests')
   const canManageProjects = hasOrgPermission(membership, 'manage_projects')
+  const canCancelProjects = hasOrgPermission(membership, 'cancel_projects')
   const {
     data: requests = [],
     isLoading: isRequestsLoading,
@@ -153,13 +154,15 @@ export const OrganizationDashboardPage = () => {
   }
 
   const canEditProjects = canManageProjects && status !== 'blocked'
+  // Момент відкриття кабінету: з ним порівнюється початок проєкту (чи ще можна змінити)
+  const [now] = useState(() => Date.now())
   // Сторінка участі — для тих, хто нараховує години або залишає відгуки про волонтерів
   const canOpenAttendances =
     (hasOrgPermission(membership, 'credit_hours') ||
       hasOrgPermission(membership, 'leave_reviews')) &&
     status !== 'blocked'
 
-  /** Дія на картці: чернетку редагують, на опублікований розглядають заявки */
+  /** Дія на картці: чернетку редагують, на опублікований розглядають заявки й змінюють його */
   const projectAction = (project: Project) => {
     // Прихований проєкт змінювати не можна: на картці лише причина від адміністратора
     if (project.status === 'hidden') {
@@ -198,15 +201,33 @@ export const OrganizationDashboardPage = () => {
         </Link>
       )
     }
-    if (canReview && project.status === 'published') {
-      // Організатор не подає заявок на свій проєкт, а розглядає їх
+    if (project.status === 'published') {
+      // Організатор не подає заявок на свій проєкт, а розглядає їх. Змінити проєкт можна до
+      // його початку, а скасувати — поки подія не завершилася (SCRUM-161)
+      const isStarted =
+        project.starts_at !== null && Date.parse(project.starts_at) <= now
+      const canEdit = canEditProjects && (!isStarted || canCancelProjects)
+      if (!canReview && !canEdit) return <span />
       return (
-        <Link
-          to={`/organization/projects/${project.id}/join-requests`}
-          className="flex h-7 items-center justify-center rounded-[5px] bg-main text-sm text-black no-underline hover:brightness-95"
-        >
-          Заявки
-        </Link>
+        <div className="flex gap-2">
+          {canReview && (
+            <Link
+              to={`/organization/projects/${project.id}/join-requests`}
+              className="flex h-7 flex-1 items-center justify-center rounded-[5px] bg-main text-sm text-black no-underline hover:brightness-95"
+            >
+              Заявки
+            </Link>
+          )}
+          {canEdit && (
+            <Link
+              to={`/organization/projects/${project.id}/edit`}
+              data-testid="edit-project-link"
+              className="flex h-7 flex-1 items-center justify-center rounded-[5px] border border-main bg-white text-sm text-black no-underline hover:brightness-95"
+            >
+              {isStarted ? 'Скасувати' : 'Редагувати'}
+            </Link>
+          )}
+        </div>
       )
     }
     return <span />
@@ -329,7 +350,7 @@ export const OrganizationDashboardPage = () => {
                 <Link
                   to="/organization/projects/create"
                   data-testid="dashboard-create-project"
-                  className="flex h-8 w-fit items-center gap-2 rounded-[5px] bg-[#DCECFF] px-3 text-base text-black no-underline transition-colors hover:bg-main/30"
+                  className="flex h-8 w-fit items-center gap-2 rounded-[5px] bg-main-light px-3 text-base text-black no-underline transition-colors hover:bg-main/30"
                 >
                   <img src={circlePlusIcon} alt="" width={19} height={19} />
                   Створити проєкт
@@ -350,7 +371,7 @@ export const OrganizationDashboardPage = () => {
                   className={`rounded-md border border-main px-3 py-1 text-xs font-medium transition ${
                     statusFilter === item.value
                       ? 'bg-main'
-                      : 'bg-white hover:bg-[#DCECFF]'
+                      : 'bg-white hover:bg-main-light'
                   }`}
                 >
                   {item.label}
@@ -374,7 +395,7 @@ export const OrganizationDashboardPage = () => {
                 ))}
               </ul>
             ) : projects.length === 0 && searchQuery ? (
-              <p className="py-6 text-center text-sm text-[#8B99AA]">
+              <p className="py-6 text-center text-sm text-muted">
                 Нічого не знайдено
               </p>
             ) : projects.length === 0 ? (
@@ -420,7 +441,7 @@ export const OrganizationDashboardPage = () => {
                     type="button"
                     onClick={() => void fetchNextPage()}
                     disabled={isFetchingNextPage}
-                    className="mx-auto rounded-[5px] border border-main bg-white px-4 py-1.5 text-sm text-black transition hover:bg-[#DCECFF] disabled:opacity-50"
+                    className="mx-auto rounded-[5px] border border-main bg-white px-4 py-1.5 text-sm text-black transition hover:bg-main-light disabled:opacity-50"
                   >
                     {isFetchingNextPage ? 'Завантаження…' : 'Показати ще'}
                   </button>

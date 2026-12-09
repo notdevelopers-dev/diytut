@@ -18,6 +18,7 @@ import {
   assignMemberRole,
   createJoinRequest,
   createOrganizationRole,
+  deleteOrganization,
   deleteOrganizationRole,
   fetchOrganizationRoles,
   leaveOrganization,
@@ -341,17 +342,21 @@ export const useRemoveOrganizationMember = (organizationId: number) =>
   )
 
 /**
- * Вийти з організації. `onLeft` (перехід з кабінету) виконується до оновлення даних: інакше
- * OrgRoute першим побачить, що організації немає, і сторінка зникне разом з обробником.
- * Дані покинутої організації лише позначаємо застарілими, без повторних запитів: вони б
- * отримали 404. Членства й /auth/me оновлюємо одразу — з них береться активна організація
+ * Мутація, після якої користувач більше не в організації: вихід або видалення. `onExit`
+ * (перехід з її сторінок) виконується до оновлення даних: інакше OrgRoute першим побачить,
+ * що організації немає, і сторінка зникне разом з обробником. Дані організації лише
+ * позначаємо застарілими, без повторних запитів: вони б отримали 404. Членства й /auth/me
+ * оновлюємо одразу — з них береться активна організація
  */
-export const useLeaveOrganization = (onLeft: () => void) => {
+const useExitOrganizationMutation = (
+  mutationFn: (organizationId: number) => Promise<void>,
+  onExit: () => void,
+) => {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: leaveOrganization,
+    mutationFn,
     onSuccess: async () => {
-      onLeft()
+      onExit()
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: ['organizations'],
@@ -361,8 +366,21 @@ export const useLeaveOrganization = (onLeft: () => void) => {
         queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY }),
       ])
     },
+    // Відмова (403, 409) означає, що дані на сторінці застаріли: напр. організацію вже
+    // подали на перевірку з іншої вкладки. Оновлюємо їх, щоб сторінка це показала
+    onError: () =>
+      queryClient.invalidateQueries({ queryKey: ['organizations'] }),
   })
 }
+
+/** Вийти з організації */
+export const useLeaveOrganization = (onLeft: () => void) =>
+  useExitOrganizationMutation(leaveOrganization, onLeft)
+
+/** Видалити відхилену організацію назавжди (issue #130) */
+export const useDeleteOrganization = (onDeleted: () => void) =>
+  useExitOrganizationMutation(deleteOrganization, onDeleted)
+
 /**
  * Проєкти кабінету з фільтром статусу й пошуком за назвою (на бекенді); «Показати ще»
  * довантажує наступні 20. Ключ під ['organizations', ...]: зміни проєктів і членства

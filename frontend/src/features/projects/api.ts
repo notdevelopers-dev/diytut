@@ -6,6 +6,7 @@ import type {
   CategoryItem,
   ExperienceLevel,
   MyProjectJoinRequest,
+  CatalogProject,
   Project,
   ProjectCategory,
   ProjectDetail,
@@ -40,9 +41,9 @@ export interface FetchProjectsParams {
 /** Каталог: опубліковані проєкти, що ще не завершилися, нові першими, і їх кількість. */
 export const fetchProjects = async (
   params?: FetchProjectsParams,
-): Promise<Page<Project>> => {
+): Promise<Page<CatalogProject>> => {
   const search = params?.search?.trim()
-  const { data } = await apiClient.get<Page<Project>>('/projects', {
+  const { data } = await apiClient.get<Page<CatalogProject>>('/projects', {
     params: {
       ...(search ? { search } : {}),
       ...(params?.city_id ? { city_id: params.city_id } : {}),
@@ -231,6 +232,21 @@ export const updateProject = async (
   const { data } = await apiClient.patch<ProjectDetail>(
     `/projects/${projectId}`,
     patch,
+  )
+  return data
+}
+
+/**
+ * Скасувати опублікований проєкт, поки подія не завершилася (право cancel_projects).
+ * Причину (до 2000 символів) бачать волонтери у сповіщенні й на сторінці проєкту
+ */
+export const cancelProject = async (
+  projectId: number,
+  reason: string,
+): Promise<ProjectDetail> => {
+  const { data } = await apiClient.post<ProjectDetail>(
+    `/projects/${projectId}/cancel`,
+    { reason },
   )
   return data
 }

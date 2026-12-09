@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import { getApiErrorMessage } from '@/lib/errors'
-import { SEARCH_MAX_LENGTH } from '../listState'
+import { SEARCH_MAX_LENGTH } from '@/lib/search'
 import type { StatusTab } from '../statuses'
 
 /** Пошук над таблицею адмінки */
