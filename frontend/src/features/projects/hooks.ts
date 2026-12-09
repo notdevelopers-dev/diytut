@@ -8,10 +8,7 @@ import {
 } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth/hooks'
-import {
-  fetchOrganizations,
-  reviewJoinRequest,
-} from '@/features/organizations/api'
+import { reviewJoinRequest } from '@/features/organizations/api'
 import { USER_SCOPED_META } from '@/lib/query-client'
 import { uniqueBy } from '@/lib/unique'
 import type {
@@ -168,20 +165,6 @@ export const useTagSuggestions = (prefix: string, enabled: boolean) =>
     staleTime: 60 * 1000,
     // Поки йде запит для нового префікса, лишаємо попередні підказки, щоб список не блимав
     placeholderData: keepPreviousData,
-  })
-
-/**
- * Назви організацій для карток: список проєктів повертає лише organization_id.
- * Проєкти публікують тільки схвалені організації, а GET /organizations віддає саме їх
- * (до 100 — максимум бекенду; якщо організацій більше, у картці назви не буде).
- */
-export const useOrganizationNames = () =>
-  useQuery({
-    queryKey: ['organizations', 'names'],
-    queryFn: () => fetchOrganizations({ limit: 100 }),
-    staleTime: 5 * 60 * 1000,
-    select: (organizations) =>
-      new Map(organizations.items.map((org) => [org.id, org.name])),
   })
 
 const MY_REQUEST_STATUSES_KEY = ['projects', 'my-request-statuses'] as const

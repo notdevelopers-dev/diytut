@@ -34,7 +34,7 @@ from app.models import (
     ProjectCategoryEnum,
     User,
 )
-from app.schemas.projects import ProjectListItem, ProjectPage
+from app.schemas.projects import CatalogProjectItem, CatalogProjectPage
 from app.services import projects as service
 from app.services.organizations import add_default_roles
 
@@ -167,9 +167,9 @@ async def main(projects: int, organizations: int) -> bool:
                 items, total, visible = await service.list_active_projects(
                     session, user_id, limit=12, offset=filters.pop("offset", 0), **filters
                 )
-                ProjectPage(
+                CatalogProjectPage(
                     items=[
-                        ProjectListItem.for_viewer(item, show_details=item.id in visible)
+                        CatalogProjectItem.for_viewer(item, show_details=item.id in visible)
                         for item in items
                     ],
                     total=total,

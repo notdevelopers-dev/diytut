@@ -15,7 +15,7 @@ const Notice = ({
   <div className="mx-auto w-full max-w-xl p-4 text-black">
     <div
       data-testid="project-edit-notice"
-      className="rounded-lg border border-main bg-[#DCECFF] p-6 text-center"
+      className="rounded-lg border border-main bg-main-light p-6 text-center"
     >
       <p className="mb-1 text-base font-medium">{title}</p>
       <p className="mb-4 text-sm text-black/70">{text}</p>
@@ -55,7 +55,7 @@ export const EditProjectPage = () => {
 
   if (isValidId && isLoading) {
     return (
-      <div className="mx-auto w-full max-w-5xl p-4 text-sm text-[#8B99AA]">
+      <div className="mx-auto w-full max-w-5xl p-4 text-sm text-muted">
         Завантаження...
       </div>
     )

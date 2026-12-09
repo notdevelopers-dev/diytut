@@ -2,9 +2,6 @@ import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { useDebounce } from '@/hooks/useDebounce'
 
-/** Максимум пошукового запиту на бекенді (`Query(max_length=200)`) */
-export const SEARCH_MAX_LENGTH = 200
-
 /**
  * Пошук, вкладка статусу й сторінка таблиці адмінки.
  *

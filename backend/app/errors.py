@@ -35,6 +35,8 @@ class ErrorCode(StrEnum):
     PERSONAL_DATA_CONSENT_REQUIRED = "personal_data_consent_required"
     # Поле в PATCH можна пропустити, але не передати як null
     NULL_NOT_ALLOWED = "null_not_allowed"
+    # Символ NUL (\x00) у тексті: Postgres його не приймає
+    NUL_CHARACTER = "nul_character"
 
     # Організації
     NO_ORGANIZATION = "no_organization"
@@ -356,7 +358,7 @@ def not_organization_owner() -> HTTPException:
     return api_error(
         status.HTTP_403_FORBIDDEN,
         ErrorCode.NOT_ORGANIZATION_OWNER,
-        "Only the organization owner can resubmit it for review",
+        "Only the organization owner can resubmit or delete it",
     )
 
 
@@ -364,7 +366,7 @@ def organization_not_rejected() -> HTTPException:
     return api_error(
         status.HTTP_409_CONFLICT,
         ErrorCode.ORGANIZATION_NOT_REJECTED,
-        "Only a rejected organization can be resubmitted for review",
+        "Only a rejected organization can be resubmitted or deleted",
     )
 
 

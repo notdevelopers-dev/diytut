@@ -6,6 +6,7 @@ import type {
   CategoryItem,
   ExperienceLevel,
   MyProjectJoinRequest,
+  CatalogProject,
   Project,
   ProjectCategory,
   ProjectDetail,
@@ -40,9 +41,9 @@ export interface FetchProjectsParams {
 /** Каталог: опубліковані проєкти, що ще не завершилися, нові першими, і їх кількість. */
 export const fetchProjects = async (
   params?: FetchProjectsParams,
-): Promise<Page<Project>> => {
+): Promise<Page<CatalogProject>> => {
   const search = params?.search?.trim()
-  const { data } = await apiClient.get<Page<Project>>('/projects', {
+  const { data } = await apiClient.get<Page<CatalogProject>>('/projects', {
     params: {
       ...(search ? { search } : {}),
       ...(params?.city_id ? { city_id: params.city_id } : {}),

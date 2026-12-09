@@ -4,11 +4,12 @@ from typing import Any, NamedTuple
 
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import ColumnElement, func, or_, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import contains_eager, joinedload
 
 from app import errors
+from app.db import search_filter
 from app.models import (
     JoinRequest,
     JoinRequestStatusEnum,
@@ -91,11 +92,6 @@ NOT_EDITABLE_STATUSES = frozenset({ProjectStatusEnum.completed, ProjectStatusEnu
 PUBLIC_STATUSES = frozenset({ProjectStatusEnum.published, ProjectStatusEnum.completed})
 
 
-def _escape_like(value: str) -> str:
-    """Екранує %, _ і \\, щоб пошуковий запит не працював як шаблон LIKE."""
-    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-
 def active_project_filters() -> list[ColumnElement[bool]]:
     """Активний проєкт: опублікований і ще не завершився. Так його рахують каталог,
     статистика платформи й кількість проєктів у списку організацій."""
@@ -148,9 +144,8 @@ async def list_active_projects(
         raise errors.invalid_period()
 
     filters = _catalog_filters()
-    if search and search.strip():
-        pattern = f"%{_escape_like(search.strip())}%"
-        filters.append(or_(Project.title.ilike(pattern), Project.description.ilike(pattern)))
+    if (matches := search_filter(search, Project.title, Project.description)) is not None:
+        filters.append(matches)
     if city_id is not None:
         filters.append(Project.city_id == city_id)
     # Оператор && (перетин масивів) використовує GIN-індекси на categories і tags
@@ -182,6 +177,8 @@ async def list_active_projects(
         await db_session.scalars(
             select(Project)
             .join(Project.organization)
+            # Організація вже приєднана для фільтра: її назва йде в картку без окремого запиту
+            .options(contains_eager(Project.organization))
             .where(*filters)
             .order_by(Project.published_at.desc(), Project.id.desc())
             .limit(limit)
@@ -305,8 +302,8 @@ async def list_organization_projects(
         filters.append(Project.has_current_status(status))
     # Пошук за назвою: проєктів однієї організації небагато, тож вистачає індексу за
     # organization_id без окремого триграмного
-    if search and search.strip():
-        filters.append(Project.title.ilike(f"%{_escape_like(search.strip())}%"))
+    if (matches := search_filter(search, Project.title)) is not None:
+        filters.append(matches)
     total = await db_session.scalar(select(func.count()).select_from(Project).where(*filters))
     projects = await db_session.scalars(
         select(Project)

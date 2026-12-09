@@ -18,6 +18,7 @@ import {
   assignMemberRole,
   createJoinRequest,
   createOrganizationRole,
+  deleteOrganization,
   deleteOrganizationRole,
   fetchOrganizationRoles,
   leaveOrganization,
@@ -45,20 +46,27 @@ import {
 
 export const ORGANIZATIONS_PAGE_SIZE = 12
 
+export interface OrganizationFilters {
+  cityId: number | null
+  /** Текст пошуку за назвою й описом; порожній — без пошуку */
+  search?: string
+}
+
 /**
- * Каталог із кнопкою «Показати ще»: фільтр за містом і зсув виконує бекенд
- * (city_id, limit, offset). Довантажувати є що, поки показано менше, ніж total.
+ * Каталог із кнопкою «Показати ще»: фільтри й зсув виконує бекенд (city_id, search,
+ * limit, offset). Довантажувати є що, поки показано менше, ніж total.
  */
 export const useOrganizations = (
-  cityId: number | null,
+  { cityId, search = '' }: OrganizationFilters,
   pageSize = ORGANIZATIONS_PAGE_SIZE,
 ) =>
   useInfiniteQuery({
-    queryKey: ['organizations', 'list', { cityId, pageSize }],
+    queryKey: ['organizations', 'list', { cityId, search, pageSize }],
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
       fetchOrganizations({
         city_id: cityId,
+        search,
         limit: pageSize,
         offset: pageParam,
       }),
@@ -66,6 +74,8 @@ export const useOrganizations = (
       lastOffset + pageSize < lastPage.total
         ? lastOffset + pageSize
         : undefined,
+    // Поки йде запит за новими фільтрами, лишаємо попередні картки замість заглушок
+    placeholderData: keepPreviousData,
     select: (data) => ({
       items: data.pages.flatMap((page) => page.items),
       total: data.pages.at(-1)?.total ?? 0,
@@ -332,17 +342,21 @@ export const useRemoveOrganizationMember = (organizationId: number) =>
   )
 
 /**
- * Вийти з організації. `onLeft` (перехід з кабінету) виконується до оновлення даних: інакше
- * OrgRoute першим побачить, що організації немає, і сторінка зникне разом з обробником.
- * Дані покинутої організації лише позначаємо застарілими, без повторних запитів: вони б
- * отримали 404. Членства й /auth/me оновлюємо одразу — з них береться активна організація
+ * Мутація, після якої користувач більше не в організації: вихід або видалення. `onExit`
+ * (перехід з її сторінок) виконується до оновлення даних: інакше OrgRoute першим побачить,
+ * що організації немає, і сторінка зникне разом з обробником. Дані організації лише
+ * позначаємо застарілими, без повторних запитів: вони б отримали 404. Членства й /auth/me
+ * оновлюємо одразу — з них береться активна організація
  */
-export const useLeaveOrganization = (onLeft: () => void) => {
+const useExitOrganizationMutation = (
+  mutationFn: (organizationId: number) => Promise<void>,
+  onExit: () => void,
+) => {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: leaveOrganization,
+    mutationFn,
     onSuccess: async () => {
-      onLeft()
+      onExit()
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: ['organizations'],
@@ -352,8 +366,21 @@ export const useLeaveOrganization = (onLeft: () => void) => {
         queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY }),
       ])
     },
+    // Відмова (403, 409) означає, що дані на сторінці застаріли: напр. організацію вже
+    // подали на перевірку з іншої вкладки. Оновлюємо їх, щоб сторінка це показала
+    onError: () =>
+      queryClient.invalidateQueries({ queryKey: ['organizations'] }),
   })
 }
+
+/** Вийти з організації */
+export const useLeaveOrganization = (onLeft: () => void) =>
+  useExitOrganizationMutation(leaveOrganization, onLeft)
+
+/** Видалити відхилену організацію назавжди (issue #130) */
+export const useDeleteOrganization = (onDeleted: () => void) =>
+  useExitOrganizationMutation(deleteOrganization, onDeleted)
+
 /**
  * Проєкти кабінету з фільтром статусу й пошуком за назвою (на бекенді); «Показати ще»
  * довантажує наступні 20. Ключ під ['organizations', ...]: зміни проєктів і членства

@@ -191,7 +191,7 @@ export const ProjectsSection: React.FC = () => {
 
   return (
     <div>
-      <h1 className="mb-6 inline-block rounded-lg bg-[#F1D387] px-4 py-2 text-xl font-bold shadow-sm">
+      <h1 className="mb-6 inline-block rounded-lg bg-info px-4 py-2 text-xl font-bold shadow-sm">
         Проєкти
       </h1>
 
@@ -211,14 +211,14 @@ export const ProjectsSection: React.FC = () => {
 
       {organization && (
         <div className="mb-4 flex items-center gap-2 text-sm">
-          <span className="text-[#8B99AA]">Організація:</span>
-          <span className="inline-flex items-center gap-1 rounded-full border border-[#79B7FF] bg-[#DCECFF] py-0.5 pr-1 pl-3 font-bold">
+          <span className="text-muted">Організація:</span>
+          <span className="inline-flex items-center gap-1 rounded-full border border-main bg-main-light py-0.5 pr-1 pl-3 font-bold">
             {organization.name}
             <button
               type="button"
               onClick={() => setOrganization(null)}
               aria-label="Показати проєкти всіх організацій"
-              className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-[#79B7FF]"
+              className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-main"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -238,10 +238,10 @@ export const ProjectsSection: React.FC = () => {
         </ListNotice>
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-[#79B7FF] bg-white">
+      <div className="overflow-x-auto rounded-lg border border-main bg-white">
         <table className="w-full border-collapse text-left text-sm">
           <thead>
-            <tr className="bg-[#F1D387]/60 text-xs font-bold">
+            <tr className="bg-info/60 text-xs font-bold">
               <th className="px-4 py-3">Проєкт</th>
               <th className="px-4 py-3">Організація</th>
               <th className="px-4 py-3">Початок події</th>
@@ -249,7 +249,7 @@ export const ProjectsSection: React.FC = () => {
               <th className="px-4 py-3">Дії</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#DCECFF]">
+          <tbody className="divide-y divide-main-light">
             {isPending && (
               <TableStateRow colSpan={COLUMNS}>Завантаження...</TableStateRow>
             )}
@@ -290,7 +290,7 @@ export const ProjectsSection: React.FC = () => {
                         ) : (
                           <span className="font-bold">{project.title}</span>
                         )}
-                        <div className="text-xs text-[#8B99AA]">
+                        <div className="text-xs text-muted">
                           Створено {formatDateTime(project.created_at)}
                         </div>
                       </div>
@@ -305,7 +305,7 @@ export const ProjectsSection: React.FC = () => {
                     >
                       {project.organization.name}
                     </button>
-                    {orgNote && <div className="text-[#E14848]">{orgNote}</div>}
+                    {orgNote && <div className="text-danger">{orgNote}</div>}
                   </td>
                   <td className="px-4 py-3 text-xs whitespace-nowrap">
                     {formatDateTime(project.starts_at)}

@@ -104,7 +104,7 @@ export const ProjectDetailsDialog = ({
           type="button"
           onClick={onClose}
           aria-label="Закрити"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-[#DCECFF]"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-main-light"
         >
           <X className="h-4 w-4" />
         </button>
@@ -135,13 +135,13 @@ export const ProjectDetailsDialog = ({
           to={`/projects/${project.id}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-sm font-bold text-[#1d4ed8] hover:underline"
+          className="text-sm font-bold text-primary hover:underline"
         >
           Відкрити сторінку проєкту
         </Link>
       )}
 
-      <div className="border-t border-[#DCECFF] pt-4">
+      <div className="border-t border-main-light pt-4">
         <ProjectActions
           project={project}
           isSaving={isSaving}

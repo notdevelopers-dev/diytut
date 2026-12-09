@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import type { FormEvent, ChangeEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useToast } from '@/components/feedback'
+import { ConfirmDialog } from '@/components/ui'
 import { useAuth } from '@/features/auth/hooks'
 import {
   apiErrorField,
@@ -21,6 +23,7 @@ import { useCities } from '@/features/cities/hooks'
 import { OrganizationLinksFields } from '@/features/organizations/components/OrganizationLinksFields'
 import { cleanLinks, hasLinkErrors } from '@/features/organizations/links'
 import {
+  useDeleteOrganization,
   useMyOrganization,
   useResubmitOrganization,
   useUpdateOrganization,
@@ -48,13 +51,14 @@ const FIELDS_WITH_ERRORS = [
 type FieldWithError = (typeof FIELDS_WITH_ERRORS)[number]
 
 const lockedInputClass =
-  'h-9 w-full rounded-[5px] bg-[#DCECFF]/60 px-3 text-xs text-gray-700 outline outline-1 outline-offset-[-1px] outline-sky-200 cursor-not-allowed'
+  'h-9 w-full rounded-[5px] bg-main-light/60 px-3 text-xs text-gray-700 outline outline-1 outline-offset-[-1px] outline-sky-200 cursor-not-allowed'
 
 /**
  * Редагування організації. Сайт і соцмережі змінюються в будь-якому статусі, а назву й
  * ЄДРПОУ перевіряє адміністратор, тож їх можна виправити лише після відхилення (SCRUM-166).
  * Відхилена організація бачить причину й контакт підтримки, а власник одразу подає заявку
- * знову: PATCH, потім POST /organizations/{id}/resubmit.
+ * знову: PATCH, потім POST /organizations/{id}/resubmit. Непотрібну відхилену організацію
+ * власник може видалити (issue #130).
  */
 export const EditOrganizationPage = () => {
   const navigate = useNavigate()
@@ -82,6 +86,22 @@ export const EditOrganizationPage = () => {
   // Поки дані організації не завантажені, зберігати не можна: інакше PATCH затре їх порожніми
   const [isOrgLoaded, setIsOrgLoaded] = useState(false)
 
+  const { showToast } = useToast()
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const deleteMutation = useDeleteOrganization(() => {
+    showToast(
+      organization
+        ? `Організацію «${organization.name}» видалено`
+        : 'Організацію видалено',
+    )
+    void navigate('/profile', { replace: true })
+  })
+  // Після видалення сторінка ще мить змонтована (перехід у профіль іде як transition), а
+  // оновлені дані вже без організації: її перенаправлення на створення тоді не потрібні.
+  // Мутація лишається pending, поки оновлюються дані, а потім стає success
+  const isDeleting = deleteMutation.isPending || deleteMutation.isSuccess
+
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -92,13 +112,13 @@ export const EditOrganizationPage = () => {
 
   // Без організації — на створення; без права редагування (учасник, заблокована) — у профіль
   useEffect(() => {
-    if (isLoading || !user) return
+    if (isLoading || !user || isDeleting) return
     if (!organization) {
       void navigate('/organization/create', { replace: true })
     } else if (!canEditOrganization(organization)) {
       void navigate('/profile', { replace: true })
     }
-  }, [user, organization, isLoading, navigate])
+  }, [user, organization, isLoading, isDeleting, navigate])
 
   // Поточні дані організації з бекенду
   const {
@@ -123,7 +143,7 @@ export const EditOrganizationPage = () => {
   }, [orgData])
 
   useEffect(() => {
-    if (!isOrgError) return
+    if (!isOrgError || isDeleting) return
     if (getErrorStatus(orgError) === 404) {
       void navigate('/organization/create', { replace: true })
     } else {
@@ -131,7 +151,7 @@ export const EditOrganizationPage = () => {
         'Не вдалося завантажити дані організації. Оновіть сторінку.',
       )
     }
-  }, [isOrgError, orgError, navigate])
+  }, [isOrgError, orgError, isDeleting, navigate])
 
   const [phoneError, setPhoneError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -347,9 +367,23 @@ export const EditOrganizationPage = () => {
                 </a>
                 .
               </p>
-              {!canResubmit && (
+              {canResubmit ? (
+                <p className="mt-2">
+                  Організація вам більше не потрібна?{' '}
+                  <button
+                    type="button"
+                    data-testid="organization-delete"
+                    onClick={() => setIsDeleteOpen(true)}
+                    disabled={isSubmitting}
+                    className="cursor-pointer font-medium text-red-700 underline hover:text-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Видалити організацію
+                  </button>
+                </p>
+              ) : (
                 <p className="mt-1 text-black/70">
-                  Подати заявку знову може лише власник організації.
+                  Подати заявку знову чи видалити організацію може лише її
+                  власник.
                 </p>
               )}
             </div>
@@ -524,7 +558,40 @@ export const EditOrganizationPage = () => {
         </form>
       </div>
 
-      <div className="h-14 w-full bg-[#DCECFF] border-t-2 border-info" />
+      <div className="h-14 w-full bg-main-light border-t-2 border-info" />
+
+      {isDeleteOpen && organization && (
+        <ConfirmDialog
+          title="Видалити організацію?"
+          confirmLabel="Видалити"
+          pendingLabel="Видалення…"
+          isPending={deleteMutation.isPending}
+          onConfirm={() => {
+            setDeleteError(null)
+            deleteMutation.mutate(organization.id, {
+              onError: (err) =>
+                setDeleteError(
+                  getApiErrorMessage(
+                    err,
+                    'Не вдалося видалити організацію. Спробуйте ще раз.',
+                  ),
+                ),
+            })
+          }}
+          onCancel={() => {
+            setIsDeleteOpen(false)
+            setDeleteError(null)
+          }}
+        >
+          Організацію «{orgData?.name ?? organization.name}» буде видалено
+          назавжди разом із чернетками проєктів. Скасувати це не можна.
+          {deleteError && (
+            <p role="alert" className="mt-2 text-danger-strong">
+              {deleteError}
+            </p>
+          )}
+        </ConfirmDialog>
+      )}
     </div>
   )
 }
