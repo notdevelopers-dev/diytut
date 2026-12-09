@@ -34,7 +34,8 @@ import {
   uploadProjectPhoto,
 } from '../api'
 import type { ProjectPatch, ProjectPayload } from '../api'
-import { useCategories, useTagSuggestions } from '../hooks'
+import { CancelProjectDialog } from '../components/CancelProjectDialog'
+import { useCancelProject, useCategories, useTagSuggestions } from '../hooks'
 
 type SaveMode = 'draft' | 'published'
 
@@ -172,9 +173,14 @@ const checkPhoto = async (file: File, url: string): Promise<string | null> => {
 
 /**
  * Для чернетки обов'язкова лише назва, а заповнені поля мають бути коректними.
- * Для публікації обов'язкові всі поля, які вимагає бекенд.
+ * Для публікації обов'язкові всі поля, які вимагає бекенд. minCapacity — скільки місць
+ * уже зайнято прийнятими волонтерами: менше бекенд не дозволить (capacity_below_accepted).
  */
-const validate = (values: FormValues, mode: SaveMode): FormErrors => {
+const validate = (
+  values: FormValues,
+  mode: SaveMode,
+  minCapacity = 0,
+): FormErrors => {
   const errors: FormErrors = {}
   const isPublish = mode === 'published'
 
@@ -218,6 +224,8 @@ const validate = (values: FormValues, mode: SaveMode): FormErrors => {
       capacity > MAX_CAPACITY
     ) {
       errors.capacity = `Кількість місць: ціле число від 1 до ${MAX_CAPACITY}`
+    } else if (capacity < minCapacity) {
+      errors.capacity = `Місць не може бути менше, ніж уже прийнято волонтерів (${minCapacity})`
     }
   }
 
@@ -428,17 +436,32 @@ interface SaveResult {
 }
 
 interface ProjectFormPageProps {
-  /** Збережена чернетка для редагування; без неї — створення нового проєкту */
-  draft?: ProjectDetail
+  /**
+   * Збережений проєкт для редагування: чернетка або опублікований, що ще не почався; без
+   * нього — створення нового проєкту
+   */
+  editing?: ProjectDetail
 }
 
 /**
- * Форма проєкту: створення (SCRUM-132, SCRUM-159) і редагування чернетки з її
- * публікацією (SCRUM-160). Створення — від імені активної організації, редагування —
- * від імені організації чернетки.
+ * Форма проєкту: створення (SCRUM-132, SCRUM-159), редагування чернетки з її публікацією
+ * (SCRUM-160) і редагування опублікованого проєкту з його скасуванням (SCRUM-161).
+ * Створення — від імені активної організації, редагування — від імені організації проєкту.
  */
-const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
-  const isEdit = draft !== undefined
+const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
+  const isEdit = editing !== undefined
+  // Опублікований проєкт лише змінюють чи скасовують: у чернетки він не повертається
+  const isPublishedEdit = editing?.status === 'published'
+  // Прийнятих волонтерів більше, ніж місць, бути не може
+  const minCapacity = editing?.accepted_count ?? 0
+  // Момент відкриття форми: з ним порівнюється початок події
+  const [openedAt] = useState(() => Date.now())
+  // Подія, що вже йде: змінювати її не можна (project_already_started), а скасувати — так,
+  // поки вона не завершилася
+  const isStarted =
+    isPublishedEdit &&
+    Boolean(editing?.starts_at) &&
+    Date.parse(editing?.starts_at ?? '') <= openedAt
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { showToast } = useToast()
@@ -451,7 +474,7 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
     isLoading: isOrgsLoading,
   } = useActiveOrganization()
   const organization = isEdit
-    ? (organizations.find((org) => org.id === draft.organization_id) ?? null)
+    ? (organizations.find((org) => org.id === editing.organization_id) ?? null)
     : activeOrganization
   const { cities, error: citiesError } = useCities()
   const { data: categoryItems = [], isError: isCategoriesError } =
@@ -459,13 +482,16 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
 
   // Збережені значення: з ними порівнюється форма, щоб знати, чи є незбережені зміни
   const [baseline, setBaseline] = useState<FormValues>(() =>
-    draft ? valuesFromProject(draft) : INITIAL_VALUES,
+    editing ? valuesFromProject(editing) : INITIAL_VALUES,
   )
   const [values, setValues] = useState<FormValues>(baseline)
   const [errors, setErrors] = useState<FormErrors>({})
   const [attemptedMode, setAttemptedMode] = useState<SaveMode | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [isConfirmingPublish, setIsConfirmingPublish] = useState(false)
+  const [isConfirmingSchedule, setIsConfirmingSchedule] = useState(false)
+  const [isCancelOpen, setIsCancelOpen] = useState(false)
+  const [cancelError, setCancelError] = useState<string | null>(null)
   const [tagInput, setTagInput] = useState('')
   const [tagError, setTagError] = useState<string | null>(null)
   const [isTagFocused, setIsTagFocused] = useState(false)
@@ -476,13 +502,17 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
   const [photoError, setPhotoError] = useState<string | null>(null)
   const [isCheckingPhoto, setIsCheckingPhoto] = useState(false)
   // Збережена обкладинка чернетки і чи прибрати її під час збереження
-  const [coverUrl, setCoverUrl] = useState(draft?.cover_url ?? null)
+  const [coverUrl, setCoverUrl] = useState(editing?.cover_url ?? null)
   const [removeCover, setRemoveCover] = useState(false)
   const suggestionsId = useId()
   const tagInputId = useId()
   const photoInputId = useId()
 
   const canCreate = canManageProjects(organization)
+  // Скасувати опублікований проєкт — окреме право (бекенд: cancel_projects)
+  const canCancel = Boolean(
+    organization?.permissions?.includes('cancel_projects'),
+  )
   // Публікувати можуть лише підтверджені організації, а чернетки — будь-які
   const canPublish = organization?.status === 'approved'
   // Фото бекенд приймає теж лише від підтверджених організацій
@@ -552,8 +582,8 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
     photo: newPhoto,
     removeCover: shouldRemoveCover,
   }: SaveVariables): Promise<SaveResult> => {
-    let project: Project = draft
-      ? await updateProject(draft.id, buildPatch(saved, baseline))
+    let project: Project = editing
+      ? await updateProject(editing.id, buildPatch(saved, baseline))
       : await createProject({
           ...buildPayload(saved, mode),
           ...(organization ? { organization_id: organization.id } : {}),
@@ -569,7 +599,7 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
       )
     }
     let publishError: unknown = null
-    if (draft && mode === 'published') {
+    if (editing?.status === 'draft' && mode === 'published') {
       try {
         project = await publishProject(project.id)
       } catch (error) {
@@ -617,6 +647,12 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
         return
       }
 
+      if (isPublishedEdit) {
+        showToast('Зміни збережено')
+        void navigate(`/projects/${project.id}`)
+        return
+      }
+
       if (project.status === 'draft') {
         setErrors({})
         setAttemptedMode(null)
@@ -635,6 +671,8 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
     onError: (error: unknown) => showSaveError(error),
   })
 
+  const cancelMutation = useCancelProject(editing?.id ?? 0)
+
   const isSubmitting = mutation.isPending
   const submittingMode = mutation.variables?.mode
 
@@ -646,23 +684,59 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
   // Обкладинка у формі: нове фото, інакше збережене, якщо його не прибрано
   const shownCover = photo?.previewUrl ?? (removeCover ? null : coverUrl)
 
+  // Зміни опублікованого проєкту, про які бекенд сповіщає волонтерів (NOTIFIED_CHANGES):
+  // дата чи час — учасників і заявників на розгляді; місце й години — лише учасників
+  const isDateChanged =
+    isPublishedEdit &&
+    (values.startsAt !== baseline.startsAt || values.endsAt !== baseline.endsAt)
+  // Місто й адреса онлайн-події для волонтерів не місце, поки вона лишається онлайн
+  const isPlaceChanged =
+    isPublishedEdit &&
+    (values.isOnline !== baseline.isOnline ||
+      (!values.isOnline &&
+        (values.cityId !== baseline.cityId ||
+          values.address.trim() !== baseline.address.trim())))
+  const isHoursChanged =
+    isPublishedEdit &&
+    // Object.is: два порожні поля (NaN) — не зміна
+    !Object.is(
+      parseHours(values.volunteerHours),
+      parseHours(baseline.volunteerHours),
+    )
+  const notifiedChanges = [
+    isDateChanged && 'дату або час',
+    isPlaceChanged && 'місце',
+    isHoursChanged && 'кількість волонтерських годин',
+  ].filter(Boolean)
+  const notifiedText =
+    notifiedChanges.length === 0
+      ? null
+      : `Ви змінюєте ${notifiedChanges.join(', ')}: ${
+          !isDateChanged
+            ? 'учасники проєкту отримають сповіщення.'
+            : isPlaceChanged || isHoursChanged
+              ? 'учасники проєкту отримають сповіщення, а заявники, чиї заявки ще на розгляді, — лише про дату й час.'
+              : 'учасники проєкту й заявники, чиї заявки ще на розгляді, отримають сповіщення.'
+        }`
+
   // Після першої спроби збереження помилки оновлюються під час введення
   const update = (patch: Partial<FormValues>) => {
     const next = { ...values, ...patch }
     setValues(next)
-    if (attemptedMode) setErrors(validate(next, attemptedMode))
+    if (attemptedMode) setErrors(validate(next, attemptedMode, minCapacity))
   }
 
   /** Перевірка полів для режиму; true, якщо можна надсилати */
   const check = (mode: SaveMode) => {
     setAttemptedMode(mode)
-    const found = validate(values, mode)
+    const found = validate(values, mode, minCapacity)
     setErrors(found)
     return Object.keys(found).length === 0
   }
 
   const submit = (mode: SaveMode) => {
     setIsConfirmingPublish(false)
+    setIsConfirmingSchedule(false)
     if (!check(mode)) return
     setSubmitError(null)
     mutation.mutate({
@@ -673,12 +747,64 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
     })
   }
 
+  /** Зміни опублікованого проєкту; про нові дату, час чи місце — після підтвердження */
+  const submitPublishedEdit = () => {
+    if (!check('published')) return
+    if (!isDirty) {
+      showToast('Змін немає')
+      return
+    }
+    if (notifiedText) setIsConfirmingSchedule(true)
+    else submit('published')
+  }
+
   // Публікація — після підтвердження: проєкт одразу побачать волонтери
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (isStarted) return
+    if (isPublishedEdit) {
+      submitPublishedEdit()
+      return
+    }
     if (!canPublish) return
     if (check('published')) setIsConfirmingPublish(true)
   }
+
+  const cancelProject = (reason: string) => {
+    if (!editing) return
+    setCancelError(null)
+    cancelMutation.mutate(reason, {
+      onSuccess: () => {
+        showToast('Проєкт скасовано')
+        void navigate(`/projects/${editing.id}`)
+      },
+      onError: (error: unknown) =>
+        setCancelError(
+          getApiErrorMessage(
+            error,
+            'Не вдалося скасувати проєкт. Спробуйте ще раз',
+          ),
+        ),
+    })
+  }
+
+  // Скасувати можна опублікований проєкт, поки подія не завершилася, і лише з правом
+  // cancel_projects
+  const cancelButton =
+    isPublishedEdit && canCancel ? (
+      <button
+        type="button"
+        data-testid="cancel-project-button"
+        disabled={isSubmitting}
+        onClick={() => {
+          setCancelError(null)
+          setIsCancelOpen(true)
+        }}
+        className="rounded-xl border border-[#E14848] bg-white px-6 py-3 text-sm font-medium text-[#E14848] shadow-md transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        Скасувати проєкт
+      </button>
+    ) : null
 
   const handleClose = () => {
     if (
@@ -795,7 +921,12 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
           className="rounded-lg border border-main bg-[#DCECFF] p-6 text-center"
         >
           <p className="mb-1 text-base font-medium">
-            {isEdit ? 'Редагування чернетки' : 'Створення проєкту'} недоступне
+            {isPublishedEdit
+              ? 'Редагування проєкту'
+              : isEdit
+                ? 'Редагування чернетки'
+                : 'Створення проєкту'}{' '}
+            недоступне
           </p>
           <p className="mb-4 text-sm text-black/70">{reason}</p>
           <Link
@@ -813,7 +944,11 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
     <div className="mx-auto w-full max-w-5xl p-4 text-black">
       <div className="mb-6 flex items-center justify-between gap-4">
         <h1 className="text-2xl font-medium text-main">
-          {isEdit ? 'Редагувати чернетку' : 'Створити проєкт'}
+          {isPublishedEdit
+            ? 'Редагувати проєкт'
+            : isEdit
+              ? 'Редагувати чернетку'
+              : 'Створити проєкт'}
         </h1>
         <button
           type="button"
@@ -825,7 +960,7 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
         </button>
       </div>
 
-      {isEdit && (
+      {editing?.status === 'draft' && (
         <div
           role="status"
           className="mb-6 rounded-lg border border-main bg-[#DCECFF] p-4 text-sm"
@@ -836,7 +971,7 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
             після публікації. Для чернетки обов’язкова лише назва.
           </p>
           <Link
-            to={`/organization/dashboard?tab=projects&status=draft&organization_id=${draft.organization_id}`}
+            to={`/organization/dashboard?tab=projects&status=draft&organization_id=${editing.organization_id}`}
             className="mt-2 inline-block font-medium text-main no-underline hover:underline"
           >
             Усі чернетки організації ›
@@ -844,7 +979,33 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
         </div>
       )}
 
-      {!canPublish && (
+      {isPublishedEdit && (
+        <div
+          role="status"
+          className="mb-6 rounded-lg border border-main bg-[#DCECFF] p-4 text-sm"
+        >
+          <p className="font-medium">
+            {isStarted ? 'Проєкт уже розпочався' : 'Проєкт опубліковано'}
+          </p>
+          <p data-testid="project-edit-status" className="mt-1 text-black/70">
+            {isStarted
+              ? 'Змінювати його вже не можна, а скасувати — поки подія не завершилася.'
+              : 'Змінювати його можна до початку. Зміни одразу побачать волонтери.'}
+          </p>
+        </div>
+      )}
+
+      {notifiedText && (
+        <p
+          role="status"
+          data-testid="schedule-change-warning"
+          className="mb-6 rounded-lg border border-info bg-cream p-3 text-sm"
+        >
+          {notifiedText}
+        </p>
+      )}
+
+      {!isPublishedEdit && !canPublish && (
         <p className="mb-6 rounded-lg border border-info bg-cream p-3 text-sm">
           Організацію ще не підтверджено: можна зберігати чернетки, а публікація
           стане доступною після підтвердження.
@@ -853,7 +1014,7 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
 
       <form noValidate onSubmit={handleSubmit}>
         <fieldset
-          disabled={isSubmitting}
+          disabled={isSubmitting || isStarted}
           className="m-0 flex min-w-0 flex-col gap-6 border-0 p-0"
         >
           <div className="grid gap-6 md:grid-cols-2">
@@ -970,11 +1131,15 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
                   label="Кількість місць"
                   isRequired
                   error={errors.capacity}
-                  hint="Скільки волонтерів можна прийняти"
+                  hint={
+                    minCapacity > 0
+                      ? `Скільки волонтерів можна прийняти; уже прийнято: ${minCapacity}`
+                      : 'Скільки волонтерів можна прийняти'
+                  }
                 >
                   <input
                     type="number"
-                    min={1}
+                    min={Math.max(1, minCapacity)}
                     value={values.capacity}
                     aria-invalid={Boolean(errors.capacity)}
                     placeholder="20"
@@ -1256,35 +1421,55 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
             </p>
           )}
 
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="submit"
-              disabled={!canPublish}
-              title={
-                canPublish
-                  ? undefined
-                  : 'Публікація стане доступною після підтвердження організації'
-              }
-              className="rounded-xl bg-main px-6 py-3 text-sm font-medium shadow-md transition hover:bg-main-hover disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isSubmitting && submittingMode === 'published'
-                ? 'Публікуємо...'
-                : 'Опублікувати проєкт'}
-            </button>
-            <button
-              type="button"
-              onClick={() => submit('draft')}
-              className="rounded-xl border border-main bg-white px-6 py-3 text-sm font-medium shadow-md transition hover:bg-[#DCECFF] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isSubmitting && submittingMode === 'draft'
-                ? 'Зберігаємо...'
-                : isEdit
-                  ? 'Зберегти чернетку'
-                  : 'Зберегти як чернетку'}
-            </button>
-          </div>
+          {isPublishedEdit ? (
+            // Розпочатий проєкт не змінюється: його кнопка скасування — під формою, бо
+            // поля вимкнено разом із fieldset
+            !isStarted && (
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="submit"
+                  className="rounded-xl bg-main px-6 py-3 text-sm font-medium shadow-md transition hover:bg-main-hover disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isSubmitting ? 'Зберігаємо...' : 'Зберегти зміни'}
+                </button>
+                {cancelButton}
+              </div>
+            )
+          ) : (
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="submit"
+                disabled={!canPublish}
+                title={
+                  canPublish
+                    ? undefined
+                    : 'Публікація стане доступною після підтвердження організації'
+                }
+                className="rounded-xl bg-main px-6 py-3 text-sm font-medium shadow-md transition hover:bg-main-hover disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isSubmitting && submittingMode === 'published'
+                  ? 'Публікуємо...'
+                  : 'Опублікувати проєкт'}
+              </button>
+              <button
+                type="button"
+                onClick={() => submit('draft')}
+                className="rounded-xl border border-main bg-white px-6 py-3 text-sm font-medium shadow-md transition hover:bg-[#DCECFF] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isSubmitting && submittingMode === 'draft'
+                  ? 'Зберігаємо...'
+                  : isEdit
+                    ? 'Зберегти чернетку'
+                    : 'Зберегти як чернетку'}
+              </button>
+            </div>
+          )}
         </fieldset>
       </form>
+
+      {isStarted && cancelButton && (
+        <div className="mt-6 flex flex-wrap gap-3">{cancelButton}</div>
+      )}
 
       {isConfirmingPublish && (
         <ConfirmDialog
@@ -1299,6 +1484,28 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
           зможуть подавати заявки. Повернути проєкт у чернетки вже не можна.
         </ConfirmDialog>
       )}
+
+      {isConfirmingSchedule && (
+        <ConfirmDialog
+          title="Зберегти зміни й сповістити волонтерів?"
+          confirmLabel="Зберегти й сповістити"
+          cancelLabel="Ще ні"
+          tone="primary"
+          onConfirm={() => submit('published')}
+          onCancel={() => setIsConfirmingSchedule(false)}
+        >
+          {notifiedText}
+        </ConfirmDialog>
+      )}
+
+      {isCancelOpen && (
+        <CancelProjectDialog
+          isPending={cancelMutation.isPending}
+          error={cancelError}
+          onConfirm={cancelProject}
+          onClose={() => setIsCancelOpen(false)}
+        />
+      )}
     </div>
   )
 }
@@ -1306,10 +1513,13 @@ const ProjectFormPage = ({ draft }: ProjectFormPageProps) => {
 /** Створення проєкту від імені активної організації: /organization/projects/create */
 export const CreateProjectPage = () => <ProjectFormPage />
 
-/** Редагування збереженої чернетки: /organization/projects/:id/edit (EditDraftPage) */
-export const DraftFormPage = ({ draft }: { draft: ProjectDetail }) => (
-  // Інша чернетка — нова форма з її значеннями
-  <ProjectFormPage key={draft.id} draft={draft} />
+/**
+ * Редагування збереженого проєкту — чернетки чи опублікованого:
+ * /organization/projects/:id/edit (EditProjectPage)
+ */
+export const EditProjectForm = ({ project }: { project: ProjectDetail }) => (
+  // Інший проєкт — нова форма з його значеннями
+  <ProjectFormPage key={project.id} editing={project} />
 )
 
 export default CreateProjectPage
