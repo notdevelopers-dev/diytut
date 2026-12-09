@@ -11,6 +11,7 @@ from app.db import search_filter, violated_constraint
 from app.models import (
     NotificationTypeEnum,
     Organization,
+    OrganizationDraft,
     OrganizationMember,
     OrganizationRole,
     OrgMemberRoleEnum,
@@ -286,8 +287,14 @@ async def ensure_can_create_organization(db_session: AsyncSession, user_id: int)
 
 
 async def create_organization(
-    db_session: AsyncSession, user_id: int, data: OrganizationCreate
+    db_session: AsyncSession,
+    user_id: int,
+    data: OrganizationCreate,
+    *,
+    from_draft: OrganizationDraft | None = None,
 ) -> Organization:
+    """Нова організація в статусі pending; from_draft — подана чернетка, яку видаляємо в тій
+    самій транзакції: або організація створена й чернетки немає, або навпаки."""
     await ensure_can_create_organization(db_session, user_id)
     await ensure_city_exists(db_session, data.city_id)
     if data.edrpou is not None and await is_edrpou_taken(db_session, data.edrpou):
@@ -300,6 +307,8 @@ async def create_organization(
         OrganizationMember(user_id=user_id, role=roles[OrgMemberRoleEnum.owner])
     )
     db_session.add(organization)
+    if from_draft is not None:
+        await db_session.delete(from_draft)
     try:
         # id організації потрібен для посилання у сповіщенні адміністраторам
         await db_session.flush()

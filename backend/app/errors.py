@@ -42,6 +42,7 @@ class ErrorCode(StrEnum):
     NO_ORGANIZATION = "no_organization"
     NOT_ORGANIZATION_MEMBER = "not_organization_member"
     ORGANIZATION_NOT_FOUND = "organization_not_found"
+    ORGANIZATION_DRAFT_NOT_FOUND = "organization_draft_not_found"
     EDRPOU_TAKEN = "edrpou_taken"
     INVALID_EMAIL = "invalid_email"
     INVALID_EDRPOU = "invalid_edrpou"
@@ -327,6 +328,15 @@ def notification_organization_not_allowed() -> HTTPException:
                 "msg": "organization_id is allowed only with audience=organization",
             }
         ],
+    )
+
+
+def organization_draft_not_found() -> HTTPException:
+    """Чернетки немає або вона чужа: чужі чернетки не існують, як і для 404 організації."""
+    return api_error(
+        status.HTTP_404_NOT_FOUND,
+        ErrorCode.ORGANIZATION_DRAFT_NOT_FOUND,
+        "Organization draft not found",
     )
 
 
@@ -616,13 +626,15 @@ def capacity_below_accepted(accepted: int) -> HTTPException:
     )
 
 
-def project_incomplete(validation_errors: list[dict[str, Any]]) -> HTTPException:
-    """422 з помилками полів проєкту, яких бракує для публікації або які суперечать одне одному.
+def fields_incomplete(validation_errors: list[dict[str, Any]]) -> HTTPException:
+    """422 з помилками полів, яких бракує або які суперечать одне одному, коли сервіс
+    перевіряє збережене, а не тіло запиту: публікація чернетки проєкту, подача чернетки
+    організації. Також для повної перевірки проєкту під час створення й редагування.
 
     validation_errors — `ValidationError.errors()` з include_context і без input. Формат —
-    як у помилок валідації тіла запиту FastAPI (loc починається з "body"), і для
-    створення опублікованого проєкту, і для публікації збереженої чернетки, і для
-    редагування: форма проєкту на фронтенді розбирає їх однаково.
+    як у помилок валідації тіла запиту FastAPI (loc починається з "body"), хоча тіла
+    запиту може й не бути: форми на фронтенді розбирають такі помилки так само, як помилки
+    тіла, і показують їх біля полів.
     """
     detail = []
     for error in validation_errors:

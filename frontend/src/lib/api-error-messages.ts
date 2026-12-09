@@ -87,6 +87,8 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
   no_organization: 'Ви не належите до жодної організації',
   not_organization_member: 'Ви не є учасником цієї організації',
   organization_not_found: 'Організацію не знайдено',
+  organization_draft_not_found:
+    'Чернетку не знайдено: можливо, її вже подали на перевірку чи видалили',
   edrpou_taken: 'Організацію з таким кодом ЄДРПОУ вже зареєстровано',
   invalid_email: 'Введіть адресу у форматі name@example.com',
   invalid_edrpou: withNumber(
