@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 
+/** Найдовша причина скасування (CancelReason бекенду) */
+const CANCEL_REASON_MAX = 2000
+
 /** Скасування проєкту з обов'язковою причиною (її побачать волонтери) */
 export const CancelProjectDialog = ({
   isPending,
@@ -37,6 +40,7 @@ export const CancelProjectDialog = ({
         </p>
         <textarea
           rows={3}
+          maxLength={CANCEL_REASON_MAX}
           value={reason}
           disabled={isPending}
           aria-label="Причина скасування"

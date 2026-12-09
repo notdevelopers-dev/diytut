@@ -127,6 +127,7 @@ export const OrganizationDashboardPage = () => {
   // теж може розглядати заявки чи вести проєкти (SCRUM-165)
   const canReview = hasOrgPermission(membership, 'review_requests')
   const canManageProjects = hasOrgPermission(membership, 'manage_projects')
+  const canCancelProjects = hasOrgPermission(membership, 'cancel_projects')
   const {
     data: requests = [],
     isLoading: isRequestsLoading,
@@ -201,12 +202,11 @@ export const OrganizationDashboardPage = () => {
       )
     }
     if (project.status === 'published') {
-      // Організатор не подає заявок на свій проєкт, а розглядає їх. Змінити чи скасувати
-      // проєкт можна до його початку (SCRUM-161)
-      const canEdit =
-        canEditProjects &&
-        project.starts_at !== null &&
-        Date.parse(project.starts_at) > now
+      // Організатор не подає заявок на свій проєкт, а розглядає їх. Змінити проєкт можна до
+      // його початку, а скасувати — поки подія не завершилася (SCRUM-161)
+      const isStarted =
+        project.starts_at !== null && Date.parse(project.starts_at) <= now
+      const canEdit = canEditProjects && (!isStarted || canCancelProjects)
       if (!canReview && !canEdit) return <span />
       return (
         <div className="flex gap-2">
@@ -224,7 +224,7 @@ export const OrganizationDashboardPage = () => {
               data-testid="edit-project-link"
               className="flex h-7 flex-1 items-center justify-center rounded-[5px] border border-main bg-white text-sm text-black no-underline hover:brightness-95"
             >
-              Редагувати
+              {isStarted ? 'Скасувати' : 'Редагувати'}
             </Link>
           )}
         </div>

@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getErrorStatus } from '@/lib/errors'
 import { useProject } from '../hooks'
@@ -30,17 +29,17 @@ const Notice = ({
   </div>
 )
 
-/** Чому проєкт уже не змінити: завершений, скасований, прихований чи вже розпочатий */
+/** Чому проєкт уже не змінити: завершений, скасований чи прихований */
 const LOCK_REASONS: Record<string, string> = {
   completed: 'Проєкт завершено: редагувати його не можна.',
   cancelled: 'Проєкт скасовано: редагувати його не можна.',
   hidden: 'Проєкт приховав адміністратор платформи: редагувати його не можна.',
-  started: 'Проєкт уже розпочався: редагувати його не можна.',
 }
 
 /**
  * /organization/projects/:id/edit: редагування чернетки з публікацією (SCRUM-160) і
- * опублікованого проєкту до його початку, а також скасування (SCRUM-161). Чернетку бачать
+ * опублікованого проєкту до його початку, а також скасування, поки подія не завершилася
+ * (SCRUM-161): розпочатий проєкт форма показує лише для перегляду й скасування. Чернетку бачать
  * лише учасники її організації: для решти бекенд відповідає 404. Змінювати можуть ті, кому
  * дозволено створювати проєкти; це перевіряє сама форма.
  */
@@ -53,8 +52,6 @@ export const EditProjectPage = () => {
     isLoading,
     error,
   } = useProject(isValidId ? projectId : 0)
-  // Момент відкриття сторінки: з ним порівнюється початок проєкту
-  const [now] = useState(() => Date.now())
 
   if (isValidId && isLoading) {
     return (
@@ -84,19 +81,13 @@ export const EditProjectPage = () => {
     )
   }
 
-  // Бекенд не дає змінювати опублікований проєкт після початку (project_already_started)
-  const hasStarted =
-    project.status === 'published' &&
-    project.starts_at !== null &&
-    Date.parse(project.starts_at) <= now
-  if (
-    project.status !== 'draft' &&
-    (project.status !== 'published' || hasStarted)
-  ) {
+  // Чернетка або опублікований проєкт, що ще не завершився (після кінця події бекенд
+  // віддає completed)
+  if (project.status !== 'draft' && project.status !== 'published') {
     return (
       <Notice
         title="Редагування недоступне"
-        text={LOCK_REASONS[hasStarted ? 'started' : project.status] ?? ''}
+        text={LOCK_REASONS[project.status] ?? ''}
         link={{ to: `/projects/${project.id}`, label: 'До проєкту' }}
       />
     )

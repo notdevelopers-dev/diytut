@@ -35,8 +35,7 @@ import {
 } from '../api'
 import type { ProjectPatch, ProjectPayload } from '../api'
 import { CancelProjectDialog } from '../components/CancelProjectDialog'
-import { useCategories, useTagSuggestions } from '../hooks'
-import { useCancelProject } from '../manage/hooks'
+import { useCancelProject, useCategories, useTagSuggestions } from '../hooks'
 
 type SaveMode = 'draft' | 'published'
 
@@ -455,6 +454,14 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
   const isPublishedEdit = editing?.status === 'published'
   // Прийнятих волонтерів більше, ніж місць, бути не може
   const minCapacity = editing?.accepted_count ?? 0
+  // Момент відкриття форми: з ним порівнюється початок події
+  const [openedAt] = useState(() => Date.now())
+  // Подія, що вже йде: змінювати її не можна (project_already_started), а скасувати — так,
+  // поки вона не завершилася
+  const isStarted =
+    isPublishedEdit &&
+    Boolean(editing?.starts_at) &&
+    Date.parse(editing?.starts_at ?? '') <= openedAt
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { showToast } = useToast()
@@ -677,15 +684,40 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
   // Обкладинка у формі: нове фото, інакше збережене, якщо його не прибрано
   const shownCover = photo?.previewUrl ?? (removeCover ? null : coverUrl)
 
-  // Зміна дати, часу чи місця опублікованого проєкту: бекенд сповістить учасників і
-  // заявників (project_updated)
-  const isScheduleChanged =
+  // Зміни опублікованого проєкту, про які бекенд сповіщає волонтерів (NOTIFIED_CHANGES):
+  // дата чи час — учасників і заявників на розгляді; місце й години — лише учасників
+  const isDateChanged =
     isPublishedEdit &&
-    (values.startsAt !== baseline.startsAt ||
-      values.endsAt !== baseline.endsAt ||
-      values.isOnline !== baseline.isOnline ||
-      values.cityId !== baseline.cityId ||
-      values.address.trim() !== baseline.address.trim())
+    (values.startsAt !== baseline.startsAt || values.endsAt !== baseline.endsAt)
+  // Місто й адреса онлайн-події для волонтерів не місце, поки вона лишається онлайн
+  const isPlaceChanged =
+    isPublishedEdit &&
+    (values.isOnline !== baseline.isOnline ||
+      (!values.isOnline &&
+        (values.cityId !== baseline.cityId ||
+          values.address.trim() !== baseline.address.trim())))
+  const isHoursChanged =
+    isPublishedEdit &&
+    // Object.is: два порожні поля (NaN) — не зміна
+    !Object.is(
+      parseHours(values.volunteerHours),
+      parseHours(baseline.volunteerHours),
+    )
+  const notifiedChanges = [
+    isDateChanged && 'дату або час',
+    isPlaceChanged && 'місце',
+    isHoursChanged && 'кількість волонтерських годин',
+  ].filter(Boolean)
+  const notifiedText =
+    notifiedChanges.length === 0
+      ? null
+      : `Ви змінюєте ${notifiedChanges.join(', ')}: ${
+          !isDateChanged
+            ? 'учасники проєкту отримають сповіщення.'
+            : isPlaceChanged || isHoursChanged
+              ? 'учасники проєкту отримають сповіщення, а заявники, чиї заявки ще на розгляді, — лише про дату й час.'
+              : 'учасники проєкту й заявники, чиї заявки ще на розгляді, отримають сповіщення.'
+        }`
 
   // Після першої спроби збереження помилки оновлюються під час введення
   const update = (patch: Partial<FormValues>) => {
@@ -722,13 +754,14 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
       showToast('Змін немає')
       return
     }
-    if (isScheduleChanged) setIsConfirmingSchedule(true)
+    if (notifiedText) setIsConfirmingSchedule(true)
     else submit('published')
   }
 
   // Публікація — після підтвердження: проєкт одразу побачать волонтери
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (isStarted) return
     if (isPublishedEdit) {
       submitPublishedEdit()
       return
@@ -754,6 +787,24 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
         ),
     })
   }
+
+  // Скасувати можна опублікований проєкт, поки подія не завершилася, і лише з правом
+  // cancel_projects
+  const cancelButton =
+    isPublishedEdit && canCancel ? (
+      <button
+        type="button"
+        data-testid="cancel-project-button"
+        disabled={isSubmitting}
+        onClick={() => {
+          setCancelError(null)
+          setIsCancelOpen(true)
+        }}
+        className="rounded-xl border border-[#E14848] bg-white px-6 py-3 text-sm font-medium text-[#E14848] shadow-md transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        Скасувати проєкт
+      </button>
+    ) : null
 
   const handleClose = () => {
     if (
@@ -933,21 +984,24 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
           role="status"
           className="mb-6 rounded-lg border border-main bg-[#DCECFF] p-4 text-sm"
         >
-          <p className="font-medium">Проєкт опубліковано</p>
-          <p className="mt-1 text-black/70">
-            Змінювати його можна до початку. Зміни одразу побачать волонтери.
+          <p className="font-medium">
+            {isStarted ? 'Проєкт уже розпочався' : 'Проєкт опубліковано'}
+          </p>
+          <p data-testid="project-edit-status" className="mt-1 text-black/70">
+            {isStarted
+              ? 'Змінювати його вже не можна, а скасувати — поки подія не завершилася.'
+              : 'Змінювати його можна до початку. Зміни одразу побачать волонтери.'}
           </p>
         </div>
       )}
 
-      {isScheduleChanged && (
+      {notifiedText && (
         <p
           role="status"
           data-testid="schedule-change-warning"
           className="mb-6 rounded-lg border border-info bg-cream p-3 text-sm"
         >
-          Ви змінюєте дату, час або місце проєкту: усі учасники й заявники
-          отримають про це сповіщення.
+          {notifiedText}
         </p>
       )}
 
@@ -960,7 +1014,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
 
       <form noValidate onSubmit={handleSubmit}>
         <fieldset
-          disabled={isSubmitting}
+          disabled={isSubmitting || isStarted}
           className="m-0 flex min-w-0 flex-col gap-6 border-0 p-0"
         >
           <div className="grid gap-6 md:grid-cols-2">
@@ -1368,27 +1422,19 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
           )}
 
           {isPublishedEdit ? (
-            <div className="flex flex-wrap gap-3">
-              <button
-                type="submit"
-                className="rounded-xl bg-main px-6 py-3 text-sm font-medium shadow-md transition hover:bg-main-hover disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {isSubmitting ? 'Зберігаємо...' : 'Зберегти зміни'}
-              </button>
-              {canCancel && (
+            // Розпочатий проєкт не змінюється: його кнопка скасування — під формою, бо
+            // поля вимкнено разом із fieldset
+            !isStarted && (
+              <div className="flex flex-wrap gap-3">
                 <button
-                  type="button"
-                  data-testid="cancel-project-button"
-                  onClick={() => {
-                    setCancelError(null)
-                    setIsCancelOpen(true)
-                  }}
-                  className="rounded-xl border border-[#E14848] bg-white px-6 py-3 text-sm font-medium text-[#E14848] shadow-md transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  type="submit"
+                  className="rounded-xl bg-main px-6 py-3 text-sm font-medium shadow-md transition hover:bg-main-hover disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  Скасувати проєкт
+                  {isSubmitting ? 'Зберігаємо...' : 'Зберегти зміни'}
                 </button>
-              )}
-            </div>
+                {cancelButton}
+              </div>
+            )
           ) : (
             <div className="flex flex-wrap gap-3">
               <button
@@ -1421,6 +1467,10 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
         </fieldset>
       </form>
 
+      {isStarted && cancelButton && (
+        <div className="mt-6 flex flex-wrap gap-3">{cancelButton}</div>
+      )}
+
       {isConfirmingPublish && (
         <ConfirmDialog
           title="Опублікувати проєкт?"
@@ -1437,14 +1487,14 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
 
       {isConfirmingSchedule && (
         <ConfirmDialog
-          title="Змінити дату, час або місце?"
+          title="Зберегти зміни й сповістити волонтерів?"
           confirmLabel="Зберегти й сповістити"
           cancelLabel="Ще ні"
           tone="primary"
           onConfirm={() => submit('published')}
           onCancel={() => setIsConfirmingSchedule(false)}
         >
-          Усі учасники й заявники проєкту отримають сповіщення про цю зміну.
+          {notifiedText}
         </ConfirmDialog>
       )}
 
