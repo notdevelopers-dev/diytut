@@ -64,6 +64,15 @@ def _years_between(born: date, today: date) -> int:
     return today.year - born.year - ((today.month, today.day) < (born.month, born.day))
 
 
+def latest_adult_birth_date(today: date) -> date:
+    """Найпізніша дата народження, з якою людина в день today уже повнолітня (ADULT_AGE)."""
+    try:
+        return today.replace(year=today.year - ADULT_AGE)
+    except ValueError:
+        # Сьогодні 29 лютого, а ADULT_AGE років тому його не було: 28-го народжені вже дорослі
+        return today.replace(year=today.year - ADULT_AGE, day=28)
+
+
 def _check_age(value: date) -> date:
     age = _years_between(value, today_kyiv())
     if age < MIN_AGE:
@@ -179,6 +188,7 @@ _NOT_NULL_ON_USER_UPDATE = (
     "birth_date",
     "gender",
     "city_id",
+    "open_to_offers",
 )
 
 
@@ -208,6 +218,9 @@ class UserUpdate(BaseModel):
     gender: GenderEnum | None = None
     city_id: CityId | None = None
     bio: Annotated[Bio | None, BeforeValidator(_empty_to_none)] = None
+    # Погодитися, щоб організації бачили картку в підборі й запрошували на проєкти
+    # (лише повнолітнім, це перевіряє сервіс)
+    open_to_offers: bool | None = None
 
     @field_validator(*_NOT_NULL_ON_USER_UPDATE)
     @classmethod
@@ -272,6 +285,9 @@ class UserProfileRead(UserRead, HoursBalance):
     """Профіль користувача разом з містом, балансом годин і рівнем досвіду."""
 
     city: CityRead | None = None
+    # Чи бачать організації картку волонтера в підборі (app/models/matching.py). Лише тут, а не
+    # в UserRead: /auth/me, який фронтенд запитує на кожній сторінці, лишається малим
+    open_to_offers: bool
 
     @classmethod
     def from_user(cls, user: User, confirmed_hours: Decimal) -> UserProfileRead:
@@ -279,6 +295,7 @@ class UserProfileRead(UserRead, HoursBalance):
             {
                 **{name: getattr(user, name) for name in UserRead.model_fields},
                 "city": user.city,
+                "open_to_offers": user.open_to_offers,
                 **HoursBalance.from_hours(confirmed_hours).model_dump(),
             }
         )

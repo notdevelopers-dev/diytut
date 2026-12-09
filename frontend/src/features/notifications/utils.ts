@@ -31,6 +31,11 @@ const TYPE_META: Record<NotificationType, { label: string; tone: Tone }> = {
   project_unhidden: { label: 'Проєкт повернено', tone: 'success' },
   project_deleted: { label: 'Проєкт видалено', tone: 'danger' },
   project_photo_removed: { label: 'Фото видалено', tone: 'danger' },
+  project_invitation_received: { label: 'Запрошення', tone: 'info' },
+  project_invitation_accepted: {
+    label: 'Запрошення прийнято',
+    tone: 'success',
+  },
 }
 
 const TONE_CLASSES: Record<Tone, string> = {

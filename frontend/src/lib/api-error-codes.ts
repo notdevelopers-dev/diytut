@@ -127,6 +127,13 @@ export const API_ERROR_CODES = [
   'attendance_volunteer_deleted',
   'not_volunteer_feedback_viewer',
   'not_volunteer_card_viewer',
+  'open_to_offers_adults_only',
+  'volunteer_not_open_to_offers',
+  'volunteer_ignored',
+  'volunteer_already_applied',
+  'invitation_already_sent',
+  'invitation_not_found',
+  'invitation_already_answered',
 ] as const
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]

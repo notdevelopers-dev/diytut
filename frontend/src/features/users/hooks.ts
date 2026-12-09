@@ -13,6 +13,7 @@ import {
   getMyProfile,
   MY_HOURS_PAGE_SIZE,
   MY_PROJECTS_PAGE_SIZE,
+  setOpenToOffers,
   updateMyProfile,
 } from './api'
 
@@ -74,6 +75,17 @@ export const useUpdateMyProfile = () => {
     onSuccess: async (profile) => {
       queryClient.setQueryData(MY_PROFILE_QUERY_KEY, profile)
       await queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY })
+    },
+  })
+}
+
+/** «Відкритий до запрошень»: у /auth/me цього поля немає, тож оновлюємо лише анкету */
+export const useSetOpenToOffers = () => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: setOpenToOffers,
+    onSuccess: (profile) => {
+      queryClient.setQueryData(MY_PROFILE_QUERY_KEY, profile)
     },
   })
 }

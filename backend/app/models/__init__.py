@@ -9,6 +9,12 @@ from app.models.feedback import Feedback, FeedbackTargetEnum
 from app.models.ignored_user import OrganizationIgnoredUser
 from app.models.join_request import JoinRequest, JoinRequestStatusEnum, JoinRequestTargetEnum
 from app.models.login_event import LoginEvent, LoginMethodEnum
+from app.models.matching import (
+    InvitationStatusEnum,
+    ProjectInvitation,
+    ProjectSkip,
+    VolunteerSkip,
+)
 from app.models.notification import Notification, NotificationTypeEnum
 from app.models.organization import (
     Organization,
@@ -31,6 +37,7 @@ __all__ = [
     "Feedback",
     "FeedbackTargetEnum",
     "GenderEnum",
+    "InvitationStatusEnum",
     "JoinRequest",
     "JoinRequestStatusEnum",
     "JoinRequestTargetEnum",
@@ -47,7 +54,10 @@ __all__ = [
     "OrganizationRole",
     "Project",
     "ProjectCategoryEnum",
+    "ProjectInvitation",
+    "ProjectSkip",
     "ProjectStatusEnum",
     "RoleEnum",
     "User",
+    "VolunteerSkip",
 ]

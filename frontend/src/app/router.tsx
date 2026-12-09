@@ -9,6 +9,7 @@ import {
   RegistrationCompletePage,
 } from '@/features/auth'
 import { HomePage } from '@/features/home'
+import { MatchPage, OrganizationMatchPage } from '@/features/matching'
 import {
   CreateOrganizationPage,
   EditOrganizationPage,
@@ -97,6 +98,15 @@ export const AppRoutes = () => (
           </OrgRoute>
         }
       />
+      {/* Підбір свайпами: колода заявок, пошук і запрошення волонтерів */}
+      <Route
+        path="/organization/match"
+        element={
+          <OrgRoute>
+            <OrganizationMatchPage />
+          </OrgRoute>
+        }
+      />
       <Route path="/organization" element={<OrganizationRedirect />} />
       <Route path="/organizations" element={<OrganizationsCatalogPage />} />
       <Route path="/organizations/:id" element={<OrganizationViewPage />} />
@@ -140,6 +150,15 @@ export const AppRoutes = () => (
         element={
           <ProtectedRoute>
             <MyApplicationsPage />
+          </ProtectedRoute>
+        }
+      />
+      {/* Підбір для волонтера: стрічка проєктів і запрошення (сюди ведуть сповіщення) */}
+      <Route
+        path="/match"
+        element={
+          <ProtectedRoute>
+            <MatchPage />
           </ProtectedRoute>
         }
       />

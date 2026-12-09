@@ -66,6 +66,11 @@ class NotificationTypeEnum(enum.StrEnum):
     # Учасникам організації з правом manage_projects: адміністратор платформи видалив
     # обкладинку проєкту (R-13), наприклад за скаргою; причина — у message
     project_photo_removed = enum.auto()
+    # Волонтеру: організація запросила його на проєкт у підборі (app/models/matching.py)
+    project_invitation_received = enum.auto()
+    # Учасникам організації з правом review_requests: волонтер прийняв запрошення, і його
+    # схвалену заявку вже створено (метч)
+    project_invitation_accepted = enum.auto()
 
 
 class Notification(Base):

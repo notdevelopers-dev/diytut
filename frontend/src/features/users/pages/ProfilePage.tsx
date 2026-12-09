@@ -25,6 +25,7 @@ import {
   MyOrganizationsBlock,
 } from '../components/ProfileHistory'
 import { LevelBlock, LevelSummary } from '../components/ProfileLevel'
+import { OpenToOffersToggle } from '../components/OpenToOffersToggle'
 import { useMyProfile, useUpdateMyProfile } from '../hooks'
 import {
   changeAccount,
@@ -808,6 +809,8 @@ export const ProfilePage = () => {
             <FieldRow label="Біографія">
               <ValuePill multiline>{profile.bio || 'Не вказано'}</ValuePill>
             </FieldRow>
+            {/* Підбір свайпами: чи бачать організації волонтера й чи можуть запросити */}
+            <OpenToOffersToggle profile={profile} />
           </div>
         ) : null}
 

@@ -10,6 +10,7 @@ from app.routers import (
     dev_auth,
     health,
     join_requests,
+    matching,
     notifications,
     organization_members,
     organization_roles,
@@ -39,6 +40,7 @@ api_router.include_router(join_requests.router, prefix="/join-requests", tags=["
 api_router.include_router(projects.router, prefix="/projects", tags=["projects"])
 api_router.include_router(attendances.router, prefix="/attendances", tags=["attendances"])
 api_router.include_router(users.router, prefix="/users", tags=["users"])
+api_router.include_router(matching.router, prefix="/matching", tags=["matching"])
 api_router.include_router(notifications.router, prefix="/notifications", tags=["notifications"])
 api_router.include_router(admin.router, prefix="/admin", tags=["admin"])
 api_router.include_router(stats.router, prefix="/stats", tags=["stats"])

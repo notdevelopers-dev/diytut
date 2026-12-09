@@ -37,6 +37,15 @@ def meets_level(actual: ExperienceLevelEnum, required: ExperienceLevelEnum) -> b
     return _LEVEL_ORDER.index(actual) >= _LEVEL_ORDER.index(required)
 
 
+def min_hours_exclusive(level: ExperienceLevelEnum) -> Decimal | None:
+    """Скільки годин треба перевищити, щоб мати щонайменше рівень level, — те саме правило,
+    що й meets_level, для умов SQL; None — підходить будь-яка сума."""
+    index = _LEVEL_ORDER.index(level)
+    if index == 0:
+        return None
+    return LEVEL_UPPER_BOUNDS[index - 1][0]
+
+
 # Найменший крок годин: numeric(5, 2). Рівень підвищується, коли години строго перевищують межу,
 # тож до наступного рівня бракує на цей крок більше, ніж до самої межі
 HOURS_STEP = Decimal("0.01")

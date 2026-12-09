@@ -120,6 +120,14 @@ async def update_profile(db_session: AsyncSession, user_id: int, data: UserUpdat
             age = _years_between(changes["birth_date"], today_kyiv())
             if age < ADULT_AGE and not user.parental_consent:
                 raise errors.parental_consent_required()
+        # Підбір показує організаціям лише повнолітніх: неповнолітній не погодиться на
+        # пропозиції, а зміна дати народження на неповнолітнього знімає згоду
+        birth_date = changes.get("birth_date") or user.birth_date
+        if _years_between(birth_date, today_kyiv()) < ADULT_AGE:
+            if changes.get("open_to_offers"):
+                raise errors.open_to_offers_adults_only(ADULT_AGE)
+            if "birth_date" in changes:
+                changes["open_to_offers"] = False
         if changes.get("city_id") is not None:
             await ensure_city_exists(db_session, changes["city_id"])
         if changes.get("nickname") is not None and await is_nickname_taken_by_other(

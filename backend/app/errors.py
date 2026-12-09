@@ -162,6 +162,15 @@ class ErrorCode(StrEnum):
     NOT_VOLUNTEER_FEEDBACK_VIEWER = "not_volunteer_feedback_viewer"
     NOT_VOLUNTEER_CARD_VIEWER = "not_volunteer_card_viewer"
 
+    # Підбір свайпами й запрошення на проєкти
+    OPEN_TO_OFFERS_ADULTS_ONLY = "open_to_offers_adults_only"
+    VOLUNTEER_NOT_OPEN_TO_OFFERS = "volunteer_not_open_to_offers"
+    VOLUNTEER_IGNORED = "volunteer_ignored"
+    VOLUNTEER_ALREADY_APPLIED = "volunteer_already_applied"
+    INVITATION_ALREADY_SENT = "invitation_already_sent"
+    INVITATION_NOT_FOUND = "invitation_not_found"
+    INVITATION_ALREADY_ANSWERED = "invitation_already_answered"
+
 
 def api_error(
     status_code: int,
@@ -1038,4 +1047,71 @@ def not_volunteer_card_viewer() -> HTTPException:
         status.HTTP_403_FORBIDDEN,
         ErrorCode.NOT_VOLUNTEER_CARD_VIEWER,
         "You do not have permission to view this volunteer",
+    )
+
+
+def open_to_offers_adults_only(adult_age: int) -> HTTPException:
+    """Організації бачать у підборі лише повнолітніх волонтерів."""
+    return field_error(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "open_to_offers",
+        ErrorCode.OPEN_TO_OFFERS_ADULTS_ONLY,
+        f"Only volunteers aged {adult_age} or older can receive offers from organizations",
+        ctx={"adult_age": adult_age},
+    )
+
+
+def matching_requires_approval() -> HTTPException:
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.ORGANIZATION_NOT_APPROVED,
+        "Only approved organizations can search for volunteers",
+    )
+
+
+def volunteer_not_open_to_offers() -> HTTPException:
+    # Однаково для неіснуючого волонтера, неповнолітнього й того, хто не погодився на
+    # пропозиції: так не видно, хто є на платформі
+    return api_error(
+        status.HTTP_404_NOT_FOUND,
+        ErrorCode.VOLUNTEER_NOT_OPEN_TO_OFFERS,
+        "Volunteer does not accept offers from organizations",
+    )
+
+
+def volunteer_ignored() -> HTTPException:
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.VOLUNTEER_IGNORED,
+        "Volunteer is ignored by this organization",
+    )
+
+
+def volunteer_already_applied() -> HTTPException:
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.VOLUNTEER_ALREADY_APPLIED,
+        "Volunteer has already applied to this project",
+    )
+
+
+def invitation_already_sent() -> HTTPException:
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.INVITATION_ALREADY_SENT,
+        "Volunteer has already been invited to this project",
+    )
+
+
+def invitation_not_found() -> HTTPException:
+    return api_error(
+        status.HTTP_404_NOT_FOUND, ErrorCode.INVITATION_NOT_FOUND, "Invitation not found"
+    )
+
+
+def invitation_already_answered() -> HTTPException:
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.INVITATION_ALREADY_ANSWERED,
+        "Invitation has already been answered",
     )

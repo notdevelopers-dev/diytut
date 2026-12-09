@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { SiteFooter } from '@/app/layouts/SiteFooter'
 import clockIcon from '@/assets/icons/clock.svg'
+import facePlusIcon from '@/assets/icons/organization/face-plus.svg'
+import calendarIcon from '@/assets/icons/project/calendar.svg'
 import addOrganizationIcon from '@/assets/icons/menu/add-organization.svg'
 import closeIcon from '@/assets/icons/menu/close.svg'
 import logoutIcon from '@/assets/icons/menu/logout.svg'
@@ -26,6 +28,7 @@ import {
   useProfileMode,
 } from '@/features/users/profileMode'
 import { UserAvatar } from '@/components/ui/UserAvatar'
+import { hasOrgPermission } from '@/types/organization'
 
 /** Пункт меню: широка кнопка з іконкою в блакитному квадратику й стрілкою праворуч */
 const MenuItem = ({
@@ -97,6 +100,8 @@ interface Section {
   label: string
   shortLabel: string
   tone: string
+  /** Сторінка з власними вкладками (?tab=…): кнопка світиться на будь-якій із них */
+  anyTab?: boolean
 }
 
 const SITE_SECTIONS: Section[] = [
@@ -113,6 +118,26 @@ const SITE_SECTIONS: Section[] = [
     tone: 'bg-main',
   },
 ]
+
+// Підбір свайпами для волонтера, що вже заповнив анкету (не в режимі організації)
+const VOLUNTEER_SECTIONS: Section[] = [
+  {
+    to: '/match',
+    label: 'Підбір проєктів',
+    shortLabel: 'Підбір',
+    tone: 'bg-peach',
+    anyTab: true,
+  },
+]
+
+// Підбір волонтерів — для учасників організації з правом розглядати заявки
+const ORGANIZATION_MATCH_SECTION: Section = {
+  to: '/organization/match',
+  label: 'Підбір волонтерів',
+  shortLabel: 'Підбір',
+  tone: 'border-peach',
+  anyTab: true,
+}
 
 // Режим організації: вкладки панелі організації (FE-201)
 const ORGANIZATION_SECTIONS: Section[] = [
@@ -178,6 +203,7 @@ export const RootLayout = () => {
   // Активна організація й усі організації користувача (для перемикання)
   const { organization: org, organizations } = useActiveOrganization()
   const otherOrganizations = organizations.filter((o) => o.id !== org?.id)
+  const canMatchVolunteers = hasOrgPermission(org, 'review_requests')
 
   // Адмін-панель — робочий інтерфейс: футер сайту там не потрібен, панель іде до низу екрана
   const hideFooter = location.pathname.startsWith('/admin')
@@ -267,8 +293,14 @@ export const RootLayout = () => {
           className="mx-auto grid w-full max-w-[480px] grid-cols-2 gap-2 px-3 pt-1 pb-4 sm:gap-3 lg:flex lg:max-w-none lg:justify-center lg:gap-4"
         >
           {(isOrgMode && org
-            ? [...SITE_SECTIONS, ...ORGANIZATION_SECTIONS]
-            : SITE_SECTIONS
+            ? [
+                ...SITE_SECTIONS,
+                ...ORGANIZATION_SECTIONS,
+                ...(canMatchVolunteers ? [ORGANIZATION_MATCH_SECTION] : []),
+              ]
+            : isRegistered
+              ? [...SITE_SECTIONS, ...VOLUNTEER_SECTIONS]
+              : SITE_SECTIONS
           ).map((item) => {
             const pillClass =
               'flex h-8 min-w-0 items-center justify-center rounded-[5px] px-3 text-sm whitespace-nowrap text-black no-underline sm:text-base lg:w-[220px]'
@@ -293,7 +325,8 @@ export const RootLayout = () => {
             // Без ?tab — перша вкладка («Проєкти»): кнопки панелі не світяться разом
             const isActive =
               location.pathname.startsWith(itemPath) &&
-              (currentTab ?? 'projects') === (itemTab ?? 'projects')
+              (item.anyTab ||
+                (currentTab ?? 'projects') === (itemTab ?? 'projects'))
             return (
               <Link
                 key={item.to}
@@ -399,6 +432,15 @@ export const RootLayout = () => {
                       onClick={() => goTo('/organization/edit')}
                     />
                   )}
+                  {canMatchVolunteers && (
+                    <MenuItem
+                      icon={facePlusIcon}
+                      label="Підбір волонтерів"
+                      note="Заявки свайпами й запрошення на проєкти"
+                      isActive={location.pathname === '/organization/match'}
+                      onClick={() => goTo('/organization/match')}
+                    />
+                  )}
                 </MenuSection>
 
                 {/* Інші організації користувача й створення нової (SCRUM-158) */}
@@ -484,6 +526,13 @@ export const RootLayout = () => {
                     note="Заявки на участь у проєктах"
                     isActive={location.pathname === '/my/applications'}
                     onClick={() => goTo('/my/applications')}
+                  />
+                  <MenuItem
+                    icon={calendarIcon}
+                    label="Підбір проєктів"
+                    note="Проєкти свайпами й запрошення від організацій"
+                    isActive={location.pathname === '/match'}
+                    onClick={() => goTo('/match')}
                   />
                 </MenuSection>
 

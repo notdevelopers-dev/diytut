@@ -34,6 +34,11 @@ export interface VolunteerProfile {
   next_level: ExperienceLevel | null
   /** Скільки годин бракує до наступного рівня; `null` на найвищому */
   hours_to_next_level: string | null
+  /**
+   * Відкритий до запрошень: організації бачать картку волонтера в підборі й можуть
+   * запросити його на проєкт. Лише для повнолітніх; є тільки в GET /users/me
+   */
+  open_to_offers: boolean
 }
 
 /** Рядок історії участі (MyAttendanceRead): години за проєкт; 0 — не прийшов */
@@ -99,6 +104,19 @@ export interface VolunteerProfileUpdate {
 
 export const getMyProfile = async (): Promise<VolunteerProfile> => {
   const response = await apiClient.get<VolunteerProfile>('/users/me')
+  return response.data
+}
+
+/**
+ * Увімкнути чи вимкнути «Відкритий до запрошень» окремо від анкети. Неповнолітньому
+ * бекенд відповідає open_to_offers_adults_only
+ */
+export const setOpenToOffers = async (
+  value: boolean,
+): Promise<VolunteerProfile> => {
+  const response = await apiClient.patch<VolunteerProfile>('/users/me', {
+    open_to_offers: value,
+  })
   return response.data
 }
 

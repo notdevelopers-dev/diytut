@@ -84,6 +84,10 @@ const PATHS: Record<NotificationType, PathBuilder> = {
   // Сторінки проєкту вже немає
   project_deleted: () => null,
   project_photo_removed: projectPage,
+  // Запрошення волонтеру — у його підборі, де на нього можна відповісти
+  project_invitation_received: () => '/match?tab=invitations',
+  // Волонтер прийняв запрошення: його схвалена заявка — серед заявок на проєкт
+  project_invitation_accepted: projectJoinRequests,
 }
 
 const isKnownType = (type: string): type is NotificationType =>

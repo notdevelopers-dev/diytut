@@ -26,6 +26,8 @@ export const NOTIFICATION_TYPES = [
   'project_unhidden',
   'project_deleted',
   'project_photo_removed',
+  'project_invitation_received',
+  'project_invitation_accepted',
 ] as const
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
