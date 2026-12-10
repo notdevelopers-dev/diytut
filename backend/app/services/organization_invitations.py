@@ -32,7 +32,7 @@ from app.models import (
 )
 from app.notifications import create_notification, delete_organization_notifications
 from app.schemas.organization_invitations import InvitationAnswer, InvitationCreate
-from app.services.organization_roles import get_assignable_role
+from app.services.organization_roles import check_within_actor, get_assignable_role
 from app.services.organizations import (
     get_system_role,
     get_user_membership,
@@ -51,9 +51,13 @@ def _pending() -> Select[tuple[OrganizationInvitation]]:
 
 
 async def _find_invitee(db_session: AsyncSession, login: str) -> User:
-    """Користувач за поштою чи нікнеймом (з @ на початку чи без); обидва — без регістру."""
+    """Користувач за поштою чи нікнеймом (з @ на початку чи без); обидва — без регістру.
+
+    Пошта й нікнейм зберігаються в нижньому регістрі, тож порівнюємо з ними напряму: так
+    працюють унікальні індекси, а не перебір усіх користувачів.
+    """
     if "@" in login.removeprefix("@"):
-        condition = func.lower(User.email) == login.lower()
+        condition = User.email == login.lower()
     else:
         condition = User.nickname == login.removeprefix("@").lower()
     user = await db_session.scalar(select(User).where(condition))
@@ -226,7 +230,7 @@ async def revoke_invitation(
     db_session: AsyncSession, user_id: int, organization_id: int, invitation_id: int
 ) -> None:
     """Відкликає запрошення, на яке ще не відповіли; запрошений лишається без сповіщення."""
-    await require_permission(
+    actor = await require_permission(
         db_session,
         user_id,
         organization_id,
@@ -240,6 +244,12 @@ async def revoke_invitation(
         raise errors.invitation_not_found()
     if invitation.status != InvitationStatusEnum.pending:
         raise errors.invitation_already_answered()
+    if invitation.role_id is not None:
+        # Як і з видаленням учасника: запрошення з роллю, що має права, яких немає в того,
+        # хто відкликає, відкликати не можна. Роль не зміниться: організацію заблоковано
+        role = await db_session.get(OrganizationRole, invitation.role_id)
+        if role is not None:
+            check_within_actor(actor, role)
     invitation.status = InvitationStatusEnum.revoked
     invitation.responded_at = datetime.now(UTC)
     await _delete_received_notification(db_session, invitation)
@@ -316,20 +326,78 @@ async def _notify_inviter(
     )
 
 
+async def _granted_role(
+    db_session: AsyncSession, invitation: OrganizationInvitation
+) -> OrganizationRole | None:
+    """Роль із запрошення, якщо той, хто запросив, і зараз може її дати; інакше None.
+
+    Права перевіряються ще раз, бо запрошення чекає скільки завгодно: того, хто запросив,
+    тим часом могли видалити з організації чи позбавити права призначати ролі, і давати роль
+    від його імені вже не можна. Організацію заблоковано, тож ні його роль, ні членство до
+    кінця транзакції не зміняться.
+    """
+    if invitation.role_id is None or invitation.invited_by is None:
+        return None
+    inviter = await get_user_membership(
+        db_session, invitation.invited_by, invitation.organization_id
+    )
+    if inviter is None or not inviter.role.grants(OrgPermissionEnum.assign_roles):
+        return None
+    # Блокування: роль не видалять і не змінять, доки членство не збережено
+    role = await db_session.scalar(
+        select(OrganizationRole)
+        .where(OrganizationRole.id == invitation.role_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    # Ті самі правила, що й під час запрошення: не роль власника й не вище за власні права
+    if (
+        role is None
+        or role.is_owner
+        or not role.effective_permissions <= inviter.role.effective_permissions
+    ):
+        return None
+    return role
+
+
+async def _cancel_pending_join_request(
+    db_session: AsyncSession, user_id: int, organization_id: int
+) -> None:
+    """Скасовує заявку на вступ, подану паралельно з запрошенням: вступ уже відбувся.
+
+    Заявка стає cancelled, як і заявки скасованого проєкту, а сповіщення про неї тим, хто
+    розглядає заявки, видаляються: розглядати вже нічого. Зберігає commit того, хто викликав.
+    """
+    cancelled = await db_session.scalars(
+        update(JoinRequest)
+        .where(
+            JoinRequest.target == JoinRequestTargetEnum.organization,
+            JoinRequest.user_id == user_id,
+            JoinRequest.organization_id == organization_id,
+            JoinRequest.status == JoinRequestStatusEnum.pending,
+        )
+        .values(status=JoinRequestStatusEnum.cancelled)
+        .returning(JoinRequest.id)
+    )
+    request_ids = list(cancelled)
+    if request_ids:
+        await db_session.execute(
+            delete(Notification).where(
+                Notification.type == NotificationTypeEnum.join_request_received,
+                Notification.payload["join_request_id"].as_integer().in_(request_ids),
+            )
+        )
+
+
 async def _join(db_session: AsyncSession, invitation: OrganizationInvitation) -> None:
     organization_id = invitation.organization_id
     if await get_user_membership(db_session, invitation.user_id, organization_id) is not None:
         raise errors.already_organization_member()
-    role = None
-    if invitation.role_id is not None:
-        # Блокування: роль не видалять, доки членство не збережено
-        role = await db_session.scalar(
-            select(OrganizationRole)
-            .where(OrganizationRole.id == invitation.role_id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
+    role = await _granted_role(db_session, invitation)
     if role is None:
+        # Роль із запрошення недоступна (її видалили, або той, хто запросив, уже не може її
+        # дати): вступ із базовою роллю, і запрошення в відповіді показує саме її
+        invitation.role_id = None
         role = await get_system_role(db_session, organization_id, OrgMemberRoleEnum.member)
     db_session.add(
         OrganizationMember(organization_id=organization_id, user_id=invitation.user_id, role=role)
@@ -337,6 +405,7 @@ async def _join(db_session: AsyncSession, invitation: OrganizationInvitation) ->
     # Як і після прийнятої заявки: кабінет починається порожнім, без сповіщень з
     # попереднього членства
     await delete_organization_notifications(db_session, invitation.user_id, organization_id)
+    await _cancel_pending_join_request(db_session, invitation.user_id, organization_id)
 
 
 async def answer_invitation(
@@ -347,6 +416,11 @@ async def answer_invitation(
     # Чуже запрошення для користувача не існує
     if found is None or found.user_id != user_id:
         raise errors.invitation_not_found()
+    # Відповісти можна лише на запрошення на розгляді, тож на інші й організацію не блокуємо:
+    # інакше колишній запрошений повторними запитами тримав би чужу організацію. Після
+    # блокування статус перевіряється ще раз
+    if found.status != InvitationStatusEnum.pending:
+        raise errors.invitation_already_answered()
 
     # Спершу організація, потім запрошення: в тому ж порядку, що й відкликання (там
     # організацію блокує require_permission), тож вони не чекатимуть одне одного по колу

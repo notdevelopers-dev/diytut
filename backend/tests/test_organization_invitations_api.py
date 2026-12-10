@@ -10,6 +10,7 @@ from app import auth
 from app.models import (
     City,
     JoinRequest,
+    JoinRequestStatusEnum,
     Notification,
     NotificationTypeEnum,
     Organization,
@@ -17,6 +18,7 @@ from app.models import (
     OrganizationMember,
     OrganizationRole,
     OrgMemberRoleEnum,
+    OrgPermissionEnum,
     OrgStatusEnum,
     User,
 )
@@ -57,7 +59,8 @@ def make_user(db, city_id: int):
         async def create(session) -> int:
             user = User(
                 google_sub=f"google-invitations-{n}",
-                email=f"Invited{n}@Example.com",
+                # Пошту застосунок зберігає в нижньому регістрі (users.register_user)
+                email=f"invited{n}@example.com",
                 first_name="Іван",
                 last_name=last_name,
                 nickname=f"invited_{n}",
@@ -317,20 +320,24 @@ def test_only_invitee_answers(client: TestClient, db, org, make_user) -> None:
     assert response.status_code == 422
 
 
-def test_custom_role_needs_assign_roles(client: TestClient, db, org, make_user) -> None:
+def add_manager(client: TestClient, db, org, make_user, permissions: list[str]) -> int:
+    """Новий учасник із власною роллю «Кадри» з правами permissions; її створює власник."""
     sign_in(client, org["owner"])
-    manager_role = client.post(
-        f"/api/organizations/{org['id']}/roles",
-        json={"name": "Кадри", "permissions": ["manage_members"]},
-    ).json()["id"]
+    response = client.post(
+        f"/api/organizations/{org['id']}/roles", json={"name": "Кадри", "permissions": permissions}
+    )
+    assert response.status_code == 201, response.json()
     manager = make_user()
     db(lambda session: add_org_member(session, org["id"], manager, OrgMemberRoleEnum.member))
-    assert (
-        client.patch(
-            f"/api/organizations/{org['id']}/members/{manager}", json={"role_id": manager_role}
-        ).status_code
-        == 200
+    response = client.patch(
+        f"/api/organizations/{org['id']}/members/{manager}", json={"role_id": response.json()["id"]}
     )
+    assert response.status_code == 200, response.json()
+    return manager
+
+
+def test_custom_role_needs_assign_roles(client: TestClient, db, org, make_user) -> None:
+    manager = add_manager(client, db, org, make_user, ["manage_members"])
 
     target = make_user()
     nick = user_row(db, target).nickname
@@ -377,6 +384,71 @@ def test_revoke(client: TestClient, db, org, make_user) -> None:
     response = client.patch(answer_url(created["id"]), json={"status": "accepted"})
     assert response.status_code == 409
     assert membership(db, org["id"], target) is None
+
+
+def test_revoke_needs_rights_of_invited_role(client: TestClient, db, org, make_user) -> None:
+    admin_role = role_id(db, org["id"], OrgMemberRoleEnum.admin)
+    as_admin = invite(client, org, user_row(db, make_user()).nickname, role_id=admin_role)
+    as_member = invite(client, org, user_row(db, make_user()).nickname)
+
+    # Учасник лише з правом керувати учасниками не видалив би адміністратора, тож і
+    # запрошення адміністратора не відкликає; запрошення з базовою роллю — так
+    manager = add_manager(client, db, org, make_user, ["manage_members"])
+    sign_in(client, manager)
+    response = client.delete(f"{invitations_url(org['id'])}/{as_admin['id']}")
+    assert response.status_code == 403
+    assert error_type(response) == "role_above_actor"
+    response = client.delete(f"{invitations_url(org['id'])}/{as_member['id']}")
+    assert response.status_code == 204
+    assert [item["id"] for item in client.get(invitations_url(org["id"])).json()["items"]] == [
+        as_admin["id"]
+    ]
+
+
+def test_role_falls_back_when_owner_transferred_ownership(
+    client: TestClient, db, org, make_user
+) -> None:
+    target = make_user()
+    admin_role = role_id(db, org["id"], OrgMemberRoleEnum.admin)
+    created = invite(client, org, user_row(db, target).nickname, role_id=admin_role)
+
+    # Колишній власник тепер адміністратор: призначати ролі він уже не може
+    sign_in(client, org["owner"])
+    response = client.post(
+        f"/api/organizations/{org['id']}/transfer-ownership", json={"user_id": org["member"]}
+    )
+    assert response.status_code == 200, response.json()
+
+    sign_in(client, target)
+    response = client.patch(answer_url(created["id"]), json={"status": "accepted"})
+    assert response.status_code == 200, response.json()
+    assert response.json()["role_id"] is None
+    member_role = role_id(db, org["id"], OrgMemberRoleEnum.member)
+    assert membership(db, org["id"], target).role_id == member_role
+
+
+def test_role_falls_back_when_inviter_was_removed(client: TestClient, db, org, make_user) -> None:
+    # Учасник з усіма правами може запросити з роллю адміністратора
+    manager = add_manager(client, db, org, make_user, [p.value for p in OrgPermissionEnum])
+    target = make_user()
+    admin_role = role_id(db, org["id"], OrgMemberRoleEnum.admin)
+    sign_in(client, manager)
+    response = client.post(
+        invitations_url(org["id"]),
+        json={"login": user_row(db, target).nickname, "role_id": admin_role},
+    )
+    assert response.status_code == 201, response.json()
+    created = response.json()
+
+    sign_in(client, org["owner"])
+    assert client.delete(f"/api/organizations/{org['id']}/members/{manager}").status_code == 204
+
+    sign_in(client, target)
+    response = client.patch(answer_url(created["id"]), json={"status": "accepted"})
+    assert response.status_code == 200, response.json()
+    assert response.json()["role_id"] is None
+    member_role = role_id(db, org["id"], OrgMemberRoleEnum.member)
+    assert membership(db, org["id"], target).role_id == member_role
 
 
 def test_invitation_of_other_organization_is_not_found(
@@ -440,6 +512,45 @@ def test_accepted_join_request_closes_invitation(client: TestClient, db, org, ma
     response = client.patch(answer_url(invitation_id), json={"status": "accepted"})
     assert response.status_code == 409
     assert error_type(response) == "invitation_already_answered"
+
+
+def test_accepted_invitation_cancels_parallel_join_request(
+    client: TestClient, db, org, make_user
+) -> None:
+    target = make_user()
+    created = invite(client, org, user_row(db, target).nickname)
+
+    # Заявка з'явилася паралельно із запрошенням, і власник отримав про неї сповіщення
+    async def apply(session) -> int:
+        request = JoinRequest(user_id=target, organization_id=org["id"])
+        session.add(request)
+        await session.flush()
+        session.add(
+            Notification(
+                user_id=org["owner"],
+                type=NotificationTypeEnum.join_request_received,
+                title="t",
+                message="m",
+                payload={"organization_id": org["id"], "join_request_id": request.id},
+                audience_organization_id=org["id"],
+            )
+        )
+        return request.id
+
+    request_id = db(apply)
+
+    sign_in(client, target)
+    response = client.patch(answer_url(created["id"]), json={"status": "accepted"})
+    assert response.status_code == 200, response.json()
+
+    async def request_status(session) -> JoinRequestStatusEnum:
+        return await session.scalar(select(JoinRequest.status).where(JoinRequest.id == request_id))
+
+    assert db(request_status) == JoinRequestStatusEnum.cancelled
+    assert notifications(db, org["owner"], NotificationTypeEnum.join_request_received) == []
+    sign_in(client, org["owner"])
+    response = client.patch(f"/api/join-requests/{request_id}", json={"status": "accepted"})
+    assert response.status_code == 409
 
 
 def test_blocked_organization_invitation_cannot_be_accepted(
