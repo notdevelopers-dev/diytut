@@ -178,6 +178,13 @@ export const ProjectViewPage = () => {
       data-testid="project-view-page"
       className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-3 py-4 sm:px-4 sm:py-6"
     >
+      {/* Назва над усією сторінкою, на всю ширину */}
+      <h1
+        id="project-title"
+        className="text-2xl font-semibold break-words text-black sm:text-[28px] sm:leading-9"
+      >
+        {project.title}
+      </h1>
       {statusNote && (
         <p
           data-testid="project-status-note"
@@ -227,16 +234,10 @@ export const ProjectViewPage = () => {
         aria-labelledby="project-title"
         className="grid gap-4 md:grid-cols-[213px_minmax(0,1fr)_223px] md:grid-rows-[auto_1fr] md:items-start"
       >
-        {/* Ліва колонка: назва, організація, дата, умови участі й сфери. На десктопі займає
+        {/* Ліва колонка: організація, дата, умови участі й сфери. На десктопі займає
             обидва ряди сітки, тож її висота не розтягує ряд обкладинки й блоку часу та
             місця: другий ряд (1fr) забирає решту */}
         <div className="flex min-w-0 flex-col gap-2 md:row-span-2">
-          <h1
-            id="project-title"
-            className="rounded-[5px] bg-[#DCECFF] px-3 py-1 text-center text-xl font-normal break-words text-black"
-          >
-            {project.title}
-          </h1>
           <Link
             to={`/organizations/${project.organization_id}`}
             title="Сторінка організації"
