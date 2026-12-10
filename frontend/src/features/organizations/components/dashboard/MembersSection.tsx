@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import circlePlusIcon from '@/assets/icons/organization/circle-plus.svg'
 import facePlusIcon from '@/assets/icons/organization/face-plus.svg'
 import { ConfirmDialog } from '@/components/ui'
 import { useAuth } from '@/features/auth/hooks'
@@ -26,7 +25,8 @@ import type { OrganizationMember } from '@/types/organization'
 import { hasOrgPermission } from '@/types/organization'
 import { MemberActionsMenu } from './MemberActionsMenu'
 import type { MemberAction } from './MemberActionsMenu'
-import { InfoPill, SearchField, SectionTitle, SoonButton } from './shared'
+import { InvitationsPanel } from './InvitationsPanel'
+import { InfoPill, SearchField, SectionTitle } from './shared'
 import { UserAvatar } from '@/components/ui/UserAvatar'
 
 const memberName = (member: OrganizationMember) =>
@@ -413,9 +413,22 @@ export const MembersSection = ({
           </>
         )}
 
-        <div className="flex justify-end">
-          <SoonButton iconSrc={circlePlusIcon}>Запросити учасників</SoonButton>
-        </div>
+        {/* Запрошення (право «Керувати учасниками»): кнопка й запрошення без відповіді */}
+        {canRemove && organizationId && (
+          <InvitationsPanel
+            organizationId={organizationId}
+            canAssignRoles={canAssign}
+            assignableRoles={assignableRoles}
+            disabledReason={
+              isBlocked
+                ? 'Організацію заблоковано'
+                : membership?.status !== 'approved'
+                  ? 'Запрошувати можна після підтвердження організації'
+                  : null
+            }
+            onNotice={setNotice}
+          />
+        )}
       </div>
 
       {dialog?.kind === 'role' && (

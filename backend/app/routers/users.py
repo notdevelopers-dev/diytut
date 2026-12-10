@@ -13,6 +13,7 @@ from app.schemas.join_requests import (
     MyProjectRead,
     MyProjectsFilter,
 )
+from app.schemas.organization_invitations import InvitationPage, InvitationRead
 from app.schemas.organizations import OrganizationMembership
 from app.schemas.projects import SHOW_DETAILS
 from app.schemas.users import (
@@ -25,6 +26,7 @@ from app.schemas.users import (
 )
 from app.services.attendances import get_my_hours
 from app.services.feedbacks import list_volunteer_feedbacks
+from app.services.organization_invitations import list_my_invitations
 from app.services.organizations import get_user_memberships
 from app.services.project_join_requests import (
     get_confirmed_hours,
@@ -64,6 +66,22 @@ async def read_my_organizations(
 ) -> list[OrganizationMembership]:
     memberships = await get_user_memberships(db_session, user_id, limit=limit, offset=offset)
     return [OrganizationMembership.from_membership(m) for m in memberships]
+
+
+@router.get("/me/invitations")
+async def read_my_invitations(
+    db_session: DbSessionDep,
+    user_id: CurrentUserId,
+    # Лише запрошення до цієї організації: сторінка організації показує, чи запрошено
+    organization_id: Annotated[int | None, Query(gt=0, le=MAX_BIGINT)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
+) -> InvitationPage:
+    """Запрошення до організацій, на які користувач ще не відповів, нові першими."""
+    invitations, total = await list_my_invitations(
+        db_session, user_id, organization_id=organization_id, limit=limit, offset=offset
+    )
+    return InvitationPage(items=[InvitationRead.of(item) for item in invitations], total=total)
 
 
 @router.get("/me/hours")

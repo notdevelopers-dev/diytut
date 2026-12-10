@@ -6,10 +6,12 @@ import { useAuth } from '@/features/auth/hooks'
 import { useCities } from '@/features/cities/hooks'
 import { JoinButton } from '@/features/organizations/components/JoinButton'
 import type { JoinState } from '@/features/organizations/components/JoinButton'
+import { InvitationBanner } from '@/features/organizations/components/InvitationBanner'
 import { JoinRequestModal } from '@/features/organizations/components/JoinRequestModal'
 import { OrganizationReviews } from '@/features/organizations/components/OrganizationReviews'
 import {
   useCreateJoinRequest,
+  useMyInvitation,
   useMyJoinRequest,
   useMyOrganizations,
   useOrganization,
@@ -61,6 +63,15 @@ export const OrganizationViewPage = () => {
         memberships !== undefined &&
         !isMember,
     )
+  // Запрошення від організації (сюди веде сповіщення про нього): замість кнопки вступу
+  const { data: invitation } = useMyInvitation(
+    organizationId,
+    canHaveRequests &&
+      Boolean(organization) &&
+      memberships !== undefined &&
+      !isMember,
+  )
+  const pendingInvitation = canHaveRequests && !isMember ? invitation : null
   const createJoinRequest = useCreateJoinRequest(organizationId)
   const projectJoinStatuses = useMyProjectRequestStatuses(
     organization?.projects.map((project) => project.id) ?? [],
@@ -219,12 +230,16 @@ export const OrganizationViewPage = () => {
           </div>
         </div>
 
+        {pendingInvitation && (
+          <InvitationBanner invitation={pendingInvitation} />
+        )}
+
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-8">
           <div className="flex flex-col gap-3 sm:w-[192px] sm:shrink-0">
             <p className="rounded-[5px] border border-[#DCECFF] px-2 text-center text-[11px] text-black">
               {cityName ?? 'Місто не вказано'}
             </p>
-            <div className="hidden sm:block">
+            <div className={pendingInvitation ? 'hidden' : 'hidden sm:block'}>
               <JoinButton
                 state={joinState}
                 isLoading={isJoinStateLoading}
@@ -242,7 +257,7 @@ export const OrganizationViewPage = () => {
           </p>
 
           {/* На мобільному кнопка під описом, праворуч — як у макеті */}
-          <div className="self-end sm:hidden">
+          <div className={pendingInvitation ? 'hidden' : 'self-end sm:hidden'}>
             <JoinButton
               state={joinState}
               isLoading={isJoinStateLoading}

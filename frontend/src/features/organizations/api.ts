@@ -3,6 +3,7 @@ import { getErrorStatus } from '@/lib/errors'
 import type { Page } from '@/types/common'
 import type { Project, ProjectStatus } from '@/types/project'
 import type {
+  OrganizationInvitation,
   JoinRequest,
   IgnoredUser,
   JoinRequestDecision,
@@ -397,4 +398,62 @@ export const deleteOrganization = async (
   organizationId: number,
 ): Promise<void> => {
   await apiClient.delete(`/organizations/${organizationId}`)
+}
+
+export const ORGANIZATION_INVITATIONS_PAGE_SIZE = 20
+
+/** Запросити зареєстрованого користувача за поштою чи нікнеймом; без roleId — «Учасник» */
+export const createOrganizationInvitation = async (
+  organizationId: number,
+  login: string,
+  roleId: number | null,
+): Promise<OrganizationInvitation> => {
+  const { data } = await apiClient.post<OrganizationInvitation>(
+    `/organizations/${organizationId}/invitations`,
+    { login, ...(roleId !== null ? { role_id: roleId } : {}) },
+  )
+  return data
+}
+
+/** Запрошення організації, на які ще не відповіли (право manage_members) */
+export const fetchOrganizationInvitations = async (
+  organizationId: number,
+  offset: number,
+): Promise<Page<OrganizationInvitation>> => {
+  const { data } = await apiClient.get<Page<OrganizationInvitation>>(
+    `/organizations/${organizationId}/invitations`,
+    { params: { limit: ORGANIZATION_INVITATIONS_PAGE_SIZE, offset } },
+  )
+  return data
+}
+
+export const revokeOrganizationInvitation = async (
+  organizationId: number,
+  invitationId: number,
+): Promise<void> => {
+  await apiClient.delete(
+    `/organizations/${organizationId}/invitations/${invitationId}`,
+  )
+}
+
+/** Запрошення поточного користувача до цієї організації, на яке він ще не відповів */
+export const fetchMyInvitation = async (
+  organizationId: number,
+): Promise<OrganizationInvitation | null> => {
+  const { data } = await apiClient.get<Page<OrganizationInvitation>>(
+    '/users/me/invitations',
+    { params: { organization_id: organizationId, limit: 1 } },
+  )
+  return data.items[0] ?? null
+}
+
+export const answerInvitation = async (
+  invitationId: number,
+  status: 'accepted' | 'declined',
+): Promise<OrganizationInvitation> => {
+  const { data } = await apiClient.patch<OrganizationInvitation>(
+    `/invitations/${invitationId}`,
+    { status },
+  )
+  return data
 }

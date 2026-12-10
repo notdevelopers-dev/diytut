@@ -164,6 +164,16 @@ class ErrorCode(StrEnum):
     NOT_VOLUNTEER_FEEDBACK_VIEWER = "not_volunteer_feedback_viewer"
     NOT_VOLUNTEER_CARD_VIEWER = "not_volunteer_card_viewer"
 
+    # Запрошення до організації
+    INVITATIONS_REQUIRE_APPROVAL = "invitations_require_approval"
+    INVITEE_NOT_FOUND = "invitee_not_found"
+    INVITEE_ALREADY_MEMBER = "invitee_already_member"
+    INVITEE_HAS_JOIN_REQUEST = "invitee_has_join_request"
+    INVITATION_ALREADY_PENDING = "invitation_already_pending"
+    INVITATION_NOT_FOUND = "invitation_not_found"
+    INVITATION_ALREADY_ANSWERED = "invitation_already_answered"
+    INVITATION_PENDING = "invitation_pending"
+
 
 def api_error(
     status_code: int,
@@ -1040,4 +1050,76 @@ def not_volunteer_card_viewer() -> HTTPException:
         status.HTTP_403_FORBIDDEN,
         ErrorCode.NOT_VOLUNTEER_CARD_VIEWER,
         "You do not have permission to view this volunteer",
+    )
+
+
+# Запрошення до організації
+
+
+def invitations_require_approval() -> HTTPException:
+    # Поки організацію не схвалено, вона невидима для волонтерів, і вступити до неї не можна
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.INVITATIONS_REQUIRE_APPROVAL,
+        "Only approved organizations can invite members",
+    )
+
+
+def invitee_not_found() -> HTTPException:
+    return field_error(
+        status.HTTP_404_NOT_FOUND,
+        "login",
+        ErrorCode.INVITEE_NOT_FOUND,
+        "No registered user with this email or nickname",
+    )
+
+
+def invitee_already_member() -> HTTPException:
+    return field_error(
+        status.HTTP_409_CONFLICT,
+        "login",
+        ErrorCode.INVITEE_ALREADY_MEMBER,
+        "User is already a member of this organization",
+    )
+
+
+def invitee_has_join_request() -> HTTPException:
+    # Заявку на вступ розглядають, а не дублюють запрошенням
+    return field_error(
+        status.HTTP_409_CONFLICT,
+        "login",
+        ErrorCode.INVITEE_HAS_JOIN_REQUEST,
+        "User has a pending request to join this organization",
+    )
+
+
+def invitation_already_pending() -> HTTPException:
+    return field_error(
+        status.HTTP_409_CONFLICT,
+        "login",
+        ErrorCode.INVITATION_ALREADY_PENDING,
+        "User already has a pending invitation to this organization",
+    )
+
+
+def invitation_not_found() -> HTTPException:
+    return api_error(
+        status.HTTP_404_NOT_FOUND, ErrorCode.INVITATION_NOT_FOUND, "Invitation not found"
+    )
+
+
+def invitation_already_answered() -> HTTPException:
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.INVITATION_ALREADY_ANSWERED,
+        "Invitation has already been answered or revoked",
+    )
+
+
+def invitation_pending() -> HTTPException:
+    # Замість заявки на вступ досить прийняти запрошення
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.INVITATION_PENDING,
+        "You already have a pending invitation to this organization",
     )

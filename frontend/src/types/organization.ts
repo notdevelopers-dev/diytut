@@ -140,6 +140,20 @@ export const hasOrgPermission = (
   permission: OrgPermission,
 ) => Boolean(membership?.permissions.includes(permission))
 
+/** Запрошення до організації (app.schemas.organization_invitations.InvitationRead) */
+export interface OrganizationInvitation {
+  id: number
+  organization: { id: number; name: string }
+  /** Кого запрошено: без контактів, як і в складі організації */
+  user: OrganizationMember['user']
+  /** Роль, яку запрошений отримає; `null` — базова «Учасник» */
+  role_id: number | null
+  role_name: string | null
+  status: 'pending' | 'accepted' | 'declined' | 'revoked'
+  created_at: string
+  responded_at: string | null
+}
+
 /** Роль у GET /api/organizations/{id}/roles (OrganizationRoleRead) */
 export interface OrganizationRole {
   id: number

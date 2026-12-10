@@ -11,10 +11,17 @@ import type { OrganizationRoleInput } from './api'
 import { uniqueBy } from '@/lib/unique'
 import type {
   JoinRequestDecision,
+  OrganizationInvitation,
   OrganizationJoinRequest,
 } from '@/types/organization'
 import type { ProjectStatus } from '@/types/project'
 import {
+  answerInvitation,
+  createOrganizationInvitation,
+  fetchMyInvitation,
+  fetchOrganizationInvitations,
+  ORGANIZATION_INVITATIONS_PAGE_SIZE,
+  revokeOrganizationInvitation,
   assignMemberRole,
   createJoinRequest,
   createOrganizationRole,
@@ -419,3 +426,71 @@ export const useMyOrganizationProjects = (
       total: data.pages.at(-1)?.total ?? 0,
     }),
   })
+
+/** Запрошення організації, на які ще не відповіли, з «Показати ще»; лише з manage_members */
+export const useOrganizationInvitations = (
+  organizationId: number | undefined,
+  enabled: boolean,
+) =>
+  useInfiniteQuery({
+    queryKey: ['organizations', 'invitations', organizationId],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      fetchOrganizationInvitations(organizationId!, pageParam),
+    getNextPageParam: (lastPage, _pages, lastOffset) =>
+      lastOffset + ORGANIZATION_INVITATIONS_PAGE_SIZE < lastPage.total
+        ? lastOffset + ORGANIZATION_INVITATIONS_PAGE_SIZE
+        : undefined,
+    enabled: Boolean(organizationId) && enabled,
+    meta: USER_SCOPED_META,
+    select: (data) => ({
+      items: uniqueBy(
+        data.pages.flatMap((page) => page.items),
+        (invitation) => invitation.id,
+      ),
+      total: data.pages.at(-1)?.total ?? 0,
+    }),
+  })
+
+export const useCreateOrganizationInvitation = (organizationId: number) =>
+  useOrganizationMutation(
+    ({ login, roleId }: { login: string; roleId: number | null }) =>
+      createOrganizationInvitation(organizationId, login, roleId),
+  )
+
+export const useRevokeOrganizationInvitation = (organizationId: number) =>
+  useOrganizationMutation((invitationId: number) =>
+    revokeOrganizationInvitation(organizationId, invitationId),
+  )
+
+/** Чи запросила організація поточного користувача (запрошення без відповіді або null) */
+export const useMyInvitation = (organizationId: number, enabled: boolean) =>
+  useQuery({
+    queryKey: ['organizations', 'my-invitation', organizationId],
+    queryFn: () => fetchMyInvitation(organizationId),
+    enabled,
+    meta: USER_SCOPED_META,
+  })
+
+/**
+ * Прийняти чи відхилити запрошення. Прийняття додає членство, тож оновлюємо дані
+ * організацій і /auth/me (з них береться активна організація). onAnswered — у самій
+ * мутації, а не в mutate: після прийняття банер запрошення зникає раніше, ніж
+ * спрацювали б колбеки mutate
+ */
+export const useAnswerInvitation = (
+  onAnswered: (invitation: OrganizationInvitation) => void,
+) => {
+  const invalidate = useInvalidateOrganizationData()
+  return useMutation({
+    mutationFn: ({
+      invitationId,
+      status,
+    }: {
+      invitationId: number
+      status: 'accepted' | 'declined'
+    }) => answerInvitation(invitationId, status),
+    onSuccess: onAnswered,
+    onSettled: invalidate,
+  })
+}

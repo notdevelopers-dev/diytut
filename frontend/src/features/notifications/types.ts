@@ -26,6 +26,9 @@ export const NOTIFICATION_TYPES = [
   'project_unhidden',
   'project_deleted',
   'project_photo_removed',
+  'organization_invitation_received',
+  'organization_invitation_accepted',
+  'organization_invitation_declined',
 ] as const
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
@@ -35,6 +38,10 @@ export interface NotificationPayload {
   organization_id: number | null
   project_id: number | null
   join_request_id: number | null
+  /** Запрошення до організації (organization_invitation_*) */
+  invitation_id: number | null
+  /** Кого запрошено (у відповідях на запрошення) */
+  user_id: number | null
   /** Причина чи коментар адміністратора платформи (є й у message) */
   reason: string | null
 }

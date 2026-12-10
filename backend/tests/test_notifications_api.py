@@ -200,6 +200,8 @@ def test_list_returns_own_notifications_newest_first(client, db, user_id, other_
         "organization_id": None,
         "project_id": None,
         "join_request_id": None,
+        "invitation_id": None,
+        "user_id": None,
         "reason": None,
     }
     assert body[0]["type"] == "join_request_accepted"

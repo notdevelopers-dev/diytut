@@ -288,6 +288,21 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
   // волонтера бекенд відповідає так само, тож текст не каже, чи він існує
   not_volunteer_card_viewer: 'Картка цього волонтера вам недоступна',
   not_volunteer_feedback_viewer: 'Відгуки про цього волонтера вам недоступні',
+
+  // Запрошення до організації
+  invitations_require_approval:
+    'Запрошувати учасників можна після підтвердження організації',
+  invitee_not_found:
+    'Немає зареєстрованого користувача з такою поштою чи нікнеймом',
+  invitee_already_member: 'Цей користувач уже учасник організації',
+  invitee_has_join_request:
+    'Цей користувач уже подав заявку на вступ: розгляньте її у вхідних запитах',
+  invitation_already_pending: 'Цього користувача вже запрошено',
+  invitation_not_found: 'Запрошення не знайдено',
+  invitation_already_answered:
+    'На запрошення вже відповіли або його відкликали. Оновіть сторінку',
+  invitation_pending:
+    'Організація вже запросила вас: прийміть запрошення на її сторінці',
 }
 
 /**
