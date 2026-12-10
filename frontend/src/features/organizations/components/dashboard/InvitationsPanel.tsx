@@ -239,7 +239,7 @@ export const InvitationsPanel = ({
           disabled={Boolean(disabledReason)}
           title={disabledReason ?? undefined}
           data-testid="invite-members"
-          className="flex h-8 w-fit cursor-pointer items-center gap-2 rounded-[5px] bg-main px-3 text-base text-black transition hover:bg-main-hover disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex h-8 w-fit cursor-pointer items-center gap-2 rounded-[5px] bg-[#DCECFF] px-3 text-base text-black transition hover:bg-[#C9E0FB] disabled:cursor-not-allowed disabled:opacity-70"
         >
           <img src={circlePlusIcon} alt="" width={19} height={19} />
           Запросити учасників
