@@ -118,7 +118,7 @@ class OrganizationJoinRequestsFilter(enum.StrEnum):
 
 
 class JoinRequestsSort(enum.StrEnum):
-    """Порядок заявок за датою подачі."""
+    """Порядок заявок: розглянутих — за датою рішення, решти — за датою подачі."""
 
     newest = enum.auto()
     oldest = enum.auto()

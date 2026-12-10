@@ -324,14 +324,15 @@ export interface IncomingJoinRequestsParams {
 /**
  * Заявки на вступ до організації для кабінету (доступно з правом review_requests):
  * сторінка під фільтром, total для пагінації й лічильники вкладок. Фільтр, пошук і
- * пагінація — на бекенді. organization_id — бо користувач може бути в кількох організаціях.
+ * пагінація — на бекенді. Розглянуті заявки впорядковані за датою рішення, решта — за
+ * датою подачі. organization_id — бо користувач може бути в кількох організаціях.
  */
 export const fetchIncomingJoinRequests = async (
   organizationId: number,
   { status, search, sort, offset }: IncomingJoinRequestsParams,
 ): Promise<OrganizationJoinRequestPage> => {
   const { data } = await apiClient.get<OrganizationJoinRequestPage>(
-    '/organizations/me/join-requests',
+    '/organizations/me/join-requests/page',
     {
       params: {
         organization_id: organizationId,

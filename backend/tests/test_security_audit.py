@@ -146,6 +146,7 @@ def _make_project(
         ("patch", "/api/organizations/me", {}),
         ("get", "/api/organizations/me/projects", None),
         ("get", "/api/organizations/me/join-requests", None),
+        ("get", "/api/organizations/me/join-requests/page", None),
         ("get", "/api/organizations/me/ignored-users", None),
         ("delete", "/api/organizations/me/ignored-users/1", None),
         ("post", "/api/organizations/1/join-requests", {}),

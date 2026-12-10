@@ -214,11 +214,18 @@ async def list_organization_requests(
     else:
         total = sum(counts.get(value, 0) for value in FILTER_STATUSES[status])
 
-    # Черга на розгляд за замовчуванням — давніші спершу, щоб ніхто не чекав вічно
+    # Розглянуті — за датою рішення, щоб щойно схвалена давня заявка була на початку
+    # «нових»; решта — за датою подачі (черга на розгляд за замовчуванням давніші спершу,
+    # щоб ніхто не чекав вічно)
+    column = (
+        JoinRequest.reviewed_at
+        if status == OrganizationJoinRequestsFilter.processed
+        else JoinRequest.created_at
+    )
     order = (
-        (JoinRequest.created_at.desc(), JoinRequest.id.desc())
+        (column.desc().nulls_last(), JoinRequest.id.desc())
         if sort == JoinRequestsSort.newest
-        else (JoinRequest.created_at, JoinRequest.id)
+        else (column.asc().nulls_last(), JoinRequest.id)
     )
     items = await db_session.scalars(
         query.options(

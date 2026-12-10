@@ -6,6 +6,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { AUTH_ME_QUERY_KEY } from '@/features/auth/hooks'
+import type { User } from '@/features/auth/types'
 import { getErrorStatus } from '@/lib/errors'
 import { USER_SCOPED_META } from '@/lib/query-client'
 import type {
@@ -393,8 +394,11 @@ export const useIncomingJoinRequests = (
     // Заявки бачать лише власник і адміністратори: після виходу прибираємо з кешу
     meta: USER_SCOPED_META,
     enabled: enabled && Boolean(organizationId),
-    // Під час перемикання вкладок, пошуку й сторінок таблиця не блимає порожнечею
-    placeholderData: keepPreviousData,
+    // Під час перемикання вкладок, пошуку й сторінок таблиця не блимає порожнечею. Але
+    // лише в межах однієї організації: заявки попередньої з активними кнопками рішення
+    // не показуємо
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === organizationId ? previous : undefined,
     // Учаснику без прав бекенд відповідає 403 — повторювати немає сенсу
     retry: false,
   })
@@ -410,6 +414,16 @@ export const useReviewJoinRequest = (organizationId: number | undefined) => {
     mutationFn: ({ id, status }: { id: number; status: JoinRequestDecision }) =>
       reviewJoinRequest(id, status),
     onSuccess: (reviewed) => {
+      // Поки списки оновлюються з бекенду: новий статус, рецензент — поточний користувач,
+      // заявка переходить із «На розгляді» до «Опрацьованих» у лічильниках
+      const me = queryClient.getQueryData<User | null>(AUTH_ME_QUERY_KEY)
+      const reviewer = me?.id
+        ? {
+            id: Number(me.id),
+            first_name: me.firstName ?? null,
+            last_name: me.lastName ?? '',
+          }
+        : null
       queryClient.setQueriesData<OrganizationJoinRequestPage>(
         { queryKey: incomingRequestsKey(organizationId) },
         (old) =>
@@ -421,9 +435,14 @@ export const useReviewJoinRequest = (organizationId: number | undefined) => {
                     ...r,
                     status: reviewed.status,
                     reviewed_at: reviewed.reviewed_at,
+                    reviewer,
                   }
                 : r,
             ),
+            counts: {
+              pending: Math.max(0, old.counts.pending - 1),
+              processed: old.counts.processed + 1,
+            },
           },
       )
     },

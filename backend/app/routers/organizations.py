@@ -156,8 +156,37 @@ async def list_my_organization_projects(
     )
 
 
-@router.get("/me/join-requests")
+@router.get("/me/join-requests", deprecated=True)
 async def list_my_organization_join_requests(
+    db_session: DbSessionDep,
+    user_id: CurrentUserId,
+    organization_id: OwnOrganizationId = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
+) -> list[OrganizationJoinRequestRead]:
+    """Застарілий: лише заявки на розгляді, масивом. Лишається для вкладок, відкритих зі
+    старим фронтендом до деплою; кабінет тепер читає /me/join-requests/page."""
+    membership = await service.require_permission(
+        db_session,
+        user_id,
+        organization_id,
+        OrgPermissionEnum.review_requests,
+        errors.not_join_request_reviewer,
+    )
+    join_requests, _, _ = await join_requests_service.list_organization_requests(
+        db_session,
+        membership.organization_id,
+        status=OrganizationJoinRequestsFilter.pending,
+        search=None,
+        sort=JoinRequestsSort.oldest,
+        limit=limit,
+        offset=offset,
+    )
+    return [OrganizationJoinRequestRead.model_validate(request) for request in join_requests]
+
+
+@router.get("/me/join-requests/page")
+async def list_my_organization_join_requests_page(
     db_session: DbSessionDep,
     user_id: CurrentUserId,
     organization_id: OwnOrganizationId = None,

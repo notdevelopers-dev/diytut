@@ -84,15 +84,18 @@ export const RequestsSection = ({
     useState<OrganizationJoinRequest | null>(null)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const review = useReviewJoinRequest(organizationId)
-  const { data, isLoading, isError } = useIncomingJoinRequests(
-    organizationId,
-    { status: tab, search: searchQuery, sort, offset: page * PAGE_SIZE },
-    canReview,
-  )
+  const { data, isLoading, isError, isPlaceholderData } =
+    useIncomingJoinRequests(
+      organizationId,
+      { status: tab, search: searchQuery, sort, offset: page * PAGE_SIZE },
+      canReview,
+    )
   const requests = data?.items ?? []
   const total = data?.total ?? 0
-  const pendingCount = data?.counts.pending ?? 0
-  const processedCount = data?.counts.processed ?? 0
+  // Лічильники лише з відповіді бекенду: без неї (завантаження, помилка) не показуємо нулі
+  const counts = data?.counts
+  const pendingCount = counts?.pending ?? 0
+  const processedCount = counts?.processed ?? 0
 
   // Остання сторінка спорожніла (заявки розглянули): переходимо на останню непорожню
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
@@ -160,11 +163,13 @@ export const RequestsSection = ({
         <h1 className="w-fit rounded-[5px] bg-info px-3 py-1 text-3xl font-normal text-black">
           Вхідні запити
         </h1>
-        <p className="text-sm text-black">
-          {pendingCount > 0
-            ? `${pluralRequests(pendingCount)} на ваш розгляд`
-            : 'Нових запитів немає'}
-        </p>
+        {counts && (
+          <p className="text-sm text-black">
+            {pendingCount > 0
+              ? `${pluralRequests(pendingCount)} на ваш розгляд`
+              : 'Нових запитів немає'}
+          </p>
+        )}
       </div>
 
       {feedback && (
@@ -201,9 +206,11 @@ export const RequestsSection = ({
             }`}
           >
             {t.label}
-            <span className="rounded-[5px] bg-[#DCECFF] px-1.5 text-xs">
-              {t.count}
-            </span>
+            {counts && (
+              <span className="rounded-[5px] bg-[#DCECFF] px-1.5 text-xs">
+                {t.count}
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -247,7 +254,7 @@ export const RequestsSection = ({
           <p className="px-4 py-8 text-center text-sm text-[#8B99AA]">
             Завантаження запитів...
           </p>
-        ) : isError ? (
+        ) : isError && !data ? (
           <p className="px-4 py-8 text-center text-sm text-red-700">
             Не вдалося завантажити запити
           </p>
@@ -256,7 +263,13 @@ export const RequestsSection = ({
             {searchQuery ? 'Нічого не знайдено' : EMPTY_TEXTS[tab]}
           </p>
         ) : (
-          <ul className="divide-y divide-[#DCECFF]">
+          // Поки вантажиться інша сторінка, вкладка чи пошук — попередні рядки приглушені
+          <ul
+            aria-busy={isPlaceholderData}
+            className={`divide-y divide-[#DCECFF] transition-opacity ${
+              isPlaceholderData ? 'opacity-50' : ''
+            }`}
+          >
             {requests.map((r) => (
               <JoinRequestCard
                 key={r.id}
@@ -278,9 +291,11 @@ export const RequestsSection = ({
 
         <div className="flex items-center justify-between gap-3 border-t border-[#DCECFF] px-3 py-2 text-xs text-black">
           <span>
-            {total > 0 && requests.length > 0
-              ? `Показано ${page * PAGE_SIZE + 1}–${page * PAGE_SIZE + requests.length} із ${total} запитів`
-              : 'Показано 0 запитів'}
+            {isPlaceholderData
+              ? 'Завантаження…'
+              : total > 0 && requests.length > 0
+                ? `Показано ${page * PAGE_SIZE + 1}–${page * PAGE_SIZE + requests.length} із ${total} запитів`
+                : 'Показано 0 запитів'}
           </span>
           <div className="flex items-center gap-2">
             <button
