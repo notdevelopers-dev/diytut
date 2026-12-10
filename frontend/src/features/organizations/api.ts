@@ -11,7 +11,9 @@ import type {
   OrganizationFeedbackPage,
   OrganizationListItem,
   OrganizationMember,
-  OrganizationJoinRequest,
+  OrganizationJoinRequestPage,
+  OrganizationJoinRequestsFilter,
+  JoinRequestsSort,
   OrganizationRole,
   OrgPermission,
   OrganizationMembership,
@@ -308,22 +310,36 @@ export const createJoinRequest = async (
   return data
 }
 
-/** Максимум заявок за раз (ліміт бекенду) */
-export const INCOMING_REQUESTS_LIMIT = 100
+/** Заявок на сторінці «Вхідних запитів» кабінету */
+export const INCOMING_REQUESTS_PAGE_SIZE = 10
+
+export interface IncomingJoinRequestsParams {
+  status: OrganizationJoinRequestsFilter
+  /** Пошук за ім'ям, нікнеймом волонтера чи текстом заявки; порожній — без пошуку */
+  search: string
+  sort: JoinRequestsSort
+  offset: number
+}
 
 /**
- * Заявки на вступ, що чекають розгляду (лише pending; доступно owner і admin).
- * organization_id — бо користувач може бути в кількох організаціях.
+ * Заявки на вступ до організації для кабінету (доступно з правом review_requests):
+ * сторінка під фільтром, total для пагінації й лічильники вкладок. Фільтр, пошук і
+ * пагінація — на бекенді. organization_id — бо користувач може бути в кількох організаціях.
  */
 export const fetchIncomingJoinRequests = async (
   organizationId: number,
-): Promise<OrganizationJoinRequest[]> => {
-  const { data } = await apiClient.get<OrganizationJoinRequest[]>(
+  { status, search, sort, offset }: IncomingJoinRequestsParams,
+): Promise<OrganizationJoinRequestPage> => {
+  const { data } = await apiClient.get<OrganizationJoinRequestPage>(
     '/organizations/me/join-requests',
     {
       params: {
         organization_id: organizationId,
-        limit: INCOMING_REQUESTS_LIMIT,
+        status,
+        search: search || undefined,
+        sort,
+        limit: INCOMING_REQUESTS_PAGE_SIZE,
+        offset,
       },
     },
   )

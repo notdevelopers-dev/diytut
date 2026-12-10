@@ -105,6 +105,30 @@ export interface OrganizationJoinRequest extends JoinRequest {
     nickname: string | null
     city_id: number | null
   }
+  /** Хто з учасників організації розглянув заявку; null — заявка ще на розгляді */
+  reviewer: {
+    id: number
+    first_name: string | null
+    last_name: string
+  } | null
+}
+
+/**
+ * Які заявки на вступ показати в кабінеті (app.schemas.join_requests.OrganizationJoinRequestsFilter):
+ * на розгляді, розглянуті (схвалені й відхилені) або всі
+ */
+export type OrganizationJoinRequestsFilter = 'pending' | 'processed' | 'all'
+
+/** Порядок заявок за датою подачі (app.schemas.join_requests.JoinRequestsSort) */
+export type JoinRequestsSort = 'newest' | 'oldest'
+
+/** GET /api/organizations/me/join-requests (OrganizationJoinRequestPage) */
+export interface OrganizationJoinRequestPage {
+  items: OrganizationJoinRequest[]
+  /** Скільки заявок під фільтром і пошуком, для пагінації */
+  total: number
+  /** Лічильники вкладок, без урахування фільтра й пошуку */
+  counts: { pending: number; processed: number }
 }
 
 /** Елемент GET /api/users/me/organizations (OrganizationMembership) */

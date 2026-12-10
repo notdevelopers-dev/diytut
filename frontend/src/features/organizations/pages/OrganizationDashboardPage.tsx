@@ -11,6 +11,7 @@ import {
   SectionTitle,
 } from '@/features/organizations/components/dashboard/shared'
 import {
+  DEFAULT_INCOMING_REQUESTS_PARAMS,
   useIncomingJoinRequests,
   useMyOrganization,
   useMyOrganizationProjects,
@@ -128,11 +129,13 @@ export const OrganizationDashboardPage = () => {
   const canReview = hasOrgPermission(membership, 'review_requests')
   const canManageProjects = hasOrgPermission(membership, 'manage_projects')
   const canCancelProjects = hasOrgPermission(membership, 'cancel_projects')
-  const {
-    data: requests = [],
-    isLoading: isRequestsLoading,
-    isError: isRequestsError,
-  } = useIncomingJoinRequests(orgId, canReview)
+  // Лише для бейджа «Вхідних запитів» на вкладці учасників; вкладка запитів вантажить
+  // свої сторінки сама (той самий ключ за замовчуванням — без повторного запиту)
+  const { data: requestsPage } = useIncomingJoinRequests(
+    orgId,
+    DEFAULT_INCOMING_REQUESTS_PARAMS,
+    canReview && tab === 'members',
+  )
 
   const { cities } = useCities()
   const { data: categoryItems = [] } = useCategories()
@@ -241,18 +244,12 @@ export const OrganizationDashboardPage = () => {
         <MembersSection
           organizationId={orgId}
           canReview={canReview}
-          requestsCount={requests.length}
+          requestsCount={requestsPage?.counts.pending ?? 0}
         />
       )}
 
       {tab === 'requests' && (
-        <RequestsSection
-          organizationId={orgId}
-          requests={requests}
-          canReview={canReview}
-          isLoading={isRequestsLoading}
-          isError={isRequestsError}
-        />
+        <RequestsSection organizationId={orgId} canReview={canReview} />
       )}
 
       {tab === 'projects' && (

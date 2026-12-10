@@ -90,10 +90,52 @@ class JoinRequestRead(BaseModel):
     created_at: datetime
 
 
+class JoinRequestReviewer(BaseModel):
+    """Хто з учасників організації розглянув заявку."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    first_name: str | None
+    last_name: str
+
+
 class OrganizationJoinRequestRead(JoinRequestRead):
     """Заявка в кабінеті організації разом із даними волонтера."""
 
     user: JoinRequestApplicant
+    # Лише для розглянутої заявки
+    reviewer: JoinRequestReviewer | None
+
+
+class OrganizationJoinRequestsFilter(enum.StrEnum):
+    """Які заявки на вступ показати в кабінеті організації."""
+
+    pending = enum.auto()
+    # Розглянуті: схвалені й відхилені
+    processed = enum.auto()
+    all = enum.auto()
+
+
+class JoinRequestsSort(enum.StrEnum):
+    """Порядок заявок за датою подачі."""
+
+    newest = enum.auto()
+    oldest = enum.auto()
+
+
+class JoinRequestCounts(BaseModel):
+    """Лічильники вкладок кабінету: без урахування пошуку."""
+
+    pending: int
+    processed: int
+
+
+class OrganizationJoinRequestPage(BaseModel):
+    items: list[OrganizationJoinRequestRead]
+    # Скільки заявок під фільтром і пошуком, для пагінації
+    total: int
+    counts: JoinRequestCounts
 
 
 class JoinRequestReviewRead(JoinRequestRead):

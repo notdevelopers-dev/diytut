@@ -9,6 +9,7 @@ import { AUTH_ME_QUERY_KEY } from '@/features/auth/hooks'
 import { getErrorStatus } from '@/lib/errors'
 import { USER_SCOPED_META } from '@/lib/query-client'
 import type {
+  IncomingJoinRequestsParams,
   OrganizationDraft,
   OrganizationDraftPayload,
   OrganizationRoleInput,
@@ -17,7 +18,7 @@ import { uniqueBy } from '@/lib/unique'
 import type {
   JoinRequestDecision,
   OrganizationInvitation,
-  OrganizationJoinRequest,
+  OrganizationJoinRequestPage,
 } from '@/types/organization'
 import type { ProjectStatus } from '@/types/project'
 import {
@@ -368,34 +369,62 @@ export const useCreateJoinRequest = (organizationId: number) => {
 const incomingRequestsKey = (organizationId: number | undefined) =>
   ['organizations', 'incoming-requests', organizationId] as const
 
-/** Заявки на вступ, що чекають розгляду (кабінет організації) */
+/**
+ * Вигляд «Вхідних запитів» за замовчуванням. З ним же кабінет рахує заявки на розгляді
+ * для бейджа на вкладці учасників: той самий ключ, тож при переході на вкладку запитів
+ * повторного запиту немає.
+ */
+export const DEFAULT_INCOMING_REQUESTS_PARAMS: IncomingJoinRequestsParams = {
+  status: 'all',
+  search: '',
+  sort: 'newest',
+  offset: 0,
+}
+
+/** Заявки на вступ до організації в кабінеті: сторінка, total і лічильники вкладок */
 export const useIncomingJoinRequests = (
   organizationId: number | undefined,
+  params: IncomingJoinRequestsParams,
   enabled: boolean,
 ) =>
   useQuery({
-    queryKey: incomingRequestsKey(organizationId),
-    queryFn: () => fetchIncomingJoinRequests(organizationId as number),
+    queryKey: [...incomingRequestsKey(organizationId), params],
+    queryFn: () => fetchIncomingJoinRequests(organizationId as number, params),
     // Заявки бачать лише власник і адміністратори: після виходу прибираємо з кешу
     meta: USER_SCOPED_META,
     enabled: enabled && Boolean(organizationId),
+    // Під час перемикання вкладок, пошуку й сторінок таблиця не блимає порожнечею
+    placeholderData: keepPreviousData,
     // Учаснику без прав бекенд відповідає 403 — повторювати немає сенсу
     retry: false,
   })
 
 /**
- * Схвалити або відхилити заявку на вступ. Після успіху заявка зникає зі списку
- * (показуємо лише pending), а дані організації оновлюються — у ній новий учасник.
+ * Схвалити або відхилити заявку на вступ. Після успіху заявка одразу показує новий
+ * статус, а списки й лічильники заявок і дані організації (у ній новий учасник)
+ * оновлюються з бекенду.
  */
 export const useReviewJoinRequest = (organizationId: number | undefined) => {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, status }: { id: number; status: JoinRequestDecision }) =>
       reviewJoinRequest(id, status),
-    onSuccess: (_data, { id }) => {
-      queryClient.setQueryData<OrganizationJoinRequest[]>(
-        incomingRequestsKey(organizationId),
-        (old) => old?.filter((r) => r.id !== id),
+    onSuccess: (reviewed) => {
+      queryClient.setQueriesData<OrganizationJoinRequestPage>(
+        { queryKey: incomingRequestsKey(organizationId) },
+        (old) =>
+          old && {
+            ...old,
+            items: old.items.map((r) =>
+              r.id === reviewed.id
+                ? {
+                    ...r,
+                    status: reviewed.status,
+                    reviewed_at: reviewed.reviewed_at,
+                  }
+                : r,
+            ),
+          },
       )
     },
     // І після помилки (заявку вже розглянув інший адмін) — свіжий список із бекенду

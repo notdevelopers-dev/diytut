@@ -384,6 +384,10 @@ def test_my_request_status_requires_auth(client, make_org) -> None:
 # GET /organizations/me/join-requests
 
 
+def review_url(request_id: int) -> str:
+    return f"/api/join-requests/{request_id}"
+
+
 def test_dashboard_lists_pending_requests(client, make_org, make_user, db) -> None:
     org_id, owner_id = make_org()
     other_org, _ = make_org()
@@ -401,15 +405,99 @@ def test_dashboard_lists_pending_requests(client, make_org, make_user, db) -> No
 
     assert response.status_code == 200
     body = response.json()
-    # Лише заявки на розгляді до своєї організації, давніші спершу
-    assert [item["id"] for item in body] == [ids[first], ids[second]]
-    assert body[0]["status"] == "pending"
-    assert body[0]["message"] == f"m{first}"
-    assert set(body[0]["user"]) == {"id", "first_name", "last_name", "nickname", "city_id"}
-    assert body[0]["user"]["id"] == first
+    # Без фільтра — лише заявки на розгляді до своєї організації, давніші спершу
+    items = body["items"]
+    assert [item["id"] for item in items] == [ids[first], ids[second]]
+    assert body["total"] == 2
+    assert body["counts"] == {"pending": 2, "processed": 1}
+    assert items[0]["status"] == "pending"
+    assert items[0]["message"] == f"m{first}"
+    assert items[0]["reviewer"] is None
+    assert set(items[0]["user"]) == {"id", "first_name", "last_name", "nickname", "city_id"}
+    assert items[0]["user"]["id"] == first
     # Контакти волонтера організації до рішення не потрібні
-    assert "email" not in body[0]["user"]
-    assert "phone" not in body[0]["user"]
+    assert "email" not in items[0]["user"]
+    assert "phone" not in items[0]["user"]
+
+
+def test_dashboard_lists_processed_requests(client, make_org, make_user, db) -> None:
+    org_id, owner_id = make_org()
+    admin_id = make_user()
+    add_member(db, org_id, admin_id, OrgMemberRoleEnum.admin)
+    accepted, rejected, pending = (make_user() for _ in range(3))
+    ids = {}
+    for user_id in (accepted, rejected, pending):
+        sign_in(client, user_id)
+        ids[user_id] = client.post(join_url(org_id), json={}).json()["id"]
+    sign_in(client, owner_id)
+    client.patch(review_url(ids[accepted]), json={"status": "accepted"})
+    sign_in(client, admin_id)
+    client.patch(review_url(ids[rejected]), json={"status": "rejected"})
+
+    sign_in(client, owner_id)
+    body = client.get(DASHBOARD_URL, params={"status": "processed"}).json()
+
+    # Розглянуті заявки, давніші спершу, з тим, хто ухвалив рішення
+    items = body["items"]
+    assert [(item["id"], item["status"]) for item in items] == [
+        (ids[accepted], "accepted"),
+        (ids[rejected], "rejected"),
+    ]
+    assert body["total"] == 2
+    assert body["counts"] == {"pending": 1, "processed": 2}
+    assert items[0]["reviewer"] == {"id": owner_id, "first_name": "Тарас", "last_name": "Шевченко"}
+    assert items[1]["reviewer"]["id"] == admin_id
+    assert items[0]["reviewed_at"] is not None
+
+
+def test_dashboard_lists_all_requests_newest_first(client, make_org, make_user) -> None:
+    org_id, owner_id = make_org()
+    created = []
+    for _ in range(3):
+        sign_in(client, make_user())
+        created.append(client.post(join_url(org_id), json={}).json()["id"])
+    sign_in(client, owner_id)
+    client.patch(review_url(created[0]), json={"status": "rejected"})
+
+    body = client.get(DASHBOARD_URL, params={"status": "all", "sort": "newest"}).json()
+
+    assert [item["id"] for item in body["items"]] == created[::-1]
+    assert body["total"] == 3
+    assert body["counts"] == {"pending": 2, "processed": 1}
+
+
+def test_dashboard_search(client, make_org, make_user, db) -> None:
+    org_id, owner_id = make_org()
+    by_name, by_message, other = (make_user() for _ in range(3))
+
+    async def rename(session) -> None:
+        user = await session.get(User, by_name)
+        user.last_name = "Коваль_100%"
+
+    db(rename)
+    ids = {}
+    for user_id, message in ((by_name, None), (by_message, "Рекомендує пан КОВАЛЬ"), (other, "")):
+        sign_in(client, user_id)
+        ids[user_id] = client.post(join_url(org_id), json={"message": message}).json()["id"]
+
+    sign_in(client, owner_id)
+    found = client.get(DASHBOARD_URL, params={"search": " коваль "}).json()
+    literal = client.get(DASHBOARD_URL, params={"search": "_100%"}).json()
+
+    # Без урахування регістру, за прізвищем і текстом заявки; лічильники вкладок — без пошуку
+    assert [item["id"] for item in found["items"]] == [ids[by_name], ids[by_message]]
+    assert found["total"] == 2
+    assert found["counts"] == {"pending": 3, "processed": 0}
+    # % і _ шукаються буквально
+    assert [item["id"] for item in literal["items"]] == [ids[by_name]]
+
+
+@pytest.mark.parametrize("params", [{"status": "cancelled"}, {"sort": "random"}])
+def test_dashboard_filter_validation(client, make_org, params) -> None:
+    _, owner_id = make_org()
+    sign_in(client, owner_id)
+
+    assert client.get(DASHBOARD_URL, params=params).status_code == 422
 
 
 def test_dashboard_pagination(client, make_org, make_user) -> None:
@@ -422,7 +510,9 @@ def test_dashboard_pagination(client, make_org, make_user) -> None:
     sign_in(client, owner_id)
     page = client.get(DASHBOARD_URL, params={"limit": 2, "offset": 1}).json()
 
-    assert [item["id"] for item in page] == created[1:]
+    assert [item["id"] for item in page["items"]] == created[1:]
+    # total — усі заявки під фільтром, а не лише на сторінці
+    assert page["total"] == 3
 
 
 @pytest.mark.parametrize("params", [{"limit": 0}, {"limit": 101}, {"offset": -1}])
@@ -440,7 +530,7 @@ def test_dashboard_empty(client, make_org) -> None:
     response = client.get(DASHBOARD_URL)
 
     assert response.status_code == 200
-    assert response.json() == []
+    assert response.json() == {"items": [], "total": 0, "counts": {"pending": 0, "processed": 0}}
 
 
 def test_dashboard_admin_can_view(client, make_org, make_user, db) -> None:
@@ -477,8 +567,8 @@ def test_dashboard_selects_organization(client, make_org, make_user, db) -> None
     second_page = client.get(DASHBOARD_URL, params={"organization_id": second_org}).json()
 
     # Без параметра — організація за замовчуванням (найдавніша)
-    assert [item["organization_id"] for item in default_page] == [default_org]
-    assert [item["organization_id"] for item in second_page] == [second_org]
+    assert [item["organization_id"] for item in default_page["items"]] == [default_org]
+    assert [item["organization_id"] for item in second_page["items"]] == [second_org]
 
 
 def test_dashboard_role_checked_in_selected_organization(client, make_org, db) -> None:

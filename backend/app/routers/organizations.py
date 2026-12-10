@@ -11,7 +11,10 @@ from app.schemas.join_requests import (
     IgnoredUserRead,
     JoinRequestCreate,
     JoinRequestRead,
+    JoinRequestsSort,
+    OrganizationJoinRequestPage,
     OrganizationJoinRequestRead,
+    OrganizationJoinRequestsFilter,
 )
 from app.schemas.organizations import (
     OrganizationCreate,
@@ -158,9 +161,14 @@ async def list_my_organization_join_requests(
     db_session: DbSessionDep,
     user_id: CurrentUserId,
     organization_id: OwnOrganizationId = None,
+    # pending — черга на розгляд, processed — схвалені й відхилені, all — усі
+    status: OrganizationJoinRequestsFilter = OrganizationJoinRequestsFilter.pending,
+    # Пошук за ім'ям, прізвищем, нікнеймом волонтера чи текстом заявки
+    search: SearchQuery = None,
+    sort: JoinRequestsSort = JoinRequestsSort.oldest,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
-) -> list[OrganizationJoinRequestRead]:
+) -> OrganizationJoinRequestPage:
     membership = await service.require_permission(
         db_session,
         user_id,
@@ -168,10 +176,20 @@ async def list_my_organization_join_requests(
         OrgPermissionEnum.review_requests,
         errors.not_join_request_reviewer,
     )
-    join_requests = await join_requests_service.list_pending_requests(
-        db_session, membership.organization_id, limit=limit, offset=offset
+    join_requests, total, counts = await join_requests_service.list_organization_requests(
+        db_session,
+        membership.organization_id,
+        status=status,
+        search=search,
+        sort=sort,
+        limit=limit,
+        offset=offset,
     )
-    return [OrganizationJoinRequestRead.model_validate(request) for request in join_requests]
+    return OrganizationJoinRequestPage(
+        items=[OrganizationJoinRequestRead.model_validate(request) for request in join_requests],
+        total=total,
+        counts=counts,
+    )
 
 
 @router.get("/me/ignored-users")

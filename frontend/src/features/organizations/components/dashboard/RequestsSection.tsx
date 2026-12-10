@@ -1,27 +1,37 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useCities } from '@/features/cities/hooks'
-import { useReviewJoinRequest } from '@/features/organizations/hooks'
+import { INCOMING_REQUESTS_PAGE_SIZE as PAGE_SIZE } from '@/features/organizations/api'
+import {
+  DEFAULT_INCOMING_REQUESTS_PARAMS,
+  useIncomingJoinRequests,
+  useReviewJoinRequest,
+} from '@/features/organizations/hooks'
+import { useDebounce } from '@/hooks/useDebounce'
 import { getApiErrorMessage } from '@/lib/errors'
 import { pluralUk } from '@/lib/plural'
 import type {
   JoinRequestDecision,
+  JoinRequestsSort,
   OrganizationJoinRequest,
+  OrganizationJoinRequestsFilter,
 } from '@/types/organization'
 import { ConfirmRejectDialog } from './ConfirmRejectDialog'
 import { applicantName, JOIN_REQUEST_GRID } from './format'
 import { JoinRequestCard } from './JoinRequestCard'
 import { EmptyState, SearchField } from './shared'
 
-type Tab = 'all' | 'pending' | 'processed'
-type Sort = 'newest' | 'oldest'
-
-const PAGE_SIZE = 10
-
 /** «1 новий запит», «2 нові запити», «5 нових запитів» */
 const pluralRequests = (n: number) =>
   `${n} ${pluralUk(n, 'новий запит чекає', 'нові запити чекають', 'нових запитів чекають')}`
 
 type Feedback = { tone: 'success' | 'error'; text: string }
+
+/** Порожня вкладка без пошуку */
+const EMPTY_TEXTS: Record<OrganizationJoinRequestsFilter, string> = {
+  all: 'Запитів на вступ поки немає',
+  pending: 'Нових запитів немає',
+  processed: 'Опрацьованих запитів поки немає',
+}
 
 /** Пояснення відмов бекенду на рішення щодо запиту на вступ (PATCH /api/join-requests/{id}) */
 const reviewErrorText = (err: unknown): string =>
@@ -42,38 +52,51 @@ const reviewErrorText = (err: unknown): string =>
   })
 
 /**
- * Вхідні запити за макетом Figma «Сповіщення організації»: вкладки, пошук,
- * сортування й таблиця заявок. Бекенд віддає лише заявки на розгляді, тож
- * «Опрацьовані» поки порожні. «Схвалити» додає волонтера до організації,
- * «Відхилити» — після підтвердження; розглянута заявка зникає зі списку (FE-203).
+ * Вхідні запити за макетом Figma «Сповіщення організації»: вкладки «Усі», «На розгляді»
+ * й «Опрацьовані» (схвалені й відхилені), пошук, сортування й таблиця заявок. Фільтр,
+ * пошук і пагінація — на бекенді, по сторінці за запит. «Схвалити» додає волонтера до
+ * організації, «Відхилити» — після підтвердження; розглянута заявка одразу показує
+ * новий статус і переходить до «Опрацьованих».
  */
 export const RequestsSection = ({
   organizationId,
-  requests,
   canReview,
-  isLoading,
-  isError,
 }: {
   organizationId: number | undefined
-  requests: OrganizationJoinRequest[]
   canReview: boolean
-  isLoading: boolean
-  isError: boolean
 }) => {
   const { cities } = useCities()
   const cityNames = useMemo(
     () => new Map(cities.map((c) => [c.id, c.name])),
     [cities],
   )
-  const [tab, setTab] = useState<Tab>('all')
+  const [tab, setTab] = useState<OrganizationJoinRequestsFilter>(
+    DEFAULT_INCOMING_REQUESTS_PARAMS.status,
+  )
   const [search, setSearch] = useState('')
-  const [sort, setSort] = useState<Sort>('newest')
+  const searchQuery = useDebounce(search.trim(), 300)
+  const [sort, setSort] = useState<JoinRequestsSort>(
+    DEFAULT_INCOMING_REQUESTS_PARAMS.sort,
+  )
   const [page, setPage] = useState(0)
   const [openId, setOpenId] = useState<number | null>(null)
   const [rejectTarget, setRejectTarget] =
     useState<OrganizationJoinRequest | null>(null)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const review = useReviewJoinRequest(organizationId)
+  const { data, isLoading, isError } = useIncomingJoinRequests(
+    organizationId,
+    { status: tab, search: searchQuery, sort, offset: page * PAGE_SIZE },
+    canReview,
+  )
+  const requests = data?.items ?? []
+  const total = data?.total ?? 0
+  const pendingCount = data?.counts.pending ?? 0
+  const processedCount = data?.counts.processed ?? 0
+
+  // Остання сторінка спорожніла (заявки розглянули): переходимо на останню непорожню
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  if (data && page >= pageCount) setPage(pageCount - 1)
 
   const decide = (
     request: OrganizationJoinRequest,
@@ -107,34 +130,14 @@ export const RequestsSection = ({
       ? review.variables.status
       : null
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    const list = requests.filter(
-      (r) =>
-        tab !== 'processed' &&
-        (!q ||
-          applicantName(r).toLowerCase().includes(q) ||
-          (r.user.nickname ?? '').toLowerCase().includes(q) ||
-          (r.message ?? '').toLowerCase().includes(q)),
-    )
-    return [...list].sort((a, b) =>
-      sort === 'newest'
-        ? b.created_at.localeCompare(a.created_at)
-        : a.created_at.localeCompare(b.created_at),
-    )
-  }, [requests, tab, search, sort])
-
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-  const currentPage = Math.min(page, pageCount - 1)
-  const visible = filtered.slice(
-    currentPage * PAGE_SIZE,
-    (currentPage + 1) * PAGE_SIZE,
-  )
-
-  const tabs: { id: Tab; label: string; count: number }[] = [
-    { id: 'all', label: 'Усі', count: requests.length },
-    { id: 'pending', label: 'На розгляді', count: requests.length },
-    { id: 'processed', label: 'Опрацьовані', count: 0 },
+  const tabs: {
+    id: OrganizationJoinRequestsFilter
+    label: string
+    count: number
+  }[] = [
+    { id: 'all', label: 'Усі', count: pendingCount + processedCount },
+    { id: 'pending', label: 'На розгляді', count: pendingCount },
+    { id: 'processed', label: 'Опрацьовані', count: processedCount },
   ]
 
   if (!canReview) {
@@ -158,8 +161,8 @@ export const RequestsSection = ({
           Вхідні запити
         </h1>
         <p className="text-sm text-black">
-          {requests.length > 0
-            ? `${pluralRequests(requests.length)} на ваш розгляд`
+          {pendingCount > 0
+            ? `${pluralRequests(pendingCount)} на ваш розгляд`
             : 'Нових запитів немає'}
         </p>
       </div>
@@ -216,7 +219,10 @@ export const RequestsSection = ({
         />
         <select
           value={sort}
-          onChange={(e) => setSort(e.target.value as Sort)}
+          onChange={(e) => {
+            setSort(e.target.value as JoinRequestsSort)
+            setPage(0)
+          }}
           aria-label="Сортування"
           className="h-8 rounded-[5px] border border-main bg-[#DCECFF] px-3 text-sm text-black focus:ring-2 focus:ring-main/40 focus:outline-none sm:w-[205px]"
         >
@@ -245,17 +251,13 @@ export const RequestsSection = ({
           <p className="px-4 py-8 text-center text-sm text-red-700">
             Не вдалося завантажити запити
           </p>
-        ) : visible.length === 0 ? (
+        ) : requests.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-[#8B99AA]">
-            {tab === 'processed'
-              ? 'Опрацьовані запити з’являться тут незабаром'
-              : search.trim()
-                ? 'Нічого не знайдено'
-                : 'Запитів на вступ поки немає'}
+            {searchQuery ? 'Нічого не знайдено' : EMPTY_TEXTS[tab]}
           </p>
         ) : (
           <ul className="divide-y divide-[#DCECFF]">
-            {visible.map((r) => (
+            {requests.map((r) => (
               <JoinRequestCard
                 key={r.id}
                 request={r}
@@ -276,27 +278,27 @@ export const RequestsSection = ({
 
         <div className="flex items-center justify-between gap-3 border-t border-[#DCECFF] px-3 py-2 text-xs text-black">
           <span>
-            {filtered.length > 0
-              ? `Показано ${currentPage * PAGE_SIZE + 1}–${currentPage * PAGE_SIZE + visible.length} із ${filtered.length} запитів`
+            {total > 0 && requests.length > 0
+              ? `Показано ${page * PAGE_SIZE + 1}–${page * PAGE_SIZE + requests.length} із ${total} запитів`
               : 'Показано 0 запитів'}
           </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setPage(currentPage - 1)}
-              disabled={currentPage === 0}
+              onClick={() => setPage(page - 1)}
+              disabled={page === 0}
               aria-label="Попередня сторінка"
               className="h-6 w-8 cursor-pointer rounded-[5px] bg-[#C2D4EA] text-sm disabled:cursor-default disabled:opacity-50"
             >
               ←
             </button>
             <span className="flex h-6 min-w-7 items-center justify-center rounded-[5px] bg-[#DCECFF] px-2">
-              {currentPage + 1}
+              {page + 1}
             </span>
             <button
               type="button"
-              onClick={() => setPage(currentPage + 1)}
-              disabled={currentPage >= pageCount - 1}
+              onClick={() => setPage(page + 1)}
+              disabled={page >= pageCount - 1}
               aria-label="Наступна сторінка"
               className="h-6 w-8 cursor-pointer rounded-[5px] bg-[#C2D4EA] text-sm disabled:cursor-default disabled:opacity-50"
             >
