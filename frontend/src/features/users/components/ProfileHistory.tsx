@@ -9,7 +9,11 @@ import {
   Chip,
   chipClass,
 } from '@/components/ui'
-import { useMyOrganizations } from '@/features/organizations/hooks'
+import { OrganizationDraftItem } from '@/features/organizations/components/OrganizationDraftItem'
+import {
+  useMyOrganizations,
+  useOrganizationDrafts,
+} from '@/features/organizations/hooks'
 import {
   getOrgRoleLabel,
   getOrgStatusLabel,
@@ -44,12 +48,15 @@ const ListSkeleton = () => (
 /**
  * «Мої організації» в профілі (SCRUM-155): назва, роль і посилання на сторінку.
  * Публічна сторінка є лише в схваленої організації, тож решта — без посилання, зі статусом.
- * Без організацій — лише короткий рядок замість порожньої картки.
+ * Над ними — чернетки заявок на створення: до них повертаються звідси. Без організацій і
+ * чернеток — лише короткий рядок замість порожньої картки.
  */
 export const MyOrganizationsBlock = () => {
   const { data, isLoading, isFetching, refetch } = useMyOrganizations(true)
+  const draftsQuery = useOrganizationDrafts()
+  const drafts = draftsQuery.data?.items ?? []
 
-  if (data && data.length === 0) {
+  if (data && data.length === 0 && draftsQuery.data?.total === 0) {
     return (
       <p
         data-testid="my-organizations-empty"
@@ -71,7 +78,31 @@ export const MyOrganizationsBlock = () => {
       <h2 id="my-organizations-title" className={cardTitleClass}>
         Мої організації
       </h2>
-      {isLoading ? (
+      {drafts.length > 0 && (
+        <ul aria-label="Чернетки заявок" className={`-my-2 ${cardListClass}`}>
+          {drafts.map((draft) => (
+            <li
+              key={draft.id}
+              data-testid="my-organization-draft"
+              className="flex items-center gap-3 py-2.5"
+            >
+              <OrganizationDraftItem draft={draft} />
+              <Chip tone="muted">Чернетка</Chip>
+            </li>
+          ))}
+        </ul>
+      )}
+      {draftsQuery.isError && !draftsQuery.data && (
+        <RetryNotice
+          variant="inline"
+          message="Не вдалося завантажити чернетки."
+          onRetry={() => void draftsQuery.refetch()}
+          isRetrying={draftsQuery.isFetching}
+        />
+      )}
+      {/* Поки не прийшли обидва списки — заготовка: інакше картка на мить лишилася б
+          порожньою (чи без чернеток угорі), перш ніж стати рядком «Ви ще не входите…» */}
+      {isLoading || draftsQuery.isLoading ? (
         <ListSkeleton />
       ) : !data ? (
         // Велика помилка — лише без даних: невдале фонове перечитування не ховає списку
@@ -80,8 +111,10 @@ export const MyOrganizationsBlock = () => {
           onRetry={() => void refetch()}
           isRetrying={isFetching}
         />
-      ) : (
-        <ul className={`-my-2 ${cardListClass}`}>
+      ) : data.length === 0 ? null : (
+        <ul
+          className={`-my-2 ${cardListClass} ${drafts.length > 0 ? 'border-t border-main-light pt-2' : ''}`}
+        >
           {data.map((org) => {
             const statusLabel =
               org.status === 'approved' ? null : getOrgStatusLabel(org.status)

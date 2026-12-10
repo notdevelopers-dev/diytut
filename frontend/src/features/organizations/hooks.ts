@@ -8,7 +8,11 @@ import {
 import { AUTH_ME_QUERY_KEY } from '@/features/auth/hooks'
 import { getErrorStatus } from '@/lib/errors'
 import { USER_SCOPED_META } from '@/lib/query-client'
-import type { OrganizationRoleInput } from './api'
+import type {
+  OrganizationDraft,
+  OrganizationDraftPayload,
+  OrganizationRoleInput,
+} from './api'
 import { uniqueBy } from '@/lib/unique'
 import type {
   JoinRequestDecision,
@@ -34,7 +38,13 @@ import {
   transferOrganizationOwnership,
   updateOrganizationRole,
   createOrganization,
+  createOrganizationDraft,
+  deleteOrganizationDraft,
   fetchIncomingJoinRequests,
+  fetchOrganizationDraft,
+  fetchOrganizationDrafts,
+  submitOrganizationDraft,
+  updateOrganizationDraft,
   fetchMyJoinRequest,
   fetchMyOrganization,
   fetchMyOrganizationProjects,
@@ -141,6 +151,129 @@ export const useResubmitOrganization = () => {
     onSettled: invalidate,
   })
 }
+
+/**
+ * Чернетки заявок на створення організації. Список і окрема чернетка — під різними ключами:
+ * скидання списку не має перечитувати відкриту у формі чернетку
+ */
+const ORGANIZATION_DRAFTS_KEY = ['organizations', 'drafts'] as const
+const organizationDraftListKey = [...ORGANIZATION_DRAFTS_KEY, 'list'] as const
+const organizationDraftKey = (draftId: number) =>
+  [...ORGANIZATION_DRAFTS_KEY, 'detail', draftId] as const
+
+/** Чернетки користувача (профіль і форма створення) */
+export const useOrganizationDrafts = (enabled = true) =>
+  useQuery({
+    queryKey: organizationDraftListKey,
+    queryFn: fetchOrganizationDrafts,
+    enabled,
+    meta: USER_SCOPED_META,
+  })
+
+/** Одна чернетка для форми; `null` — форма без чернетки */
+export const useOrganizationDraft = (draftId: number | null) =>
+  useQuery({
+    queryKey: organizationDraftKey(draftId ?? 0),
+    queryFn: () => fetchOrganizationDraft(draftId as number),
+    enabled: draftId !== null,
+    meta: USER_SCOPED_META,
+  })
+
+/**
+ * Зберегти чернетку: нову (POST) чи наявну (PATCH). Відповідь кладемо в кеш чернетки, тож
+ * форма, що щойно створила чернетку й перейшла на її адресу, не чекає повторного запиту
+ */
+export const useSaveOrganizationDraft = () => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      draftId,
+      payload,
+    }: {
+      draftId: number | null
+      payload: OrganizationDraftPayload
+    }) =>
+      draftId === null
+        ? createOrganizationDraft(payload)
+        : updateOrganizationDraft(draftId, payload),
+    onSuccess: (draft: OrganizationDraft) => {
+      queryClient.setQueryData(organizationDraftKey(draft.id), draft)
+      void queryClient.invalidateQueries({ queryKey: organizationDraftListKey })
+    },
+  })
+}
+
+/**
+ * Чернетки вже немає (подали чи видалили, зокрема в іншій вкладці): прибираємо її з кешу,
+ * щоб посилання на неї показало «Чернетку не знайдено», а не форму зі старими даними. Поки
+ * форма ще показує цю чернетку, лише чекаємо: прибрати її з-під відкритої форми означало б
+ * перечитати її й отримати 404. Тож запис зникає, щойно форма від нього відпишеться
+ */
+export const useForgetOrganizationDraft = () => {
+  const queryClient = useQueryClient()
+  return (draftId: number) => {
+    void queryClient.invalidateQueries({ queryKey: organizationDraftListKey })
+    const queryCache = queryClient.getQueryCache()
+    const query = queryCache.find({
+      queryKey: organizationDraftKey(draftId),
+      exact: true,
+    })
+    if (!query) return
+    if (query.getObserversCount() === 0) {
+      queryCache.remove(query)
+      return
+    }
+    const unsubscribe = queryCache.subscribe((event) => {
+      if (
+        event.query === query &&
+        event.type === 'observerRemoved' &&
+        query.getObserversCount() === 0
+      ) {
+        unsubscribe()
+        queryCache.remove(query)
+      }
+    })
+  }
+}
+
+/**
+ * Після подачі чи видалення чернетки користувач іде з форми. Спершу оновлюємо членства й
+ * /auth/me: інакше профіль на мить показав би режим волонтера чи іншу організацію, поки нова
+ * не з'явиться в списку. Решту даних організацій лише позначаємо застарілими: відкрита у
+ * формі чернетка не перечитується (вона дала б 404). Потім `onDone` (перехід) і лише після
+ * нього чернетка зникає з кешу — щоб форма не встигла запросити її знову
+ */
+const useLeaveDraftMutation = <TResult>(
+  mutationFn: (draftId: number) => Promise<TResult>,
+  onDone: (result: TResult) => void,
+) => {
+  const queryClient = useQueryClient()
+  const forgetDraft = useForgetOrganizationDraft()
+  return useMutation({
+    mutationFn,
+    onSuccess: async (result, draftId) => {
+      await queryClient.invalidateQueries({
+        queryKey: ['organizations'],
+        refetchType: 'none',
+      })
+      await Promise.all([
+        queryClient.refetchQueries({ queryKey: MY_ORGANIZATIONS_QUERY_KEY }),
+        queryClient.refetchQueries({ queryKey: AUTH_ME_QUERY_KEY }),
+      ])
+      onDone(result)
+      forgetDraft(draftId)
+    },
+  })
+}
+
+/** Подати збережену чернетку на перевірку; `onSubmitted` отримує id нової організації */
+export const useSubmitOrganizationDraft = (
+  onSubmitted: (organization: { id: number }) => void,
+) => useLeaveDraftMutation(submitOrganizationDraft, onSubmitted)
+
+/** Видалити чернетку */
+export const useDeleteOrganizationDraft = (onDeleted: () => void) =>
+  useLeaveDraftMutation(deleteOrganizationDraft, onDeleted)
 
 /** Публічна сторінка організації /organizations/:id */
 export const useOrganization = (organizationId: number) =>

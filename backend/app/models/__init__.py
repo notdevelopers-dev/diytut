@@ -19,6 +19,7 @@ from app.models.organization import (
     OrgPermissionEnum,
     OrgStatusEnum,
 )
+from app.models.organization_draft import OrganizationDraft
 from app.models.project import Project, ProjectCategoryEnum, ProjectStatusEnum
 from app.models.user import GenderEnum, RoleEnum, User
 
@@ -44,6 +45,7 @@ __all__ = [
     "OrgPermissionEnum",
     "OrgStatusEnum",
     "Organization",
+    "OrganizationDraft",
     "OrganizationIgnoredUser",
     "OrganizationInvitation",
     "OrganizationMember",

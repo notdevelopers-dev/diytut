@@ -25,6 +25,8 @@ export const API_ERROR_CODES = [
   'no_organization',
   'not_organization_member',
   'organization_not_found',
+  'organization_draft_not_found',
+  'too_many_organization_drafts',
   'edrpou_taken',
   'invalid_email',
   'invalid_edrpou',

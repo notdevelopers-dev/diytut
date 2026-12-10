@@ -15,8 +15,8 @@ from app.errors import ErrorCode
 # Не фабрики помилок
 _HELPERS = {"api_error", "field_error", "invalid_value", "jsonable_encoder"}
 # Свідомо без коду з ErrorCode: 404 як для неіснуючого шляху, стандартний код pydantic і
-# помилки pydantic, які project_incomplete лише переносить
-_EXCEPTIONS = {"dev_login_disabled", "notification_organization_not_allowed", "project_incomplete"}
+# помилки pydantic, які fields_incomplete лише переносить
+_EXCEPTIONS = {"dev_login_disabled", "notification_organization_not_allowed", "fields_incomplete"}
 
 
 def _sample_argument(parameter: inspect.Parameter) -> Any:
