@@ -10,6 +10,14 @@ interface CityComboboxProps {
   disabled?: boolean
   placeholder?: string
   inputClassName?: string
+  /** id поля, щоб підпис форми вказував на нього (`<label htmlFor>`) */
+  id?: string
+  /** Поле з помилкою: для читачів екрана (aria-invalid) */
+  invalid?: boolean
+  /** id підказки чи помилки під полем (aria-describedby) */
+  describedBy?: string
+  /** Коли поле втрачає фокус (після вибору чи скидання запиту) */
+  onBlur?: () => void
 }
 
 // Скільки варіантів показуємо одразу: повний список міст надто довгий для DOM
@@ -31,6 +39,10 @@ export const CityCombobox = ({
   disabled = false,
   placeholder = 'Почніть вводити назву міста',
   inputClassName = '',
+  id,
+  invalid = false,
+  describedBy,
+  onBlur,
 }: CityComboboxProps) => {
   const listId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -85,6 +97,7 @@ export const CityCombobox = ({
       if (exact.length === 1) onChange(exact[0].id)
     }
     setQuery(null)
+    onBlur?.()
   }
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -109,8 +122,11 @@ export const CityCombobox = ({
     <div className="relative">
       <input
         ref={inputRef}
+        id={id}
         type="text"
         role="combobox"
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
         aria-expanded={isOpen}
         aria-controls={listId}
         aria-autocomplete="list"

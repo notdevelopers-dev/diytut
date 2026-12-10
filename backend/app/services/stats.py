@@ -40,7 +40,12 @@ async def _fetch_public_stats(db_session: AsyncSession) -> PlatformStatsRead:
                 _count(Organization, Organization.status == OrgStatusEnum.approved)
                 .scalar_subquery()
                 .label("organizations_count"),
-                _count(Project, Project.status == ProjectStatusEnum.published)
+                # Усі колись опубліковані: завершений кнопкою проєкт (completed) лишається в
+                # лічильнику, як і завершений за часом, що в БД так і лишається published
+                _count(
+                    Project,
+                    Project.status.in_([ProjectStatusEnum.published, ProjectStatusEnum.completed]),
+                )
                 .scalar_subquery()
                 .label("projects_count"),
                 _count(Project, _is_active_project())
@@ -85,15 +90,23 @@ async def _organization_stats(db_session: AsyncSession) -> OrganizationStats:
 
 async def _project_stats(db_session: AsyncSession) -> ProjectStats:
     # Активні рахуються в тому ж запиті: total, by_status і active бачать один стан БД
+    ended = Project.has_current_status(ProjectStatusEnum.completed)
     rows = await db_session.execute(
-        select(Project.status, func.count(), func.count().filter(_is_active_project())).group_by(
-            Project.status
-        )
+        select(
+            Project.status,
+            func.count(),
+            func.count().filter(_is_active_project()),
+            func.count().filter(ended),
+        ).group_by(Project.status)
     )
     by_status = dict.fromkeys(ProjectStatusEnum, 0)
     active = 0
-    for status, count, active_count in rows.all():
-        by_status[status] = count
+    for status, count, active_count, ended_count in rows.all():
+        # Опубліковані, подія яких скінчилася, рахуються завершеними (Project.current_status)
+        if status == ProjectStatusEnum.published:
+            by_status[ProjectStatusEnum.completed] += ended_count
+            count -= ended_count
+        by_status[status] += count
         active += active_count
     return ProjectStats(total=sum(by_status.values()), active=active, by_status=by_status)
 

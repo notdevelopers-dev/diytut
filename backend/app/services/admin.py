@@ -1,10 +1,11 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import errors
+from app.db import search_filter
 from app.models import (
     AdminActionEnum,
     NotificationTypeEnum,
@@ -16,13 +17,11 @@ from app.models import (
 from app.notifications import (
     REVIEW_TERM,
     SUPPORT_EMAIL,
-    create_notification,
-    organization_dashboard_link,
-    organization_edit_link,
+    create_notifications,
 )
 from app.schemas.admin import OrganizationReview
 from app.services.admin_actions import log_organization_action
-from app.services.projects import _escape_like
+from app.services.organizations import owner_ids
 
 
 async def require_platform_admin(db_session: AsyncSession, user_id: int) -> int:
@@ -50,10 +49,9 @@ async def list_organization_requests(
     offset: int,
 ) -> tuple[list[Organization], int]:
     filters = [Organization.status == status] if status is not None else []
-    if search and search.strip():
-        # Частина назви без урахування регістру або частина ЄДРПОУ
-        pattern = f"%{_escape_like(search.strip())}%"
-        filters.append(or_(Organization.name.ilike(pattern), Organization.edrpou.like(pattern)))
+    # Частина назви без урахування регістру або частина ЄДРПОУ
+    if (matches := search_filter(search, Organization.name, Organization.edrpou)) is not None:
+        filters.append(matches)
     total = await db_session.scalar(select(func.count()).select_from(Organization).where(*filters))
     # Найстаріші заявки першими: черга розглядається в порядку надходження
     query = (
@@ -76,17 +74,15 @@ async def get_organization_request(db_session: AsyncSession, organization_id: in
     return organization
 
 
-def _notify_creator(db_session: AsyncSession, organization: Organization) -> None:
+async def _notify_owner(db_session: AsyncSession, organization: Organization) -> None:
+    """Рішення щодо заявки організації — її власнику (за роллю, як і блокування), у кабінет."""
     if organization.status == OrgStatusEnum.approved:
         type_ = NotificationTypeEnum.organization_approved
         title = "Організацію схвалено"
-        link = organization_dashboard_link(organization.id)
         message = f"Організацію «{organization.name}» перевірено: тепер можна публікувати проєкти."
     else:
         type_ = NotificationTypeEnum.organization_rejected
         title = "Організацію відхилено"
-        # Організація має виправити дані, тож одразу на редагування
-        link = organization_edit_link(organization.id)
         # Причина відхилення обов'язкова (OrganizationReview). Текст адміністратора — останнім
         # реченням: після нього нічого не дописуємо, тож його розділові знаки не ламають решти
         message = (
@@ -94,15 +90,15 @@ def _notify_creator(db_session: AsyncSession, organization: Organization) -> Non
             f"повторно в профілі організації: повторний розгляд триває {REVIEW_TERM}. Питання "
             f"щодо перевірки: {SUPPORT_EMAIL}. Причина: {organization.review_comment}"
         )
-    create_notification(
+    create_notifications(
         db_session,
-        organization.created_by,
+        await db_session.scalars(owner_ids(organization.id)),
         type_,
         title,
         message,
-        link=link,
         # Причина є лише у відмови (OrganizationReview); у схваленні comment — None
         payload={"organization_id": organization.id, "reason": organization.review_comment},
+        audience_organization_id=organization.id,
     )
 
 
@@ -135,7 +131,7 @@ async def review_organization(
     organization.reviewed_by = admin_id
     organization.reviewed_at = datetime.now(UTC)
     organization.review_comment = review.comment
-    _notify_creator(db_session, organization)
+    await _notify_owner(db_session, organization)
     action = (
         AdminActionEnum.organization_approved
         if review.decision == OrgStatusEnum.approved

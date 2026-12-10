@@ -10,30 +10,6 @@ export const SectionTitle = ({ children }: { children: ReactNode }) => (
   </div>
 )
 
-/** Неактивна кнопка «скоро»: дія з’явиться разом із бекендом або своєю задачею */
-export const SoonButton = ({
-  children,
-  iconSrc,
-  title = 'Незабаром',
-}: {
-  children: ReactNode
-  iconSrc?: string
-  title?: string
-}) => (
-  <button
-    type="button"
-    disabled
-    title={title}
-    className="flex h-8 w-fit cursor-not-allowed items-center gap-2 rounded-[5px] bg-[#DCECFF] px-3 text-base text-black opacity-70"
-  >
-    {iconSrc && <img src={iconSrc} alt="" width={19} height={19} />}
-    {children}
-    <span className="rounded-full bg-white px-2 text-[11px] text-[#8B99AA]">
-      скоро
-    </span>
-  </button>
-)
-
 /** Порожній стан розділу (DES-103: порожні стани для всіх вкладок) */
 export const EmptyState = ({
   title,
@@ -45,7 +21,7 @@ export const EmptyState = ({
   children?: ReactNode
 }) => (
   <div className="flex flex-col items-center gap-3 rounded-[5px] border-2 border-dashed border-[#DCECFF] bg-white px-6 py-10 text-center">
-    <h3 className="text-lg font-semibold text-black">{title}</h3>
+    <h3 className="text-lg font-medium text-black">{title}</h3>
     <p className="max-w-md text-sm text-[#5F6F82]">{text}</p>
     {children}
   </div>

@@ -56,7 +56,7 @@ def test_defaults(db, user_ids: tuple[int, int]) -> None:
     _add_all(db, notification)
 
     assert notification.is_read is False
-    assert notification.link is None
+    assert notification.audience_organization_id is None
     # Час зберігається з часовою зоною (NF-08)
     assert notification.created_at.tzinfo is not None
 
@@ -93,7 +93,7 @@ def test_only_composite_index_on_user_id_and_is_read(db) -> None:
 
     # Окремий індекс на user_id був би зайвим: його покривають композитні індекси
     assert {index["name"]: index["column_names"] for index in db(indexes)} == {
-        "ix_notifications_user_id_is_read": ["user_id", "is_read"],
+        "ix_notifications_user_unread_audience": ["user_id", "is_read", "audience_organization_id"],
         "ix_notifications_user_created_id": ["user_id", "created_at", "id"],
     }
 

@@ -1,16 +1,17 @@
 from collections.abc import Callable
 
 from fastapi import HTTPException
-from sqlalchemy import ColumnElement, Select, func, or_, select
+from sqlalchemy import ColumnElement, Select, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import errors
-from app.db import violated_constraint
+from app.db import search_filter, violated_constraint
 from app.models import (
     NotificationTypeEnum,
     Organization,
+    OrganizationDraft,
     OrganizationMember,
     OrganizationRole,
     OrgMemberRoleEnum,
@@ -21,7 +22,7 @@ from app.models import (
     RoleEnum,
     User,
 )
-from app.notifications import admin_organization_request_link, create_notifications
+from app.notifications import create_notifications
 from app.schemas.organizations import REVIEWED_FIELDS, OrganizationCreate, OrganizationUpdate
 from app.services.cities import ensure_city_exists
 from app.services.project_visibility import projects_with_details
@@ -236,7 +237,6 @@ async def _notify_platform_admins(
         type_,
         title,
         message,
-        link=admin_organization_request_link(organization.id),
         payload={"organization_id": organization.id},
     )
 
@@ -254,13 +254,16 @@ async def require_permission(
     db_session: AsyncSession,
     user_id: int,
     organization_id: int | None,
-    permission: OrgPermissionEnum,
+    permission: OrgPermissionEnum | tuple[OrgPermissionEnum, ...],
     not_permitted: Callable[[], HTTPException],
     *,
     lock: bool = False,
     not_member: Callable[[], HTTPException] | None = None,
 ) -> OrganizationMember:
     """Членство користувача з правом permission в організації: єдина перевірка прав.
+
+    Кортеж прав — досить будь-якого з них (напр. список учасників для тих, хто нараховує
+    години, і тих, хто лише залишає відгуки).
 
     Без organization_id — в організації за замовчуванням. Не учасник — not_member(), а без
     нього 404, як і для неіснуючої організації; без права — not_permitted() (403).
@@ -273,7 +276,8 @@ async def require_permission(
     membership = await get_user_membership(db_session, user_id, organization_id, lock=lock)
     if membership is None:
         raise not_member() if not_member else errors.membership_not_found(organization_id)
-    if not membership.role.grants(permission):
+    permissions = (permission,) if isinstance(permission, OrgPermissionEnum) else permission
+    if not any(membership.role.grants(item) for item in permissions):
         raise not_permitted()
     if lock and membership.organization.status == OrgStatusEnum.blocked:
         raise errors.organization_blocked()
@@ -326,8 +330,14 @@ async def ensure_can_create_organization(db_session: AsyncSession, user_id: int)
 
 
 async def create_organization(
-    db_session: AsyncSession, user_id: int, data: OrganizationCreate
+    db_session: AsyncSession,
+    user_id: int,
+    data: OrganizationCreate,
+    *,
+    from_draft: OrganizationDraft | None = None,
 ) -> Organization:
+    """Нова організація в статусі pending; from_draft — подана чернетка, яку видаляємо в тій
+    самій транзакції: або організація створена й чернетки немає, або навпаки."""
     await ensure_can_create_organization(db_session, user_id)
     await ensure_city_exists(db_session, data.city_id)
     if data.edrpou is not None and await is_edrpou_taken(db_session, data.edrpou):
@@ -340,6 +350,8 @@ async def create_organization(
         OrganizationMember(user_id=user_id, role=roles[OrgMemberRoleEnum.owner])
     )
     db_session.add(organization)
+    if from_draft is not None:
+        await db_session.delete(from_draft)
     try:
         # id організації потрібен для посилання у сповіщенні адміністраторам
         await db_session.flush()
@@ -390,6 +402,46 @@ async def update_organization(
         raise
 
 
+async def _lock_own_rejected_organization(
+    db_session: AsyncSession, user_id: int, organization_id: int
+) -> OrganizationMember:
+    """Членство власника у відхиленій організації, заблоковане разом з організацією, для
+    повторної подачі чи видалення: не учасник — 404, не власник — 403, інший статус — 409.
+    Блокування не дає паралельним подачі, видаленню чи розгляду пройти обидва."""
+    membership = await get_user_membership(db_session, user_id, organization_id, lock=True)
+    if membership is None:
+        raise errors.membership_not_found(organization_id)
+    if not membership.role.is_owner:
+        raise errors.not_organization_owner()
+    if membership.organization.status != OrgStatusEnum.rejected:
+        raise errors.organization_not_rejected()
+    return membership
+
+
+async def delete_organization(db_session: AsyncSession, user_id: int, organization_id: int) -> None:
+    """Видалення відхиленої організації її власником (issue #130), назавжди.
+
+    Лише власник (інакше 403), не учасник — 404, лише в статусі rejected (інакше 409), як і
+    для повторної подачі. Відхилена організація ніколи не була схвалена: розглядають лише
+    pending, а схвалена відхиленою не стає. Тож опублікованих проєктів, заявок, участі й
+    відгуків у неї немає, а учасник лише власник: видаляються чернетки проєктів, членство,
+    ролі й сама організація. Сповіщення її кабінету видаляє каскад, а журнал адміністратора
+    лишається з назвою (organization_id стає NULL).
+    """
+    await _lock_own_rejected_organization(db_session, user_id, organization_id)
+
+    # Залежні записи першими: зовнішні ключі на організацію без каскаду
+    await db_session.execute(delete(Project).where(Project.organization_id == organization_id))
+    await db_session.execute(
+        delete(OrganizationMember).where(OrganizationMember.organization_id == organization_id)
+    )
+    await db_session.execute(
+        delete(OrganizationRole).where(OrganizationRole.organization_id == organization_id)
+    )
+    await db_session.execute(delete(Organization).where(Organization.id == organization_id))
+    await db_session.commit()
+
+
 async def resubmit_organization(
     db_session: AsyncSession, user_id: int, organization_id: int
 ) -> OrganizationMember:
@@ -398,14 +450,8 @@ async def resubmit_organization(
     Лише власник; не учасник — 404, як і для неіснуючої організації. Членство й організація
     блокуються, тож паралельна подача чи розгляд не пройдуть двічі.
     """
-    membership = await get_user_membership(db_session, user_id, organization_id, lock=True)
-    if membership is None:
-        raise errors.membership_not_found(organization_id)
-    if not membership.role.is_owner:
-        raise errors.not_organization_owner()
+    membership = await _lock_own_rejected_organization(db_session, user_id, organization_id)
     organization = membership.organization
-    if organization.status != OrgStatusEnum.rejected:
-        raise errors.organization_not_rejected()
     # Користувача блокуємо після організації, як і під час прийняття заявки на вступ
     await lock_user(db_session, user_id)
     await _ensure_pending_limit(db_session, user_id)
@@ -418,13 +464,20 @@ async def resubmit_organization(
 
 
 async def list_approved_organizations(
-    db_session: AsyncSession, *, limit: int, offset: int, city_id: int | None = None
+    db_session: AsyncSession,
+    *,
+    limit: int,
+    offset: int,
+    city_id: int | None = None,
+    search: str | None = None,
 ) -> tuple[list[Organization], int]:
     """Публічний каталог (R-15): лише схвалені організації, нові спершу, і їх загальна
-    кількість під фільтром."""
+    кількість під фільтром. `search` шукає в назві й описі без урахування регістру."""
     filters = [Organization.status == OrgStatusEnum.approved]
     if city_id is not None:
         filters.append(Organization.city_id == city_id)
+    if (matches := search_filter(search, Organization.name, Organization.description)) is not None:
+        filters.append(matches)
     total = await db_session.scalar(select(func.count()).select_from(Organization).where(*filters))
     organizations = await db_session.scalars(
         select(Organization)
@@ -457,13 +510,13 @@ async def list_published_projects(
     limit: int = 20,
     offset: int = 0,
 ) -> tuple[list[Project], set[int]]:
-    """Опубліковані проєкти організації та id тих, чиї точні час і місце бачить
-    користувач (R-22)."""
+    """Опубліковані проєкти організації, подія яких ще не скінчилася, та id тих, чиї точні
+    час і місце бачить користувач (R-22)."""
     query = (
         select(Project)
         .where(
             Project.organization_id == organization_id,
-            Project.status == ProjectStatusEnum.published,
+            Project.has_current_status(ProjectStatusEnum.published),
         )
         .order_by(Project.published_at.desc(), Project.id.desc())
         .limit(limit)

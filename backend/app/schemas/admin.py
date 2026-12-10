@@ -3,14 +3,17 @@ from ipaddress import IPv4Address, IPv6Address
 from typing import Annotated, Literal, Self
 
 from pydantic import (
+    AliasChoices,
     BaseModel,
     BeforeValidator,
     ConfigDict,
+    Field,
     StringConstraints,
     computed_field,
     model_validator,
 )
 
+from app.errors import ErrorCode, invalid_value
 from app.models import AdminActionEnum, LoginMethodEnum, OrgStatusEnum, RoleEnum
 from app.schemas.organizations import OrganizationRead, email_domain_matches_website
 from app.schemas.projects import ProjectListItem
@@ -72,7 +75,9 @@ class OrganizationReview(BaseModel):
     @model_validator(mode="after")
     def _comment_required_on_reject(self) -> Self:
         if self.decision == OrgStatusEnum.rejected and self.comment is None:
-            raise ValueError("Comment is required when rejecting a request")
+            raise invalid_value(
+                ErrorCode.COMMENT_REQUIRED, "Comment is required when rejecting a request"
+            )
         return self
 
 
@@ -111,6 +116,10 @@ class AdminProjectListItem(ProjectListItem):
 
     organization: ProjectOrganization
     updated_at: datetime
+    # Чи можна приховати проєкт (Project.is_hideable). Окремим полем, бо status — це
+    # current_status: опублікований проєкт після кінця події приходить як completed, а
+    # приховати його можна
+    can_hide: bool = Field(validation_alias=AliasChoices("is_hideable", "can_hide"))
 
 
 class AdminProjectPage(BaseModel):
@@ -155,6 +164,13 @@ class DailyLogins(BaseModel):
     unique_users: int
 
 
+class HourlyLogins(BaseModel):
+    # Година доби за STATS_TIMEZONE: 0 — з 00:00 до 01:00
+    hour: int
+    logins: int
+    unique_users: int
+
+
 class LoginStats(BaseModel):
     date_from: date
     date_to: date
@@ -163,6 +179,8 @@ class LoginStats(BaseModel):
     unique_users: int
     # Кожен день періоду, зокрема дні без входів
     days: list[DailyLogins]
+    # Лише для періоду з одного дня: усі 24 години, зокрема без входів; інакше null
+    hours: list[HourlyLogins] | None
 
 
 class LoginUser(BaseModel):

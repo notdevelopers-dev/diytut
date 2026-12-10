@@ -1,5 +1,6 @@
 import re
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated, Any
 from zoneinfo import ZoneInfo
 
@@ -14,7 +15,14 @@ from pydantic import (
     field_validator,
 )
 
-from app.models import GenderEnum, RoleEnum
+from app.errors import ErrorCode, invalid_value
+from app.models import GenderEnum, RoleEnum, User
+from app.models.experience import (
+    HOURS_STEP,
+    ExperienceLevelEnum,
+    level_for_hours,
+    next_level_info,
+)
 
 MIN_AGE = 14
 ADULT_AGE = 18
@@ -46,7 +54,9 @@ def _normalize_phone(value: object) -> object:
     compact = re.sub(r"[\s()-]", "", value)
     match = PHONE_DIGITS.match(compact)
     if match is None:
-        raise ValueError("Phone must be a Ukrainian number in the +380XXXXXXXXX format")
+        raise invalid_value(
+            ErrorCode.INVALID_PHONE, "Phone must be a Ukrainian number in the +380XXXXXXXXX format"
+        )
     return f"+380{match.group(1)}"
 
 
@@ -57,29 +67,53 @@ def _years_between(born: date, today: date) -> int:
 def _check_age(value: date) -> date:
     age = _years_between(value, today_kyiv())
     if age < MIN_AGE:
-        raise ValueError(f"User must be at least {MIN_AGE} years old")
+        raise invalid_value(
+            ErrorCode.UNDER_MIN_AGE, "User must be at least {min_age} years old", min_age=MIN_AGE
+        )
     if age > MAX_AGE:
-        raise ValueError("Birth date is not realistic")
+        raise invalid_value(ErrorCode.BIRTH_DATE_UNREALISTIC, "Birth date is not realistic")
     return value
 
 
-# Літери будь-якої абетки; апостроф, дефіс і пробіл лише між літерами
+# ʼ (U+02BC) у Unicode — літера, тож вона входить у слова, як і було з \p{L} у шаблоні
+_NAME_SEPARATOR = re.compile(r"[ '’-]")
+_NICKNAME = re.compile(r"[a-z0-9_.]+")
+
+
+def _check_person_name(value: str) -> str:
+    """Слова з літер будь-якої абетки; між словами — один пробіл, апостроф чи дефіс.
+
+    Власна перевірка замість pattern: pydantic дав би загальний string_pattern_mismatch із
+    регулярним виразом у ctx, а фронтенду потрібен код, за яким показати підказку.
+    str.isalpha() — це саме літери Unicode (категорія L), а порожнє слово (два роздільники
+    поспіль чи роздільник на краю) не проходить.
+    """
+    if not all(word.isalpha() for word in _NAME_SEPARATOR.split(value)):
+        raise invalid_value(
+            ErrorCode.INVALID_PERSON_NAME,
+            "Only letters, with a single space, apostrophe or hyphen between words",
+        )
+    return value
+
+
+def _check_nickname(value: str) -> str:
+    if not _NICKNAME.fullmatch(value):
+        raise invalid_value(
+            ErrorCode.INVALID_NICKNAME, "Only Latin letters, digits, '_' and '.' are allowed"
+        )
+    return value
+
+
 PersonName = Annotated[
     str,
-    StringConstraints(
-        strip_whitespace=True, min_length=1, max_length=100, pattern=r"^\p{L}+(?:[ '’ʼ-]\p{L}+)*$"
-    ),
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
+    AfterValidator(_check_person_name),
 ]
 # Нікнейм зберігається в нижньому регістрі, тож Taras і taras — один нікнейм
 Nickname = Annotated[
     str,
-    StringConstraints(
-        strip_whitespace=True,
-        to_lower=True,
-        min_length=3,
-        max_length=30,
-        pattern=r"^[A-Za-z0-9_.]+$",
-    ),
+    StringConstraints(strip_whitespace=True, to_lower=True, min_length=3, max_length=30),
+    AfterValidator(_check_nickname),
 ]
 Phone = Annotated[str, BeforeValidator(_normalize_phone)]
 BirthDate = Annotated[date, AfterValidator(_check_age)]
@@ -111,21 +145,28 @@ class RegistrationRequest(BaseModel):
         if birth_date is not None:
             age = _years_between(birth_date, today_kyiv())
             if age < ADULT_AGE and not value:
-                raise ValueError("Parental consent is required for users under 18")
+                raise invalid_value(
+                    ErrorCode.PARENTAL_CONSENT_REQUIRED,
+                    "Parental consent is required for users under {adult_age}",
+                    adult_age=ADULT_AGE,
+                )
         return value
 
     @field_validator("terms_consent", mode="after")
     @classmethod
     def _validate_terms_consent(cls, value: bool) -> bool:
         if not value:
-            raise ValueError("Consent to terms is required")
+            raise invalid_value(ErrorCode.TERMS_CONSENT_REQUIRED, "Consent to terms is required")
         return value
 
     @field_validator("personal_data_consent", mode="after")
     @classmethod
     def _validate_personal_data_consent(cls, value: bool) -> bool:
         if not value:
-            raise ValueError("Consent to personal data processing is required")
+            raise invalid_value(
+                ErrorCode.PERSONAL_DATA_CONSENT_REQUIRED,
+                "Consent to personal data processing is required",
+            )
         return value
 
 
@@ -173,7 +214,7 @@ class UserUpdate(BaseModel):
     def _not_null(cls, value: object) -> object:
         # Не викликається для пропущених полів, лише для явно переданого null
         if value is None:
-            raise ValueError("Field cannot be null")
+            raise invalid_value(ErrorCode.NULL_NOT_ALLOWED, "Field cannot be null")
         return value
 
 
@@ -203,7 +244,59 @@ class CityRead(BaseModel):
     region: str
 
 
-class UserProfileRead(UserRead):
-    """Профіль користувача разом з інформацією про місто."""
+class HoursBalance(BaseModel):
+    """Баланс підтверджених годин волонтера й прогрес рівня досвіду (R-26, R-27)."""
+
+    # Сума підтверджених годин: у JSON рядок із двома знаками після коми, як і всі години
+    confirmed_hours: Decimal
+    experience_level: ExperienceLevelEnum
+    # None на найвищому рівні
+    next_level: ExperienceLevelEnum | None
+    # Скільки годин бракує до наступного рівня; None на найвищому рівні
+    hours_to_next_level: Decimal | None
+
+    @classmethod
+    def from_hours(cls, confirmed_hours: Decimal) -> HoursBalance:
+        next_level = next_level_info(confirmed_hours)
+        # Без записів участі сума — Decimal(0), а в JSON має бути "0.00", як і в решти годин
+        confirmed_hours = confirmed_hours.quantize(HOURS_STEP)
+        return cls(
+            confirmed_hours=confirmed_hours,
+            experience_level=level_for_hours(confirmed_hours),
+            next_level=next_level[0] if next_level else None,
+            hours_to_next_level=next_level[1] if next_level else None,
+        )
+
+
+class UserProfileRead(UserRead, HoursBalance):
+    """Профіль користувача разом з містом, балансом годин і рівнем досвіду."""
 
     city: CityRead | None = None
+
+    @classmethod
+    def from_user(cls, user: User, confirmed_hours: Decimal) -> UserProfileRead:
+        return cls.model_validate(
+            {
+                **{name: getattr(user, name) for name in UserRead.model_fields},
+                "city": user.city,
+                **HoursBalance.from_hours(confirmed_hours).model_dump(),
+            }
+        )
+
+
+class VolunteerCardRead(BaseModel):
+    """Картка волонтера для організації (R-26): без контактів та інших особистих даних.
+
+    Немає й біографії: це вільний текст, у якому волонтер міг залишити контакти.
+    """
+
+    id: int
+    first_name: str | None
+    last_name: str
+    nickname: str | None
+    city: CityRead | None
+    experience_level: ExperienceLevelEnum
+    confirmed_hours: Decimal
+    # Оцінка й кількість відгуків організацій про волонтера; без відгуків оцінка — None
+    average_rating: float | None
+    reviews_count: int

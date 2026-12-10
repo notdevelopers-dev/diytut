@@ -35,3 +35,17 @@ def level_for_hours(hours: Decimal) -> ExperienceLevelEnum:
 def meets_level(actual: ExperienceLevelEnum, required: ExperienceLevelEnum) -> bool:
     """Чи досягає рівень волонтера мінімального рівня, який вимагає проєкт."""
     return _LEVEL_ORDER.index(actual) >= _LEVEL_ORDER.index(required)
+
+
+# Найменший крок годин: numeric(5, 2). Рівень підвищується, коли години строго перевищують межу,
+# тож до наступного рівня бракує на цей крок більше, ніж до самої межі
+HOURS_STEP = Decimal("0.01")
+
+
+def next_level_info(hours: Decimal) -> tuple[ExperienceLevelEnum, Decimal] | None:
+    """Наступний рівень і скільки годин бракує, щоб його досягти; None для найвищого рівня."""
+    for upper_bound, level in LEVEL_UPPER_BOUNDS:
+        if hours <= upper_bound:
+            next_level = _LEVEL_ORDER[_LEVEL_ORDER.index(level) + 1]
+            return next_level, (upper_bound - hours + HOURS_STEP).quantize(HOURS_STEP)
+    return None

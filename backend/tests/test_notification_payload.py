@@ -400,5 +400,7 @@ def test_api_returns_full_payload(client: TestClient, db, org, make_project, mak
         "organization_id": org["id"],
         "project_id": project_id,
         "join_request_id": None,
+        "invitation_id": None,
+        "user_id": None,
         "reason": "Неправдивий опис",
     }

@@ -21,7 +21,8 @@ from app.models import (
     ProjectStatusEnum,
     User,
 )
-from tests.conftest import add_org_member, org_member
+from app.notifications import create_notification
+from tests.conftest import add_org_member, error_type, org_member
 
 
 def sign_in(client: TestClient, user_id: int) -> None:
@@ -139,6 +140,33 @@ def notifications(db, user_id: int, type_: NotificationTypeEnum) -> list[Notific
     return db(fetch)
 
 
+def add_notification(db, user_id: int, organization_id: int | None) -> int:
+    """Сповіщення для кабінету organization_id (None — особисте)."""
+
+    async def create(session) -> int:
+        notification = create_notification(
+            session,
+            user_id,
+            NotificationTypeEnum.join_request_received,
+            "Нова заявка",
+            "Текст",
+            audience_organization_id=organization_id,
+        )
+        await session.flush()
+        return notification.id
+
+    return db(create)
+
+
+def notification_ids(db, user_id: int) -> set[int]:
+    async def fetch(session) -> set[int]:
+        return set(
+            await session.scalars(select(Notification.id).where(Notification.user_id == user_id))
+        )
+
+    return db(fetch)
+
+
 def create_role(client: TestClient, org: dict[str, int], name: str, permissions: list[str]) -> int:
     sign_in(client, org["owner"])
     response = client.post(
@@ -229,11 +257,26 @@ def test_owner_removes_member(client: TestClient, db, org) -> None:
     assert membership(db, org["id"], org["member"]) is None
     [notification] = notifications(db, org["member"], NotificationTypeEnum.member_removed)
     assert "Фонд складу" in notification.message
-    assert notification.link == f"/organizations/{org['id']}"
+    # Кабінету колишньому учаснику вже не відкрити, тож сповіщення особисте
+    assert notification.audience_organization_id is None
     # Колишній учасник може знову подати заявку на вступ
     sign_in(client, org["member"])
     rejoin = client.post(f"/api/organizations/{org['id']}/join-requests", json={})
     assert rejoin.status_code == 201
+
+
+def test_removed_member_loses_organization_notifications(client: TestClient, db, org) -> None:
+    add_notification(db, org["member"], org["id"])
+    personal = add_notification(db, org["member"], None)
+    owners = add_notification(db, org["owner"], org["id"])
+    sign_in(client, org["owner"])
+
+    client.delete(member_url(org["id"], org["member"]))
+
+    # Кабінету вже не відкрити, тож його сповіщення ніде б не показалися; особисті лишаються
+    [removed] = notifications(db, org["member"], NotificationTypeEnum.member_removed)
+    assert notification_ids(db, org["member"]) == {personal, removed.id}
+    assert notification_ids(db, org["owner"]) == {owners}
 
 
 def test_admin_cannot_remove_members_by_default(client: TestClient, db, org) -> None:
@@ -242,9 +285,7 @@ def test_admin_cannot_remove_members_by_default(client: TestClient, db, org) -> 
     response = client.delete(member_url(org["id"], org["member"]))
 
     assert response.status_code == 403
-    assert response.json() == {
-        "detail": "You do not have permission to manage members of this organization"
-    }
+    assert error_type(response) == "not_member_manager"
     assert membership(db, org["id"], org["member"]) is not None
 
 
@@ -257,7 +298,7 @@ def test_owner_cannot_be_removed(client: TestClient, db, org, make_user) -> None
     response = client.delete(member_url(org["id"], org["owner"]))
 
     assert response.status_code == 403
-    assert response.json() == {"detail": "The owner cannot be removed from the organization"}
+    assert error_type(response) == "owner_cannot_be_removed"
 
 
 def test_cannot_remove_member_with_more_permissions(client: TestClient, db, org, make_user) -> None:
@@ -305,13 +346,23 @@ def test_member_leaves(client: TestClient, db, org, who: str) -> None:
     assert membership(db, org["id"], org[who]) is None
 
 
+def test_leaving_drops_organization_notifications(client: TestClient, db, org) -> None:
+    add_notification(db, org["member"], org["id"])
+    personal = add_notification(db, org["member"], None)
+    sign_in(client, org["member"])
+
+    client.post(leave_url(org["id"]))
+
+    assert notification_ids(db, org["member"]) == {personal}
+
+
 def test_owner_cannot_leave(client: TestClient, db, org) -> None:
     sign_in(client, org["owner"])
 
     response = client.post(leave_url(org["id"]))
 
     assert response.status_code == 403
-    assert response.json() == {"detail": "The owner cannot leave the organization"}
+    assert error_type(response) == "owner_cannot_leave"
     assert membership(db, org["id"], org["owner"]) is not None
 
 
@@ -342,7 +393,7 @@ def test_assigned_role_is_notified(client: TestClient, db, org) -> None:
 
     [notification] = notifications(db, org["member"], NotificationTypeEnum.member_role_changed)
     assert "«Координатор»" in notification.message
-    assert notification.link == f"/organization?organization_id={org['id']}"
+    assert notification.audience_organization_id == org["id"]
 
 
 def test_own_role_change_is_not_notified(client: TestClient, db, org, make_user) -> None:
@@ -465,9 +516,7 @@ def test_accept_cannot_give_role_above_reviewer(
     response = review(client, join_request["id"], role_id=admin_role)
 
     assert response.status_code == 403
-    assert response.json() == {
-        "detail": "You cannot manage a role with permissions you do not have"
-    }
+    assert error_type(response) == "role_above_actor"
 
 
 def test_accept_with_owner_or_unknown_role(client: TestClient, db, org, join_request) -> None:
@@ -520,3 +569,72 @@ def test_role_not_accepted_for_project_requests(client: TestClient, db, org, mak
 
     assert response.status_code == 422
     assert response.json()["detail"][0]["type"] == "role_not_supported"
+
+
+# Передача власності
+
+
+def transfer_url(organization_id: int) -> str:
+    return f"/api/organizations/{organization_id}/transfer-ownership"
+
+
+def test_owner_transfers_ownership(client: TestClient, db, org) -> None:
+    sign_in(client, org["owner"])
+    response = client.post(transfer_url(org["id"]), json={"user_id": org["member"]})
+    assert response.status_code == 200, response.json()
+    body = response.json()
+    assert body["user_id"] == org["member"]
+    assert body["role"] == "owner"
+
+    owner_role = role_id(db, org["id"], OrgMemberRoleEnum.owner)
+    admin_role = role_id(db, org["id"], OrgMemberRoleEnum.admin)
+    assert membership(db, org["id"], org["member"]).role_id == owner_role
+    assert membership(db, org["id"], org["owner"]).role_id == admin_role
+    [notification] = notifications(db, org["member"], NotificationTypeEnum.member_role_changed)
+    assert notification.audience_organization_id == org["id"]
+    assert "«Власник»" in notification.message
+
+    # Колишній власник тепер може вийти, а новий — уже ні
+    response = client.post(leave_url(org["id"]))
+    assert response.status_code == 204
+    sign_in(client, org["member"])
+    response = client.post(leave_url(org["id"]))
+    assert response.status_code == 403
+    assert error_type(response) == "owner_cannot_leave"
+
+
+def test_only_owner_transfers_ownership(client: TestClient, org) -> None:
+    sign_in(client, org["admin"])
+    response = client.post(transfer_url(org["id"]), json={"user_id": org["member"]})
+    assert response.status_code == 403
+    assert error_type(response) == "not_organization_owner"
+
+
+def test_transfer_ownership_errors(client: TestClient, db, org, make_user) -> None:
+    sign_in(client, org["owner"])
+    response = client.post(transfer_url(org["id"]), json={"user_id": org["owner"]})
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["type"] == "ownership_transfer_to_self"
+    assert response.json()["detail"][0]["loc"] == ["body", "user_id"]
+
+    outsider = make_user()
+    response = client.post(transfer_url(org["id"]), json={"user_id": outsider})
+    assert response.status_code == 404
+    assert error_type(response) == "member_not_found"
+
+    sign_in(client, outsider)
+    response = client.post(transfer_url(org["id"]), json={"user_id": org["member"]})
+    assert response.status_code == 404
+
+    async def block(session) -> None:
+        organization = await session.get(Organization, org["id"])
+        organization.status = OrgStatusEnum.blocked
+
+    db(block)
+    sign_in(client, org["owner"])
+    response = client.post(transfer_url(org["id"]), json={"user_id": org["member"]})
+    assert response.status_code == 403
+    assert error_type(response) == "organization_blocked"
+    assert membership(db, org["id"], org["owner"]).role_id == role_id(
+        db, org["id"], OrgMemberRoleEnum.owner
+    )

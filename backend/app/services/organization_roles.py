@@ -6,8 +6,8 @@
 а членства інших учасників блокують уже тримаючи організацію.
 
 Власник: його роль не змінюється й не видаляється, а призначити роль власника не можна, тож
-власник в організації завжди один — її творець. Передачі власності поки немає; якщо її
-додадуть, саме тут треба буде дозволити зміну ролі власника (попередній стає адміністратором).
+власник в організації завжди один. Змінює власника лише передача власності
+(app.services.organization_members.transfer_ownership): попередній стає адміністратором.
 """
 
 from sqlalchemy import func, select, update
@@ -25,7 +25,7 @@ from app.models import (
     OrgMemberRoleEnum,
     OrgPermissionEnum,
 )
-from app.notifications import create_notification, organization_dashboard_link
+from app.notifications import create_notification
 from app.schemas.organizations import (
     MemberRoleUpdate,
     OrganizationRoleCreate,
@@ -122,8 +122,8 @@ def notify_role_changed(
         NotificationTypeEnum.member_role_changed,
         "Роль в організації змінено",
         f"Ваша роль в організації «{organization.name}» тепер «{role_name}».",
-        link=organization_dashboard_link(organization.id),
         payload={"organization_id": organization.id},
+        audience_organization_id=organization.id,
     )
 
 

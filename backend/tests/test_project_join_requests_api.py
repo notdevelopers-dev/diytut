@@ -25,7 +25,7 @@ from app.models import (
 )
 from app.models.experience import ExperienceLevelEnum, level_for_hours
 from app.services.project_join_requests import reapply_delay
-from tests.conftest import add_org_member, org_member
+from tests.conftest import add_org_member, error_type, org_member
 
 
 def sign_in(client: TestClient, user_id: int) -> None:
@@ -244,9 +244,7 @@ def test_apply_creates_request_and_notifies_owner(client, db, setup) -> None:
     assert body["message"] == "Буду"
     [notification] = get_notifications(db, setup["owner"])
     assert notification.type is NotificationTypeEnum.join_request_received
-    assert notification.link == (
-        f"/organization/projects/{setup['project']}/join-requests?organization_id={setup['org']}"
-    )
+    assert notification.audience_organization_id == setup["org"]
 
 
 def test_apply_notifies_admins_but_not_plain_members(client, db, make_user, setup) -> None:
@@ -280,9 +278,7 @@ def test_apply_twice_conflicts(client, db, setup, status) -> None:
     response = client.post(requests_url(setup["project"]), json={})
 
     assert response.status_code == 409
-    assert response.json() == {
-        "detail": "Join request to this project is already pending or accepted"
-    }
+    assert error_type(response) == "project_join_request_already_active"
 
 
 @pytest.mark.parametrize(
@@ -385,7 +381,7 @@ def test_apply_to_started_project(client, make_project, setup) -> None:
     response = client.post(requests_url(project_id), json={})
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "Project has already started"}
+    assert error_type(response) == "project_already_started"
 
 
 @pytest.mark.parametrize("role", [OrgMemberRoleEnum.owner, OrgMemberRoleEnum.admin])
@@ -433,7 +429,7 @@ def test_adult_only_project(
 
     assert response.status_code == expected
     if expected == 403:
-        assert response.json() == {"detail": "Project is for adults only"}
+        assert error_type(response) == "project_adult_only"
 
 
 def test_minor_applicant_allowed_for_regular_project_rejected_for_adult_only(
@@ -450,7 +446,7 @@ def test_minor_applicant_allowed_for_regular_project_rejected_for_adult_only(
 
     response_adult = client.post(requests_url(adult_project_id), json={})
     assert response_adult.status_code == 403
-    assert response_adult.json() == {"detail": "Project is for adults only"}
+    assert error_type(response_adult) == "project_adult_only"
 
 
 def test_level_requirement(client, db, make_project, setup) -> None:
@@ -459,7 +455,7 @@ def test_level_requirement(client, db, make_project, setup) -> None:
 
     response = client.post(requests_url(project_id), json={})
     assert response.status_code == 403
-    assert response.json() == {"detail": "Experience level is too low for this project"}
+    assert error_type(response) == "experience_level_too_low"
 
     past_project = make_project(setup["org"])
     add_hours(db, setup["volunteer"], past_project, "51")
@@ -474,7 +470,7 @@ def test_apply_to_full_project(client, db, make_user, make_project, setup) -> No
     response = client.post(requests_url(project_id), json={})
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "Project has no free places"}
+    assert error_type(response) == "project_full"
 
 
 # --- власна заявка волонтера ---
@@ -523,6 +519,141 @@ def test_cancel_after_start(client, db, make_project, setup) -> None:
 
     assert client.delete(my_request_url(project_id)).status_code == 409
     assert get_request(db, request_id).status is JoinRequestStatusEnum.pending
+
+
+# --- скасування схваленої заявки не пізніше ніж за годину до початку (issue #58) ---
+
+
+def test_accepted_request_cannot_be_cancelled_within_hour(client, db, make_project, setup) -> None:
+    project_id = make_project(setup["org"], starts_at=datetime.now(UTC) + timedelta(minutes=50))
+    request_id = add_request(
+        db, setup["org"], project_id, setup["volunteer"], status=JoinRequestStatusEnum.accepted
+    )
+    sign_in(client, setup["volunteer"])
+
+    response = client.delete(my_request_url(project_id))
+
+    assert response.status_code == 409
+    # Окремий type: так фронтенд відрізняє цей 409 від «Project has already started»
+    [error] = response.json()["detail"]
+    assert error["type"] == "cancel_window_closed"
+    assert get_request(db, request_id).status is JoinRequestStatusEnum.accepted
+    assert get_notifications(db, setup["owner"]) == []
+
+
+def test_pending_request_can_be_cancelled_within_hour(client, db, make_project, setup) -> None:
+    # Заявку на розгляді організатор ще не врахував, тож її можна відкликати до самого початку
+    project_id = make_project(setup["org"], starts_at=datetime.now(UTC) + timedelta(minutes=50))
+    request_id = add_request(db, setup["org"], project_id, setup["volunteer"])
+    sign_in(client, setup["volunteer"])
+
+    assert client.delete(my_request_url(project_id)).status_code == 200
+    assert get_request(db, request_id).status is JoinRequestStatusEnum.cancelled
+
+
+def test_accepted_request_can_be_cancelled_earlier(client, db, make_project, setup) -> None:
+    project_id = make_project(setup["org"], starts_at=datetime.now(UTC) + timedelta(minutes=70))
+    add_request(
+        db, setup["org"], project_id, setup["volunteer"], status=JoinRequestStatusEnum.accepted
+    )
+    sign_in(client, setup["volunteer"])
+
+    assert client.delete(my_request_url(project_id)).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("starts_in", "reviewed_ago", "expected"),
+    [
+        # Схвалили 5 хв тому, до початку 30 хв: ще діє пільга 15 хв після схвалення
+        (timedelta(minutes=30), timedelta(minutes=5), 200),
+        # Пільга минула
+        (timedelta(minutes=30), timedelta(minutes=20), 409),
+        # Схвалили давно, до початку 50 хв: пільга не діє, звичайне правило
+        (timedelta(minutes=50), timedelta(days=1), 409),
+    ],
+)
+def test_late_approval_grace_period(
+    client, db, make_project, setup, starts_in, reviewed_ago, expected
+) -> None:
+    project_id = make_project(setup["org"], starts_at=datetime.now(UTC) + starts_in)
+    add_request(
+        db, setup["org"], project_id, setup["volunteer"],
+        status=JoinRequestStatusEnum.accepted, reviewed_at=datetime.now(UTC) - reviewed_ago,
+    )  # fmt: skip
+    sign_in(client, setup["volunteer"])
+
+    assert client.delete(my_request_url(project_id)).status_code == expected
+
+
+def test_grace_period_ends_at_start(client, db, make_project, setup) -> None:
+    starts_at = datetime.now(UTC) + timedelta(minutes=10)
+    project_id = make_project(setup["org"], starts_at=starts_at)
+    add_request(
+        db, setup["org"], project_id, setup["volunteer"],
+        status=JoinRequestStatusEnum.accepted, reviewed_at=datetime.now(UTC),
+    )  # fmt: skip
+    sign_in(client, setup["volunteer"])
+
+    body = client.get(status_url(project_id)).json()
+
+    # Пільга 15 хв не виходить за початок події
+    assert body["can_cancel"] is True
+    assert datetime.fromisoformat(body["cancel_deadline"]) == starts_at
+
+
+def test_cancelled_project_request_cannot_be_cancelled(client, db, make_project, setup) -> None:
+    # Скасований організацією проєкт: заявка лишається записом про те, хто збирався прийти
+    project_id = make_project(setup["org"], status=ProjectStatusEnum.cancelled)
+    add_request(
+        db, setup["org"], project_id, setup["volunteer"], status=JoinRequestStatusEnum.accepted
+    )
+    sign_in(client, setup["volunteer"])
+
+    body = client.get(status_url(project_id)).json()
+
+    assert (body["can_cancel"], body["cancel_deadline"]) == (False, None)
+    assert client.delete(my_request_url(project_id)).status_code == 409
+
+
+def test_status_reports_cancel_deadline(client, db, make_project, setup) -> None:
+    starts_at = datetime.now(UTC) + timedelta(days=2)
+    accepted_project = make_project(setup["org"], starts_at=starts_at)
+    pending_project = make_project(setup["org"], starts_at=starts_at)
+    late_project = make_project(setup["org"], starts_at=datetime.now(UTC) + timedelta(minutes=30))
+    rejected_project = make_project(setup["org"], starts_at=starts_at)
+    for project_id, status in (
+        (accepted_project, JoinRequestStatusEnum.accepted),
+        (pending_project, JoinRequestStatusEnum.pending),
+        (late_project, JoinRequestStatusEnum.accepted),
+        (rejected_project, JoinRequestStatusEnum.rejected),
+    ):
+        add_request(db, setup["org"], project_id, setup["volunteer"], status=status)
+    sign_in(client, setup["volunteer"])
+
+    def state(project_id: int) -> tuple[bool, str | None]:
+        body = client.get(status_url(project_id)).json()
+        return body["can_cancel"], body["cancel_deadline"]
+
+    can_cancel, deadline = state(accepted_project)
+    assert can_cancel is True
+    assert datetime.fromisoformat(deadline) == starts_at - timedelta(hours=1)
+    # Дедлайн заявки на розгляді — це час початку, а його бачать лише учасники (R-22)
+    assert state(pending_project) == (True, None)
+    assert state(late_project)[0] is False
+    assert state(rejected_project) == (False, None)
+    # Те саме — у пакетному запиті для карток каталогу і на сторінці «Мої заявки»
+    batch = client.get(STATUSES_URL, params={"project_id": [accepted_project, late_project]})
+    assert {item["project_id"]: item["can_cancel"] for item in batch.json()} == {
+        accepted_project: True,
+        late_project: False,
+    }
+    mine = client.get("/api/users/me/project-requests").json()
+    assert {item["project_id"]: item["can_cancel"] for item in mine} == {
+        accepted_project: True,
+        pending_project: True,
+        late_project: False,
+        rejected_project: False,
+    }
 
 
 def test_list_my_project_requests(client, db, make_project, setup) -> None:
@@ -600,7 +731,7 @@ def test_accept_project_request(client, db, setup) -> None:
     assert response.json()["reviewed_by"] == setup["owner"]
     [notification] = get_notifications(db, setup["volunteer"])
     assert notification.type is NotificationTypeEnum.join_request_accepted
-    assert notification.link == f"/projects/{setup['project']}"
+    assert notification.audience_organization_id is None
     assert "Толока" in notification.message
 
 
@@ -625,7 +756,7 @@ def test_accept_respects_capacity(client, db, make_user, make_project, setup) ->
     response = client.patch(review_url(second), json={"status": "accepted"})
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "Project has no free places"}
+    assert error_type(response) == "project_full"
     assert get_request(db, second).status is JoinRequestStatusEnum.pending
     # Відхилити можна й коли місць немає
     assert client.patch(review_url(second), json={"status": "rejected"}).status_code == 200
@@ -650,7 +781,7 @@ def test_accept_after_start(client, db, make_project, setup) -> None:
     response = client.patch(review_url(request_id), json={"status": "accepted"})
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "Project is not open for applications"}
+    assert error_type(response) == "project_not_open"
 
 
 def test_review_cancelled_request(client, db, setup) -> None:
@@ -663,7 +794,7 @@ def test_review_cancelled_request(client, db, setup) -> None:
     response = client.patch(review_url(request_id), json={"status": "accepted"})
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "Join request was cancelled by the volunteer"}
+    assert error_type(response) == "join_request_cancelled"
 
 
 def test_other_organization_cannot_review(client, db, make_org, setup) -> None:
@@ -705,9 +836,7 @@ def test_reject_with_ignore_blocks_all_projects(client, db, make_project, setup)
     sign_in(client, setup["volunteer"])
     response = client.post(requests_url(other_project), json={})
     assert response.status_code == 403
-    assert response.json() == {
-        "detail": "Organization does not accept join requests from this user"
-    }
+    assert error_type(response) == "applicant_ignored"
 
 
 def test_ignore_does_not_affect_other_organizations(client, db, make_org, make_project, setup):

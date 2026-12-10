@@ -1,4 +1,5 @@
-from collections.abc import Iterable
+import re
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any
@@ -14,10 +15,12 @@ from pydantic import (
     field_validator,
 )
 
+from app.errors import ErrorCode, invalid_value
 from app.models import (
     Organization,
     OrganizationMember,
     OrganizationRole,
+    OrgAvatarEnum,
     OrgMemberRoleEnum,
     OrgPermissionEnum,
     OrgStatusEnum,
@@ -28,7 +31,7 @@ from app.schemas.users import MAX_BIGINT, CityId, Phone, _empty_to_none
 EDRPOU_LENGTH = 8
 
 
-def _edrpou_check_digit(digits: str) -> int:
+def edrpou_check_digit(digits: str) -> int:
     """Контрольна цифра коду ЄДРПОУ за алгоритмом Мінстату."""
     number = int(digits)
     weights = [7, 1, 2, 3, 4, 5, 6] if 30000000 <= number <= 60000000 else [1, 2, 3, 4, 5, 6, 7]
@@ -41,24 +44,37 @@ def _edrpou_check_digit(digits: str) -> int:
 
 def _check_edrpou(value: str) -> str:
     if len(value) != EDRPOU_LENGTH or not value.isdigit():
-        raise ValueError(f"EDRPOU code must consist of {EDRPOU_LENGTH} digits")
-    if _edrpou_check_digit(value) != int(value[-1]):
-        raise ValueError("EDRPOU code has an invalid check digit")
+        raise invalid_value(
+            ErrorCode.INVALID_EDRPOU,
+            "EDRPOU code must consist of {length} digits",
+            length=EDRPOU_LENGTH,
+        )
+    if edrpou_check_digit(value) != int(value[-1]):
+        raise invalid_value(
+            ErrorCode.INVALID_EDRPOU_CHECKSUM, "EDRPOU code has an invalid check digit"
+        )
     return value
 
 
 OrganizationName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)
 ]
-# Перевірка формату без зовнішніх залежностей; адресу зберігаємо в нижньому регістрі
+_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+
+def _check_email(value: str) -> str:
+    """Формат адреси без зовнішніх залежностей. Власна перевірка замість pattern, щоб
+    помилка мала свій код (invalid_email), а не загальний string_pattern_mismatch."""
+    if not _EMAIL.fullmatch(value):
+        raise invalid_value(ErrorCode.INVALID_EMAIL, "Email address is not valid")
+    return value
+
+
+# Адресу зберігаємо в нижньому регістрі
 OrganizationEmail = Annotated[
     str,
-    StringConstraints(
-        strip_whitespace=True,
-        to_lower=True,
-        max_length=254,
-        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
-    ),
+    StringConstraints(strip_whitespace=True, to_lower=True, max_length=254),
+    AfterValidator(_check_email),
 ]
 Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 Edrpou = Annotated[str, StringConstraints(strip_whitespace=True), AfterValidator(_check_edrpou)]
@@ -73,11 +89,13 @@ def _check_url(value: str) -> str:
         parts = urlsplit(value)
         host = parts.hostname
     except ValueError as error:
-        raise ValueError("Invalid URL") from error
+        raise invalid_value(ErrorCode.INVALID_URL, "Invalid URL") from error
     if parts.scheme.lower() not in ("http", "https"):
-        raise ValueError("URL must start with http:// or https://")
+        raise invalid_value(
+            ErrorCode.URL_SCHEME_NOT_ALLOWED, "URL must start with http:// or https://"
+        )
     if not host or "." not in host or any(char.isspace() for char in value):
-        raise ValueError("Invalid URL")
+        raise invalid_value(ErrorCode.INVALID_URL, "Invalid URL")
     return value
 
 
@@ -127,24 +145,37 @@ class OrganizationCreate(BaseModel):
     edrpou: Annotated[Edrpou | None, BeforeValidator(_empty_to_none)] = None
     website: Annotated[Url | None, BeforeValidator(_empty_to_none)] = None
     social_links: SocialLinks = []
+    # Одна з базових іконок; без вибору — іконка організації з макета
+    avatar: OrgAvatarEnum = OrgAvatarEnum.truck
 
 
 # Поля, які в оновленні можна пропустити, але не можна передати як null
-_NOT_NULL_ON_UPDATE = ("name", "email", "phone", "city_id", "social_links")
+_NOT_NULL_ON_UPDATE = ("name", "email", "phone", "city_id", "social_links", "avatar")
 
 # Поля, які перевіряє адміністратор: змінювати їх можна лише після відхилення (задача 509)
 REVIEWED_FIELDS = ("name", "edrpou")
 
 
-def _hide_null_in_schema(schema: dict[str, Any]) -> None:
+def _hide_null_in_schema(*fields: str) -> Callable[[dict[str, Any]], None]:
     """Прибирає null зі схеми OpenAPI для полів, де null відхиляється.
 
     Тип X | None потрібен, щоб поле можна було пропустити; SkipJsonSchema[None] тут не
     підходить, бо змінює формат помилок валідації.
     """
-    for field in _NOT_NULL_ON_UPDATE:
-        variants = schema["properties"][field].pop("anyOf")
-        schema["properties"][field].update(*(v for v in variants if v != {"type": "null"}))
+
+    def hide(schema: dict[str, Any]) -> None:
+        for field in fields:
+            variants = schema["properties"][field].pop("anyOf")
+            schema["properties"][field].update(*(v for v in variants if v != {"type": "null"}))
+
+    return hide
+
+
+def _reject_null(value: object) -> object:
+    # Не викликається для пропущених полів, лише для явно переданого null
+    if value is None:
+        raise invalid_value(ErrorCode.NULL_NOT_ALLOWED, "Field cannot be null")
+    return value
 
 
 class OrganizationUpdate(BaseModel):
@@ -154,7 +185,9 @@ class OrganizationUpdate(BaseModel):
     організації (REVIEWED_FIELDS), перед повторною подачею; це перевіряє сервіс.
     """
 
-    model_config = ConfigDict(extra="forbid", json_schema_extra=_hide_null_in_schema)
+    model_config = ConfigDict(
+        extra="forbid", json_schema_extra=_hide_null_in_schema(*_NOT_NULL_ON_UPDATE)
+    )
 
     # None тут означає лише «поле не передали»: явний null відхиляє валідатор нижче
     name: OrganizationName | None = None
@@ -167,14 +200,79 @@ class OrganizationUpdate(BaseModel):
     website: Annotated[Url | None, BeforeValidator(_empty_to_none)] = None
     # Замінює весь список; [] прибирає всі посилання
     social_links: SocialLinks | None = None
+    # Аватарку можна змінити в будь-якому статусі: адміністратор її не перевіряє
+    avatar: OrgAvatarEnum | None = None
 
-    @field_validator(*_NOT_NULL_ON_UPDATE)
-    @classmethod
-    def _not_null(cls, value: object) -> object:
-        # Не викликається для пропущених полів, лише для явно переданого null
-        if value is None:
-            raise ValueError("Field cannot be null")
-        return value
+    _not_null = field_validator(*_NOT_NULL_ON_UPDATE)(_reject_null)
+
+
+class OrganizationDraftCreate(BaseModel):
+    """Чернетка заявки на створення організації: обов'язкова лише назва.
+
+    Передані поля перевіряються одразу, так само як у OrganizationCreate (формат пошти,
+    телефону, коду ЄДРПОУ, посилань); повноту перевіряє подача. Порожній рядок — те саме,
+    що поле не заповнене.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: OrganizationName
+    email: Annotated[OrganizationEmail | None, BeforeValidator(_empty_to_none)] = None
+    phone: Annotated[Phone | None, BeforeValidator(_empty_to_none)] = None
+    city_id: CityId | None = None
+    description: Annotated[Description | None, BeforeValidator(_empty_to_none)] = None
+    edrpou: Annotated[Edrpou | None, BeforeValidator(_empty_to_none)] = None
+    website: Annotated[Url | None, BeforeValidator(_empty_to_none)] = None
+    social_links: SocialLinks = []
+    avatar: OrgAvatarEnum = OrgAvatarEnum.truck
+
+
+# У чернетці null нічого не очищує лише в назви, списку посилань і аватарки (вона завжди є)
+_DRAFT_NOT_NULL_ON_UPDATE = ("name", "social_links", "avatar")
+
+
+class OrganizationDraftUpdate(BaseModel):
+    """Часткова зміна чернетки: змінюються лише передані поля, null чи порожній рядок
+    очищує поле. Назву не очистити (null — 422), посилання очищує []."""
+
+    model_config = ConfigDict(
+        extra="forbid", json_schema_extra=_hide_null_in_schema(*_DRAFT_NOT_NULL_ON_UPDATE)
+    )
+
+    name: OrganizationName | None = None
+    email: Annotated[OrganizationEmail | None, BeforeValidator(_empty_to_none)] = None
+    phone: Annotated[Phone | None, BeforeValidator(_empty_to_none)] = None
+    city_id: CityId | None = None
+    description: Annotated[Description | None, BeforeValidator(_empty_to_none)] = None
+    edrpou: Annotated[Edrpou | None, BeforeValidator(_empty_to_none)] = None
+    website: Annotated[Url | None, BeforeValidator(_empty_to_none)] = None
+    social_links: SocialLinks | None = None
+    avatar: OrgAvatarEnum | None = None
+
+    _not_null = field_validator(*_DRAFT_NOT_NULL_ON_UPDATE)(_reject_null)
+
+
+class OrganizationDraftRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    email: str | None
+    phone: str | None
+    city_id: int | None
+    description: str | None
+    edrpou: str | None
+    website: str | None
+    social_links: list[str]
+    avatar: OrgAvatarEnum
+    created_at: datetime
+    # Коли чернетку востаннє зберегли: форма показує це в «Етапах перевірки»
+    updated_at: datetime
+
+
+class OrganizationDraftPage(BaseModel):
+    items: list[OrganizationDraftRead]
+    total: int
 
 
 class OrganizationRead(BaseModel):
@@ -189,6 +287,7 @@ class OrganizationRead(BaseModel):
     edrpou: str | None
     website: str | None
     social_links: list[str]
+    avatar: OrgAvatarEnum
     status: OrgStatusEnum
     created_at: datetime
 
@@ -227,13 +326,18 @@ class OrganizationProfile(OrganizationRead, MemberRoleFields):
     # Причина блокування (задача 510); null, якщо організацію не заблоковано. Лише тут і в
     # адмінці: заблокована організація публічно не показується
     blocked_reason: str | None
+    # Причина відхилення від адміністратора; лише поки організацію відхилено. Після повторної
+    # подачі review_comment лишається для адміністратора, а учасникам уже не показується
+    rejection_reason: str | None
 
     @classmethod
     def from_membership(cls, membership: OrganizationMember) -> OrganizationProfile:
         organization = OrganizationRead.model_validate(membership.organization)
+        is_rejected = membership.organization.status == OrgStatusEnum.rejected
         return cls(
             **organization.model_dump(),
             blocked_reason=membership.organization.blocked_reason,
+            rejection_reason=membership.organization.review_comment if is_rejected else None,
             **MemberRoleFields.of(membership.role),
         )
 
@@ -244,6 +348,8 @@ class OrganizationMembership(MemberRoleFields):
     id: int
     name: str
     status: OrgStatusEnum
+    # Аватарка в меню й шапці, щоб організації користувача різнилися без окремих запитів
+    avatar: OrgAvatarEnum
 
     @classmethod
     def from_membership(cls, membership: OrganizationMember) -> OrganizationMembership:
@@ -252,6 +358,7 @@ class OrganizationMembership(MemberRoleFields):
             id=organization.id,
             name=organization.name,
             status=organization.status,
+            avatar=organization.avatar,
             **MemberRoleFields.of(membership.role),
         )
 
@@ -284,7 +391,7 @@ class OrganizationRoleUpdate(BaseModel):
     def _not_null(cls, value: object) -> object:
         # Не викликається для пропущених полів, лише для явно переданого null
         if value is None:
-            raise ValueError("Field cannot be null")
+            raise invalid_value(ErrorCode.NULL_NOT_ALLOWED, "Field cannot be null")
         return value
 
 
@@ -312,6 +419,13 @@ class MemberRoleUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     role_id: Annotated[int, Field(gt=0, le=MAX_BIGINT)]
+
+
+class OwnershipTransfer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Учасник організації, який стане власником
+    user_id: Annotated[int, Field(gt=0, le=MAX_BIGINT)]
 
 
 class OrganizationMemberRead(MemberRoleFields):

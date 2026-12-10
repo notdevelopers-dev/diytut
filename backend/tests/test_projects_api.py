@@ -16,7 +16,7 @@ from app.models import (
     ProjectStatusEnum,
     User,
 )
-from tests.conftest import org_member
+from tests.conftest import error_type, org_member
 
 # Завжди в майбутньому: каталог показує лише проєкти, що ще не завершилися
 STARTS_AT = datetime.now(UTC).replace(microsecond=0) + timedelta(days=30)
@@ -142,7 +142,7 @@ def test_create_project_unauthenticated_401(client: TestClient) -> None:
         json=project_payload(),
     )
     assert response.status_code == 401
-    assert "Not authenticated" in response.json()["detail"]
+    assert error_type(response) == "not_authenticated"
 
 
 def test_create_project_volunteer_without_org_403(client: TestClient, make_user) -> None:
@@ -154,7 +154,7 @@ def test_create_project_volunteer_without_org_403(client: TestClient, make_user)
         json=project_payload(),
     )
     assert response.status_code == 403
-    assert response.json()["detail"] == "User does not belong to an organization"
+    assert error_type(response) == "no_organization"
 
 
 def test_create_project_regular_member_cannot_create_403(
@@ -168,7 +168,7 @@ def test_create_project_regular_member_cannot_create_403(
         json=project_payload(),
     )
     assert response.status_code == 403
-    assert response.json()["detail"] == "Only organization owner or admin can create projects"
+    assert error_type(response) == "not_project_manager"
 
 
 def test_create_project_blocked_organization_403(
@@ -188,7 +188,7 @@ def test_create_project_blocked_organization_403(
         json=project_payload(),
     )
     assert response.status_code == 403
-    assert response.json()["detail"] == "Organization is blocked"
+    assert error_type(response) == "organization_blocked"
 
 
 def test_create_project_rejected_organization_403(
@@ -208,7 +208,7 @@ def test_create_project_rejected_organization_403(
         json=project_payload(),
     )
     assert response.status_code == 403
-    assert response.json()["detail"] == "Only approved organizations can publish projects"
+    assert error_type(response) == "organization_not_approved"
 
 
 def test_create_project_pending_organization_403(
@@ -226,7 +226,7 @@ def test_create_project_pending_organization_403(
 
     response = client.post("/api/projects", json=project_payload())
     assert response.status_code == 403
-    assert response.json()["detail"] == "Only approved organizations can publish projects"
+    assert error_type(response) == "organization_not_approved"
 
 
 def _add_organization(db, owner_id: int, city_id: int, status: OrgStatusEnum) -> int:
@@ -275,7 +275,7 @@ def test_create_project_checks_status_of_chosen_organization_403(
     response = client.post("/api/projects", json=project_payload(organization_id=pending_org_id))
 
     assert response.status_code == 403
-    assert response.json()["detail"] == "Only approved organizations can publish projects"
+    assert error_type(response) == "organization_not_approved"
 
 
 def test_create_project_for_foreign_organization_403(
@@ -290,7 +290,7 @@ def test_create_project_for_foreign_organization_403(
     response = client.post("/api/projects", json=project_payload(organization_id=org_id))
 
     assert response.status_code == 403
-    assert response.json()["detail"] == "User does not belong to this organization"
+    assert error_type(response) == "not_organization_member"
 
 
 def test_create_project_authorized_owner_201_required_fields_only(
@@ -469,6 +469,7 @@ def test_list_projects_returns_only_published(
     assert len(data["items"]) == 1
     assert data["items"][0]["title"] == "Опублікований проєкт"
     assert data["items"][0]["status"] == "published"
+    assert data["items"][0]["organization"] == {"id": org_id, "name": "Благодійний фонд Надія"}
 
 
 def test_list_projects_excludes_ended(
@@ -890,7 +891,7 @@ def test_get_project_details_404_for_draft(
     draft_id = db(seed)
     response = client.get(f"/api/projects/{draft_id}")
     assert response.status_code == 404
-    assert response.json()["detail"] == "Project not found"
+    assert error_type(response) == "project_not_found"
 
 
 def test_get_project_details_public_for_completed(
@@ -926,7 +927,7 @@ def test_get_project_details_404_for_cancelled(
     cancelled_id = db(seed)
     response = client.get(f"/api/projects/{cancelled_id}")
     assert response.status_code == 404
-    assert response.json()["detail"] == "Project not found"
+    assert error_type(response) == "project_not_found"
 
 
 @pytest.mark.parametrize("project_id", ["0", "-1", str(2**63), "abc"])
@@ -960,4 +961,16 @@ def test_create_project_bigint_organization_id_403(client: TestClient, org_with_
 def test_get_project_details_404_for_nonexistent(client: TestClient) -> None:
     response = client.get("/api/projects/99999999")
     assert response.status_code == 404
-    assert response.json()["detail"] == "Project not found"
+    assert error_type(response) == "project_not_found"
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["/api/projects?search=a%00b", "/api/projects?tags=%00", "/api/projects/tags?q=%00"],
+)
+def test_nul_in_search_is_422(client: TestClient, query: str) -> None:
+    """Postgres не приймає NUL у тексті: без перевірки запит падав би з 500."""
+    response = client.get(query)
+
+    assert response.status_code == 422
+    assert error_type(response) == "nul_character"

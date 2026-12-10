@@ -17,9 +17,8 @@ class NotificationTypeEnum(enum.StrEnum):
     """
 
     # Типи join_request_* спільні для заявок на вступ до організації (JoinRequest.target =
-    # organization) і на участь у проєкті (target = project); що саме — видно з тексту
-    # й посилання. Якщо фронтенду треба розрізняти їх за типом, потрібні окремі значення
-    # enum і міграція.
+    # organization) і на участь у проєкті (target = project): заявку на проєкт видно з
+    # project_id у payload.
     # Власнику організації: волонтер подав заявку на вступ чи на проєкт (R-23)
     join_request_received = enum.auto()
     # Власнику організації: волонтер скасував заявку на проєкт до початку події (R-23)
@@ -67,6 +66,11 @@ class NotificationTypeEnum(enum.StrEnum):
     # Учасникам організації з правом manage_projects: адміністратор платформи видалив
     # обкладинку проєкту (R-13), наприклад за скаргою; причина — у message
     project_photo_removed = enum.auto()
+    # Користувачу: організація запросила його до себе (особисте)
+    organization_invitation_received = enum.auto()
+    # Тому, хто запросив: запрошений прийняв чи відхилив запрошення (у кабінет організації)
+    organization_invitation_accepted = enum.auto()
+    organization_invitation_declined = enum.auto()
 
 
 class Notification(Base):
@@ -74,10 +78,16 @@ class Notification(Base):
 
     __tablename__ = "notifications"
     __table_args__ = (
-        # Лічильник непрочитаних і список сповіщень користувача; окремий індекс на user_id
-        # не потрібен, бо його покриває перший стовпець цього. Ім'я задане явно: конвенція
-        # бере лише перший стовпець і дала б оманливе ix_notifications_user_id
-        Index("ix_notifications_user_id_is_read", "user_id", "is_read"),
+        # Лічильник непрочитаних за кабінетами (GROUP BY audience_organization_id без читання
+        # рядків таблиці) і фільтри за кабінетом; окремий індекс на user_id не потрібен, бо
+        # його покриває перший стовпець цього. Ім'я задане явно: конвенція бере лише перший
+        # стовпець і дала б оманливе ix_notifications_user_id
+        Index(
+            "ix_notifications_user_unread_audience",
+            "user_id",
+            "is_read",
+            "audience_organization_id",
+        ),
         # Список сповіщень користувача, нові першими
         Index("ix_notifications_user_created_id", "user_id", desc("created_at"), desc("id")),
         CheckConstraint("jsonb_typeof(payload) = 'object'", name="payload_is_object"),
@@ -86,13 +96,17 @@ class Notification(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     # Сповіщення без адресата нікому не потрібні
     user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
+    # Для якого кабінету сповіщення: NULL — особисте (профіль волонтера, зокрема адміністратора
+    # платформи), id — кабінет цієї організації, куди адресат має доступ як її учасник. Тип
+    # цього не визначає: project_deleted отримують і організація, і волонтери. Фронтенд
+    # фільтрує за цим полем, а не за списком типів (README, «Кому адресоване сповіщення»)
+    audience_organization_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("organizations.id", ondelete="CASCADE")
+    )
     type: Mapped[NotificationTypeEnum]
     title: Mapped[str] = mapped_column(Text)
     message: Mapped[str] = mapped_column(Text)
     is_read: Mapped[bool] = mapped_column(default=False, server_default=false())
-    # Застарілий готовий шлях на фронтенді: лишається, доки фронтенд не будує шлях з type і
-    # payload (задача 507); потім колонку приберемо
-    link: Mapped[str | None] = mapped_column(Text)
     # id пов'язаних об'єктів (organization_id, project_id, join_request_id) і причина рішення
     # адміністратора (reason): з type за ними фронтенд будує шлях (задача 507). Ключі без
     # значення не зберігаються. Склад для кожного типу — у README, розділ «Сповіщення»

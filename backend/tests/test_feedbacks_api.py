@@ -15,6 +15,9 @@ from app.db import engine
 from app.models import (
     Attendance,
     City,
+    JoinRequest,
+    JoinRequestStatusEnum,
+    JoinRequestTargetEnum,
     Organization,
     OrganizationMember,
     OrganizationRole,
@@ -25,7 +28,7 @@ from app.models import (
     ProjectStatusEnum,
     User,
 )
-from tests.conftest import add_org_member, org_member
+from tests.conftest import add_org_member, error_type, org_member
 
 STARTED_AT = datetime.now(UTC).replace(microsecond=0) - timedelta(days=2)
 ENDED_AT = STARTED_AT + timedelta(days=1)
@@ -184,6 +187,23 @@ def add_attendance(
         return attendance.id
 
     return db(create)
+
+
+def add_accepted_request(db, org_id: int, project_id: int, user_id: int) -> None:
+    """Схвалена заявка, без якої участі не буває; саме вона відкриває організації відгуки."""
+
+    async def create(session) -> None:
+        session.add(
+            JoinRequest(
+                user_id=user_id,
+                organization_id=org_id,
+                project_id=project_id,
+                target=JoinRequestTargetEnum.project,
+                status=JoinRequestStatusEnum.accepted,
+            )
+        )
+
+    db(create)
 
 
 @pytest.fixture
@@ -362,7 +382,7 @@ def test_member_with_leave_reviews_cannot_review_own_attendance(
 
     response = post_feedback(client, att_id, target="volunteer", rating=5)
     assert response.status_code == 403
-    assert response.json()["detail"] == "You cannot leave feedback about yourself"
+    assert error_type(response) == "feedback_about_self"
     # Про проєкт як волонтер — можна
     assert post_feedback(client, att_id, target="project", rating=5).status_code == 201
 
@@ -677,6 +697,7 @@ def test_get_volunteer_feedbacks_for_self_and_approved_org_managers(
     add_member(db, other_org_id, other_admin_id, OrgMemberRoleEnum.admin)
     other_project_id = make_project(other_org_id, title="Посадка дерев")
     other_att_id = add_attendance(db, other_project_id, scenario["alice"], hours="4.00")
+    add_accepted_request(db, other_org_id, other_project_id, scenario["alice"])
 
     # Відгук волонтера про проєкт не повинен потрапити у відгуки про волонтера
     sign_in(client, scenario["alice"])
@@ -742,12 +763,13 @@ def test_get_volunteer_feedbacks_forbidden_for_unauthorized_without_enumeration(
         assert client.get("/api/users/999999/feedbacks").status_code == 403
 
 
-def test_get_volunteer_feedbacks_unknown_user_404_for_approved_org_manager(
+def test_get_volunteer_feedbacks_unknown_user_403_for_approved_org_manager(
     client: TestClient, scenario
 ) -> None:
+    # Неіснуючий користувач заявок не подавав, тож для організації він як будь-хто сторонній
     sign_in(client, scenario["owner"])
 
-    assert client.get("/api/users/999999/feedbacks").status_code == 404
+    assert client.get("/api/users/999999/feedbacks").status_code == 403
 
 
 def test_get_volunteer_feedbacks_requires_auth_and_validates_params(
@@ -782,6 +804,7 @@ def test_custom_role_permissions_for_feedback_create_and_volunteer_read(
     add_custom_member(
         db, scenario["org"], request_reviewer_id, "Рекрутер", OrgPermissionEnum.review_requests
     )
+    add_accepted_request(db, scenario["org"], scenario["project"], scenario["alice"])
 
     sign_in(client, editor_only_id)
     assert (

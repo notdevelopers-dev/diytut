@@ -1,6 +1,11 @@
-import { isAxiosError } from 'axios'
-import { getApiErrorMessage, getErrorStatus } from '@/lib/errors'
-import type { ExperienceLevel, ProjectCategory } from '@/types/project'
+import { getApiErrorMessage } from '@/lib/errors'
+import { CANCEL_CLOSED_TEXT } from '@/features/projects/cancelWindow'
+import { KYIV_TIME_ZONE } from '@/lib/kyiv-time'
+import type {
+  ExperienceLevel,
+  ProjectCategory,
+  ProjectDetail,
+} from '@/types/project'
 
 /** Назви рівнів досвіду з документа скоупу (R-27) */
 export const EXPERIENCE_LABELS: Record<ExperienceLevel, string> = {
@@ -53,7 +58,7 @@ export const projectsCatalogUrl = (filter: {
   return `/projects?${params.toString()}`
 }
 
-/** «Через 17 хв» тощо для заголовка Retry-After (секунди) */
+/** «17 хв» тощо для секунд до повторного запиту (`retry_after` помилки чи таймер) */
 export const formatRetryAfter = (seconds: number) => {
   if (seconds < 60) return `${seconds} с`
   if (seconds < 3600) return `${Math.ceil(seconds / 60)} хв`
@@ -61,54 +66,34 @@ export const formatRetryAfter = (seconds: number) => {
   return `${Math.ceil(seconds / 86400)} дн`
 }
 
-/** Тексти для відповідей бекенду на заявку на проєкт (app.errors) */
-export const projectJoinErrorText = (error: unknown) => {
-  const detail = getApiErrorMessage(error, '')
-  switch (getErrorStatus(error)) {
-    case 409:
-      if (detail.includes('free places'))
-        return 'На проєкті не лишилося вільних місць.'
-      if (detail.includes('already started')) return 'Проєкт уже розпочався.'
-      if (detail.includes('owner or admin'))
-        return 'Організатори не можуть подати запит на власний проєкт.'
-      return 'Ви вже надіслали запит на цей проєкт.'
-    case 403:
-      if (detail.includes('adults only')) return 'Проєкт лише для повнолітніх.'
-      if (detail.includes('Experience level'))
-        return 'Ваш рівень досвіду поки замалий для цього проєкту.'
-      return 'Організація не приймає ваших запитів.'
-    case 429: {
-      const seconds = isAxiosError(error)
-        ? Number(error.response?.headers['retry-after'])
-        : NaN
-      return Number.isFinite(seconds) && seconds > 0
-        ? `Повторний запит можна надіслати через ${formatRetryAfter(seconds)}.`
-        : 'Повторний запит можна надіслати пізніше.'
-    }
-    case 401:
-      return 'Сесія завершилась. Увійдіть знову.'
-    case 404:
-      return 'Проєкт не знайдено.'
-    default:
-      return 'Не вдалося надіслати запит. Спробуйте ще раз.'
-  }
-}
+/**
+ * Текст помилки запиту на проєкт (POST /projects/{id}/join-requests). Решту причин відмови
+ * (немає місць, лише 18+, ігнор організацією тощо) пояснюють загальні тексти кодів.
+ */
+export const projectJoinErrorText = (error: unknown) =>
+  getApiErrorMessage(error, 'Не вдалося надіслати запит. Спробуйте ще раз.', {
+    messages: {
+      reapply_too_soon: ({ retry_after }) => {
+        const seconds = Number(retry_after)
+        return Number.isFinite(seconds) && seconds > 0
+          ? `Ваш запит нещодавно відхилили. Повторний можна надіслати через ${formatRetryAfter(seconds)}`
+          : 'Ваш запит нещодавно відхилили. Повторний можна надіслати пізніше'
+      },
+    },
+  })
 
-/** Тексти для помилок скасування заявки */
-export const projectCancelErrorText = (error: unknown) => {
-  switch (getErrorStatus(error)) {
-    case 409:
-      return 'Проєкт уже розпочався: скасувати запит не можна.'
-    case 404:
-      return 'Активного запиту вже немає.'
-    default:
-      return 'Не вдалося скасувати запит. Спробуйте ще раз.'
-  }
-}
+/** Текст помилки скасування запиту (DELETE /projects/{id}/my-request) */
+export const projectCancelErrorText = (error: unknown) =>
+  getApiErrorMessage(error, 'Не вдалося скасувати запит. Спробуйте ще раз.', {
+    messages: {
+      cancel_window_closed: CANCEL_CLOSED_TEXT,
+      project_already_started:
+        'Проєкт уже розпочався: скасувати запит не можна',
+      join_request_not_found: 'Активного запиту вже немає',
+    },
+  })
 
-/** Події відбуваються в Україні: дні й час показуємо за київським часом, як бекенд */
-const EVENT_TIME_ZONE = 'Europe/Kyiv'
-
+// Події відбуваються в Україні: дні й час показуємо за київським часом, як бекенд
 /** День події: «2026-11-30» (starts_on) чи ISO-момент (starts_at) → Date для формату */
 const toEventDate = (value: string) =>
   // Дата без часу — це вже київський день: беремо полудень UTC, щоб пояс не зсунув
@@ -119,13 +104,13 @@ const toEventDate = (value: string) =>
 const dayFormat = new Intl.DateTimeFormat('uk-UA', {
   day: 'numeric',
   month: 'long',
-  timeZone: EVENT_TIME_ZONE,
+  timeZone: KYIV_TIME_ZONE,
 })
 
 const timeFormat = new Intl.DateTimeFormat('uk-UA', {
   hour: '2-digit',
   minute: '2-digit',
-  timeZone: EVENT_TIME_ZONE,
+  timeZone: KYIV_TIME_ZONE,
 })
 
 /** «30 листопада» або «30 листопада – 2 грудня» для багатоденної події */
@@ -166,3 +151,32 @@ export const formatWorkHours = (hours: string | null) => {
   if (last >= 2 && last <= 4) return `${text} години`
   return `${text} годин`
 }
+
+/**
+ * Рядок про подію для шапки сторінки: дні, час, місце й години за участь,
+ * напр. «12 грудня · 10:00–14:00 · Київ, Голосіївський парк · 4 год за участь»
+ */
+export const formatEventMeta = (
+  project: Pick<
+    ProjectDetail,
+    | 'starts_on'
+    | 'ends_on'
+    | 'starts_at'
+    | 'ends_at'
+    | 'is_online'
+    | 'address'
+    | 'volunteer_hours'
+  >,
+  cityName: string | null | undefined,
+) =>
+  [
+    formatEventDays(project.starts_on, project.ends_on),
+    formatEventTime(project.starts_at, project.ends_at),
+    project.is_online
+      ? 'Онлайн'
+      : [cityName, project.address].filter(Boolean).join(', '),
+    formatWorkHours(project.volunteer_hours) &&
+      `${formatWorkHours(project.volunteer_hours)} за участь`,
+  ]
+    .filter(Boolean)
+    .join(' · ')

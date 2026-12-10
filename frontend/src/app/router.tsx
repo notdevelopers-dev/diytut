@@ -15,22 +15,27 @@ import {
   OrganizationDashboardPage,
   OrganizationsCatalogPage,
   OrganizationViewPage,
+  OrganizationRolesPage,
+  ProjectAttendancesPage,
   ProjectJoinRequestsPage,
 } from '@/features/organizations'
 import {
   CreateProjectPage,
+  EditProjectPage,
   MyApplicationsPage,
   ProjectsCatalogPage,
   ProjectViewPage,
 } from '@/features/projects'
 import { NotificationsPage } from '@/features/notifications'
+import { SearchPage } from '@/features/search'
 import { StaticPage } from '@/features/static-pages'
 import { ProfilePage } from '@/features/users'
+import { VolunteerCardPage } from '@/features/volunteers'
 import { STATIC_PAGES } from '@/content/staticPages'
 
 /**
- * Старі посилання сповіщень /organization?organization_id=… ведуть у панель тієї
- * самої організації: параметр зберігаємо (SCRUM-158, кілька організацій).
+ * Старий шлях кабінету /organization?organization_id=… (закладки, колишні посилання зі
+ * сповіщень) веде в панель тієї самої організації: параметр зберігаємо (SCRUM-158).
  */
 const OrganizationRedirect = () => {
   const { search } = useLocation()
@@ -50,15 +55,11 @@ export const AppRoutes = () => (
         </ProtectedRoute>
       }
     />
-    <Route element={<ProtectedRoute />}>
-      <Route path="/organization/create" element={<CreateOrganizationPage />} />
-      <Route path="/organization/edit" element={<EditOrganizationPage />} />
-    </Route>
 
     {/* Внутрішній сайт під спільним RootLayout */}
     <Route element={<RootLayout />}>
       <Route path="/" element={<HomePage />} />
-      {/* Кабінет організації (SCRUM-131); старі посилання сповіщень /organization?… ведуть сюди */}
+      {/* Кабінет організації (SCRUM-131); старий шлях /organization?… веде сюди */}
       <Route
         path="/organization/dashboard"
         element={
@@ -67,7 +68,15 @@ export const AppRoutes = () => (
           </OrgRoute>
         }
       />
-      {/* Заявки на проєкт (SCRUM-164); цей шлях бекенд кладе в сповіщення */}
+      {/* Заявки на проєкт (SCRUM-164); сюди ведуть і сповіщення (notifications/paths.ts) */}
+      <Route
+        path="/organization/roles"
+        element={
+          <OrgRoute>
+            <OrganizationRolesPage />
+          </OrgRoute>
+        }
+      />
       <Route
         path="/organization/projects/:id/join-requests"
         element={
@@ -76,16 +85,54 @@ export const AppRoutes = () => (
           </OrgRoute>
         }
       />
+      {/* Підтвердження участі й години (SCRUM-162); сюди ведуть і сповіщення */}
+      <Route
+        path="/organization/projects/:id/attendances"
+        element={
+          <OrgRoute>
+            <ProjectAttendancesPage />
+          </OrgRoute>
+        }
+      />
       <Route path="/organization" element={<OrganizationRedirect />} />
+      {/* Редагування організації у вигляді форми створення */}
+      <Route
+        path="/organization/edit"
+        element={
+          <ProtectedRoute>
+            <EditOrganizationPage />
+          </ProtectedRoute>
+        }
+      />
+      {/* Заявка на створення організації за макетом Figma; ?draft=<id> — збережена чернетка */}
+      <Route
+        path="/organization/create"
+        element={
+          <ProtectedRoute>
+            <CreateOrganizationPage />
+          </ProtectedRoute>
+        }
+      />
       <Route path="/organizations" element={<OrganizationsCatalogPage />} />
       <Route path="/organizations/:id" element={<OrganizationViewPage />} />
       <Route path="/projects" element={<ProjectsCatalogPage />} />
       <Route path="/projects/:id" element={<ProjectViewPage />} />
+      <Route path="/search" element={<SearchPage />} />
       <Route
         path="/organization/projects/create"
         element={
           <ProtectedRoute>
             <CreateProjectPage />
+          </ProtectedRoute>
+        }
+      />
+      {/* Редагування чернетки з публікацією (SCRUM-160), опублікованого проєкту й його
+          скасування (SCRUM-161) */}
+      <Route
+        path="/organization/projects/:id/edit"
+        element={
+          <ProtectedRoute>
+            <EditProjectPage />
           </ProtectedRoute>
         }
       />
@@ -110,6 +157,14 @@ export const AppRoutes = () => (
         element={
           <ProtectedRoute>
             <MyApplicationsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/volunteers/:id"
+        element={
+          <ProtectedRoute>
+            <VolunteerCardPage />
           </ProtectedRoute>
         }
       />

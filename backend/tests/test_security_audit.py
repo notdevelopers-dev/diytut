@@ -20,7 +20,7 @@ from app.models import (
     ProjectStatusEnum,
     User,
 )
-from tests.conftest import add_org_member, org_member
+from tests.conftest import add_org_member, error_type, org_member
 
 
 def _sign_in(client: TestClient, user_id: int) -> None:
@@ -137,7 +137,10 @@ def _make_project(
         ("get", "/api/users/me", None),
         ("patch", "/api/users/me", {}),
         ("get", "/api/users/me/organizations", None),
+        ("get", "/api/users/me/hours", None),
         ("get", "/api/users/me/project-requests", None),
+        ("get", "/api/users/me/projects?status=completed", None),
+        ("get", "/api/users/1/card", None),
         ("post", "/api/organizations", {}),
         ("get", "/api/organizations/me", None),
         ("patch", "/api/organizations/me", {}),
@@ -152,6 +155,9 @@ def _make_project(
         ("get", "/api/projects/my-request-statuses?project_id=1", None),
         ("patch", "/api/projects/1", {}),
         ("post", "/api/projects/1/publish", None),
+        ("post", "/api/projects/1/cancel", {"reason": "Причина"}),
+        ("post", "/api/projects/1/complete", None),
+        ("get", "/api/projects/1/participants", None),
         ("post", "/api/projects/1/join-requests", {}),
         ("get", "/api/projects/1/join-requests", None),
         ("get", "/api/projects/1/my-request-status", None),
@@ -205,7 +211,7 @@ def test_blocked_organization_cannot_unignore_user(
         params={"organization_id": blocked_org_id},
     )
     assert response.status_code == 403
-    assert response.json()["detail"] == "Organization is blocked"
+    assert error_type(response) == "organization_blocked"
     assert approved_org_id != blocked_org_id
 
 

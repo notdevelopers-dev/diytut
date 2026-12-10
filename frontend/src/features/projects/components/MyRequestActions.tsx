@@ -7,9 +7,15 @@ import {
   useCreateProjectJoinRequest,
 } from '@/features/projects/hooks'
 import {
+  CANCEL_CLOSED_TEXT,
+  PROJECT_CANCEL_RULES,
+  useCanCancel,
+} from '@/features/projects/cancelWindow'
+import {
   projectCancelErrorText,
   projectJoinErrorText,
 } from '@/features/projects/utils'
+import { kyivToday } from '@/lib/kyiv-time'
 import type {
   MyProjectJoinRequest,
   ProjectJoinRequestStatus,
@@ -39,10 +45,6 @@ const formatCountdown = (seconds: number) => {
     .join(':')
   return days > 0 ? `${days} д ${clock}` : clock
 }
-
-/** Сьогоднішній день за київським часом у вигляді YYYY-MM-DD, як starts_on */
-const kyivToday = (now: number) =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv' }).format(now)
 
 /** Кнопки дій однакового розміру: текст уміщається й стоїть по центру */
 const actionButton =
@@ -74,6 +76,7 @@ export const MyRequestActions = ({
     ? Date.parse(latest.can_reapply_at)
     : NaN
   const now = useCountdownNow(reapplyAt)
+  const canCancel = useCanCancel(request)
 
   if (latest?.id !== request.id) return null
   // На завершений чи скасований проєкт заявки вже не змінити
@@ -108,6 +111,17 @@ export const MyRequestActions = ({
     if (Number.isFinite(startsAt) && startsAt <= now) return null
     if (project.starts_on && project.starts_on < kyivToday(now)) return null
     const isAccepted = request.status === 'accepted'
+    // Бекенд однаково відповів би 409 (README бекенду, DELETE /projects/{id}/my-request)
+    if (!canCancel) {
+      return isAccepted ? (
+        <p
+          data-testid="my-request-cancel-closed"
+          className="text-center text-xs text-[#5F6F82]"
+        >
+          {CANCEL_CLOSED_TEXT}
+        </p>
+      ) : null
+    }
     return (
       <>
         <button
@@ -173,6 +187,7 @@ export const MyRequestActions = ({
           isSubmitting={createRequest.isPending}
           error={createRequest.error}
           describeError={projectJoinErrorText}
+          note={PROJECT_CANCEL_RULES}
           onSubmit={handleReapply}
           onClose={() => setIsModalOpen(false)}
         />

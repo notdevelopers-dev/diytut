@@ -119,7 +119,11 @@ export const useActiveOrganization = (): {
         id: Number(user.organization.id),
         name: user.organization.name,
         status: user.organization.status,
+        avatar: user.organization.avatar ?? 'truck',
         role: user.organization.role,
+        role_id: user.organization.roleId ?? 0,
+        role_name: user.organization.roleName ?? '',
+        permissions: user.organization.permissions ?? [],
       }
     : null
   const { data, isLoading } = useMyOrganizations(Boolean(fallback))
@@ -137,8 +141,9 @@ export const useActiveOrganization = (): {
 }
 
 /**
- * Посилання зі сповіщень бекенду називають організацію (?organization_id=…):
- * якщо користувач у ній, робимо її активною, щоб сторінка показала саме її.
+ * Посилання зі сповіщень (notifications/paths.ts) називають організацію
+ * (?organization_id=…): якщо користувач у ній, робимо її активною, щоб сторінка
+ * показала саме її.
  */
 export const useOrganizationFromUrl = () => {
   const [searchParams] = useSearchParams()

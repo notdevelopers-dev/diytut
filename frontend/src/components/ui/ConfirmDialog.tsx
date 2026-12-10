@@ -1,10 +1,22 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useEffectEvent, useId, useRef } from 'react'
 import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import {
+  dialogActionsClass,
+  dialogButtonClass,
+  dialogOverlayClass,
+  dialogPanelClass,
+  dialogTitleClass,
+} from './dialogStyles'
 
 /**
  * Підтвердження дії у стилі сайту замість системного window.confirm: біла картка
- * в блакитній рамці, кнопки «Скасувати» й дії. Закривається Escape, кліком поза
+ * з тінню, кнопки «Скасувати» й дії. Закривається Escape, кліком поза
  * вікном і «Скасувати» (поки дія не виконується).
+ *
+ * Вікно рендериться в body: інакше воно успадковує стилі місця, звідки його відкрили
+ * (у «Моїх заявках» — центрування з клітинки таблиці). Поки воно відкрите, сторінка під
+ * ним недоступна (inert), а після закриття фокус повертається на кнопку, що його відкрила.
  */
 export const ConfirmDialog = ({
   title,
@@ -23,7 +35,7 @@ export const ConfirmDialog = ({
   /** Текст кнопки дії, поки запит виконується */
   pendingLabel?: string
   cancelLabel?: string
-  /** danger — червона кнопка (відхилити, скасувати участь), primary — блакитна */
+  /** danger — темно-червона кнопка (відхилити, скасувати участь), primary — блакитна */
   tone?: 'danger' | 'primary'
   isPending?: boolean
   onConfirm: () => void
@@ -32,18 +44,35 @@ export const ConfirmDialog = ({
   const id = useId()
   const cancelRef = useRef<HTMLButtonElement>(null)
 
+  const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key === 'Escape' && !isPending) onCancel()
+  })
+  // Лише при відкритті: батьки передають onCancel новою функцією щоразу, і з нею в
+  // залежностях фокус стрибав би на «Скасувати» з кожним їхнім рендером
   useEffect(() => {
+    // Після закриття фокус повертається туди, звідки вікно відкрили
+    const opener =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
+    // Сторінка під вікном (вікно поза #root) не отримує фокус і не читається читачем
+    // екрана, поки вікно відкрите: Tab лишається у вікні
+    const root = document.getElementById('root')
+    const wasInert = root?.inert ?? false
+    if (root) root.inert = true
     cancelRef.current?.focus()
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isPending) onCancel()
+    const listener = (e: KeyboardEvent) => onKeyDown(e)
+    document.addEventListener('keydown', listener)
+    return () => {
+      document.removeEventListener('keydown', listener)
+      if (root) root.inert = wasInert
+      if (opener?.isConnected) opener.focus()
     }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [isPending, onCancel])
+  }, [])
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4 backdrop-blur-xs"
+      className={dialogOverlayClass}
       onClick={(e) => {
         if (e.target === e.currentTarget && !isPending) onCancel()
       }}
@@ -53,38 +82,41 @@ export const ConfirmDialog = ({
         aria-modal="true"
         aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-text`}
-        className="flex w-full max-w-[420px] flex-col gap-4 rounded-[5px] border border-main bg-white p-5 shadow-xl"
+        className={`${dialogPanelClass} max-w-[480px] text-left`}
       >
-        <h2 id={`${id}-title`} className="text-xl font-normal text-black">
+        <h2 id={`${id}-title`} className={dialogTitleClass}>
           {title}
         </h2>
-        <div id={`${id}-text`} className="text-sm text-black">
+        <div id={`${id}-text`} className="text-sm leading-relaxed text-black">
           {children}
         </div>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        {/*
+          aria-disabled замість disabled: вимкнена кнопка втрачає фокус, і після помилки
+          він опинявся б поза вікном.
+          Підписи не переносяться: кнопка має сталу висоту, і другий рядок обрізався б.
+          Якщо обидві не влазять в один рядок, дія переходить вище, як на телефоні
+        */}
+        <div className={dialogActionsClass}>
           <button
             ref={cancelRef}
             type="button"
-            onClick={onCancel}
-            disabled={isPending}
-            className="h-8 cursor-pointer rounded-[5px] border border-main bg-white px-4 text-sm text-black hover:bg-[#F3F8FF] disabled:cursor-not-allowed disabled:opacity-60"
+            onClick={isPending ? undefined : onCancel}
+            aria-disabled={isPending}
+            className={dialogButtonClass.cancel}
           >
             {cancelLabel}
           </button>
           <button
             type="button"
-            onClick={onConfirm}
-            disabled={isPending}
-            className={`h-8 cursor-pointer rounded-[5px] px-4 text-sm hover:brightness-95 disabled:cursor-wait disabled:opacity-60 ${
-              tone === 'danger'
-                ? 'bg-[#E14848] text-white'
-                : 'bg-main text-black'
-            }`}
+            onClick={isPending ? undefined : onConfirm}
+            aria-disabled={isPending}
+            className={dialogButtonClass[tone]}
           >
             {isPending && pendingLabel ? pendingLabel : confirmLabel}
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

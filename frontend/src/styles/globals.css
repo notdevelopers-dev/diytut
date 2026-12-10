@@ -25,16 +25,42 @@
   /* Палітра з макета Figma */
   --color-main: #79b7ff;
   --color-main-hover: #6aa8f0;
+  /* Світло-блакитне тло карток, полів і світлих кнопок; також лінії й рамки карток */
+  --color-main-light: #dcecff;
+  --color-main-light-hover: #cde2fe;
+  /* Найсвітліше блакитне тло: поля пошуку, підказки й наведення на білих рядках */
+  --color-main-faint: #f7fbff;
+  /* Приглушене блакитне тло: заглушки й скелетони */
+  --color-main-dim: #c2d4ea;
+  /* Рамка полів введення на білому */
+  --color-main-border: #bfd9f7;
   --color-info: #f1d387;
+  /* Світле тло пояснень і попереджень у тон до info */
+  --color-info-light: #fff8e6;
   --color-cream: #f5e6bf;
   --color-peach: #f8b26c;
+  /* Другорядний текст і підказки. На білому контраст лише 2,9:1: для важливого тексту
+     беріть темніший */
+  --color-muted: #8b99aa;
+  /* Другорядний текст на білому й світло-блакитному: контраст від 4,5:1 */
+  --color-muted-strong: #5f6f82;
+  /* Другорядний текст на кремовій шапці сторінки (#5f6f82 там дає лише 4,2:1) */
+  --color-muted-cream: #4a5565;
 
-  /* Status */
-  --color-success: #15803d;
+  /*
+   * Status. success і danger — кольори з Figma: заливки, рамки, іконки, великий текст і
+   * жирні підписи адмін-панелі за макетом. Для звичайного дрібного тексту поза макетом —
+   * *-strong: на білому й кремовому тлі вони дають контраст від 4,5:1 (#e14848 на білому —
+   * лише 4:1)
+   */
+  --color-success: #b5f291;
+  --color-success-hover: #a3e47c;
+  --color-success-strong: #15803d;
   --color-success-bg: #dcfce7;
   --color-warning: #b45309;
   --color-warning-bg: #fef3c7;
-  --color-danger: #b91c1c;
+  --color-danger: #e14848;
+  --color-danger-strong: #b91c1c;
   --color-danger-bg: #fee2e2;
 
   /* Surfaces & text */
@@ -64,32 +90,39 @@
 }
 
 /*
- * Шрифти «є-Україна» лежать у public/fonts (джерело й ліцензія — у public/fonts/README.md).
- * Це .otf: сучасні браузери підтримують їх так само, як woff2.
+ * Шрифти «є-Україна» лежать у src/assets/fonts (джерело й ліцензія — у README.md там само).
+ * index.html попередньо завантажує ті самі файли: перейменувавши чи замінивши шрифт тут,
+ * змініть і preload там, інакше браузер завантажить файл двічі.
+ *
+ * Накреслень лише три: основний Regular (400) і Medium (500), заголовковий Regular (400).
+ * Для товщини, якої немає, браузер потовщує літери сам, і такий «жирний» грубіший і
+ * нерівніший за справжні (issue #76). Тому кожен файл покриває діапазон товщин: font-bold і
+ * font-semibold малюються справжнім Medium, а Head не потовщується зовсім. Якщо колись
+ * додасте файл Bold, звузьте діапазон Medium до 500–600 і додайте Bold на 700–900.
  */
 @font-face {
   font-family: 'e-Ukraine';
   font-weight: 400;
   font-display: swap;
-  src: url('/fonts/e-Ukraine-Regular.otf') format('opentype');
+  src: url('../assets/fonts/e-Ukraine-Regular.woff2') format('woff2');
 }
 @font-face {
   font-family: 'e-Ukraine';
-  font-weight: 500;
+  font-weight: 500 900;
   font-display: swap;
-  src: url('/fonts/e-Ukraine-Medium.otf') format('opentype');
+  src: url('../assets/fonts/e-Ukraine-Medium.woff2') format('woff2');
 }
 @font-face {
   font-family: 'e-Ukraine Head';
-  font-weight: 400;
+  font-weight: 400 900;
   font-display: swap;
-  src: url('/fonts/e-UkraineHead-Regular.otf') format('opentype');
+  src: url('../assets/fonts/e-UkraineHead-Regular.woff2') format('woff2');
 }
 @font-face {
   font-family: 'e-Ukraine Head Logo';
-  font-weight: 400;
+  font-weight: 400 900;
   font-display: swap;
-  src: url('/fonts/e-UkraineHead-LOGO.otf') format('opentype');
+  src: url('../assets/fonts/e-UkraineHead-LOGO.woff2') format('woff2');
 }
 
 @layer base {
@@ -102,21 +135,22 @@
    * Preflight resets heading sizes to inherit, but the old stylesheet relied
    * on the browser's default heading scale. Restore it here; component
    * classes below override it where the design calls for it.
+   * Товщина — Medium: жирного накреслення в шрифті немає (див. @font-face вище)
    */
   h1 {
-    @apply text-[2rem] font-bold;
+    @apply text-[2rem] font-medium;
   }
 
   h2 {
-    @apply text-2xl font-bold;
+    @apply text-2xl font-medium;
   }
 
   h3 {
-    @apply text-lg font-bold;
+    @apply text-lg font-medium;
   }
 
   h4 {
-    @apply text-base font-bold;
+    @apply text-base font-medium;
   }
 }
 
@@ -217,7 +251,7 @@
   }
 
   .btn-danger {
-    @apply bg-danger text-white hover:bg-red-800;
+    @apply bg-danger-strong text-white hover:bg-red-800;
   }
 
   .button-group {

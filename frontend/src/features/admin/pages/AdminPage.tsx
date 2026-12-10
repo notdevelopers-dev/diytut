@@ -1,26 +1,24 @@
 import React, { useState } from 'react'
 import {
+  Building2,
   ChevronsLeft,
   ChevronsRight,
-  FileText,
-  MessageSquare,
-  Settings,
+  FolderKanban,
   TrendingUp,
   User,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '@/features/auth/hooks'
 import { LoginStatsSection } from './LoginStatsSection'
-import { OrgRequestsSection } from './OrgRequestsSection'
-import { SupportChatSection } from './SupportChatSection'
+import { OrganizationsSection } from './OrganizationsSection'
+import { ProjectsSection } from './ProjectsSection'
 
-type SectionKey = 'stats' | 'requests' | 'chat' | 'settings'
+type SectionKey = 'stats' | 'organizations' | 'projects'
 
 const NAV_ITEMS: { key: SectionKey; label: string; icon: LucideIcon }[] = [
   { key: 'stats', label: 'Статистика входів', icon: TrendingUp },
-  { key: 'requests', label: 'Запити організацій', icon: FileText },
-  { key: 'chat', label: 'Чат підтримки', icon: MessageSquare },
-  { key: 'settings', label: 'Налаштування', icon: Settings },
+  { key: 'organizations', label: 'Організації', icon: Building2 },
+  { key: 'projects', label: 'Проєкти', icon: FolderKanban },
 ]
 
 export const AdminPage: React.FC = () => {
@@ -36,7 +34,7 @@ export const AdminPage: React.FC = () => {
     <div className="flex flex-col gap-4 bg-[#F7FBFF] p-4 font-sans text-black md:min-h-full md:flex-row">
       {/* Бічна панель */}
       <aside
-        className={`flex shrink-0 flex-col gap-4 rounded-2xl border border-[#DCECFF] bg-[#F7FBFF] p-3 transition-all ${
+        className={`flex shrink-0 flex-col gap-4 rounded-2xl border border-main-light bg-[#F7FBFF] p-3 transition-all ${
           isCollapsed ? 'md:w-16 md:px-2' : 'md:w-64'
         }`}
       >
@@ -48,14 +46,14 @@ export const AdminPage: React.FC = () => {
             }`}
           >
             <span
-              className={`rounded-lg bg-[#F1D387]/60 px-3 py-1 text-lg font-bold ${hiddenWhenCollapsed}`}
+              className={`rounded-lg bg-info/60 px-3 py-1 text-lg font-bold ${hiddenWhenCollapsed}`}
             >
               Адмін панель
             </span>
             <button
               onClick={() => setIsCollapsed((prev) => !prev)}
               aria-label={isCollapsed ? 'Розгорнути меню' : 'Згорнути меню'}
-              className="hidden h-7 w-9 shrink-0 items-center justify-center rounded-md bg-[#79B7FF] text-black md:flex"
+              className="hidden h-7 w-9 shrink-0 items-center justify-center rounded-md bg-main text-black md:flex"
             >
               {isCollapsed ? (
                 <ChevronsRight className="h-4 w-4" />
@@ -74,9 +72,7 @@ export const AdminPage: React.FC = () => {
                 className={`flex items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold shadow-md transition ${
                   isCollapsed ? 'md:justify-center md:px-0' : ''
                 } ${
-                  section === key
-                    ? 'bg-[#79B7FF]'
-                    : 'bg-[#DCECFF] hover:bg-[#79B7FF]/50'
+                  section === key ? 'bg-main' : 'bg-main-light hover:bg-main/50'
                 }`}
               >
                 <Icon className="h-5 w-5 shrink-0" />
@@ -88,12 +84,12 @@ export const AdminPage: React.FC = () => {
 
         {/* Профіль адміна закріплений унизу екрана; на мобільних прихований */}
         <div
-          className={`mt-auto hidden items-center gap-3 border-t border-[#DCECFF] bg-[#F7FBFF] pt-4 md:sticky md:bottom-4 md:flex ${
+          className={`mt-auto hidden items-center gap-3 border-t border-main-light bg-[#F7FBFF] pt-4 md:sticky md:bottom-4 md:flex ${
             isCollapsed ? 'md:justify-center' : ''
           }`}
         >
           <div
-            className={`flex shrink-0 items-center justify-center rounded-full bg-[#79B7FF] ${
+            className={`flex shrink-0 items-center justify-center rounded-full bg-main ${
               isCollapsed ? 'h-10 w-10' : 'h-12 w-12'
             }`}
           >
@@ -101,10 +97,10 @@ export const AdminPage: React.FC = () => {
           </div>
           {!isCollapsed && (
             <div className="flex min-w-0 flex-col gap-1">
-              <span className="truncate rounded-full border border-[#DCECFF] bg-white px-3 py-0.5 text-center text-xs font-bold">
+              <span className="truncate rounded-full border border-main-light bg-white px-3 py-0.5 text-center text-xs font-bold">
                 {user?.name ?? 'Ім’я Прізвище'}
               </span>
-              <span className="rounded-full border border-[#79B7FF] bg-[#DCECFF] px-3 py-0.5 text-center text-xs font-bold text-[#79B7FF]">
+              <span className="rounded-full border border-main bg-main-light px-3 py-0.5 text-center text-xs font-bold text-main">
                 Адміністратор
               </span>
             </div>
@@ -115,16 +111,8 @@ export const AdminPage: React.FC = () => {
       {/* Вміст розділу */}
       <main className="min-w-0 flex-1">
         {section === 'stats' && <LoginStatsSection />}
-        {section === 'requests' && <OrgRequestsSection />}
-        {section === 'chat' && <SupportChatSection />}
-        {section === 'settings' && (
-          <div>
-            <h1 className="mb-6 inline-block rounded-lg bg-[#F1D387] px-4 py-2 text-xl font-bold shadow-sm">
-              Налаштування
-            </h1>
-            <p className="text-sm text-[#8B99AA]">Розділ у розробці.</p>
-          </div>
-        )}
+        {section === 'organizations' && <OrganizationsSection />}
+        {section === 'projects' && <ProjectsSection />}
       </main>
     </div>
   )

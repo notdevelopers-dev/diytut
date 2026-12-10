@@ -1,15 +1,62 @@
-from sqlalchemy import func, select, update
+from dataclasses import dataclass
+
+from sqlalchemy import ColumnElement, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import errors
-from app.models import Notification
+from app.models import Notification, OrganizationMember
+from app.schemas.notifications import (
+    NotificationAudienceEnum,
+    OrganizationUnreadCount,
+    UnreadCount,
+)
+
+
+@dataclass(frozen=True)
+class Audience:
+    """Фільтр за кабінетом: особисті чи кабінети організацій.
+
+    Для кабінетів organization_id — одна організація, None — усі організації користувача.
+    """
+
+    kind: NotificationAudienceEnum
+    organization_id: int | None = None
+
+
+def _filters(user_id: int, audience: Audience | None) -> list[ColumnElement[bool]]:
+    """Сповіщення користувача; з audience — лише цього кабінету, без нього — усі.
+
+    Сповіщення кабінету — лише організацій, де користувач учасник зараз. Під час виходу з
+    організації їх видаляють, але сповіщення, створене паралельно з виходом, могло
+    з'явитися вже після: без цієї умови воно висіло б у лічильнику, а відкрити його ніде.
+    """
+    column = Notification.audience_organization_id
+    member_cabinets = column.in_(
+        select(OrganizationMember.organization_id).where(OrganizationMember.user_id == user_id)
+    )
+    filters = [Notification.user_id == user_id]
+    if audience is None:
+        filters.append(or_(column.is_(None), member_cabinets))
+    elif audience.kind == NotificationAudienceEnum.personal:
+        filters.append(column.is_(None))
+    else:
+        filters.append(member_cabinets)
+        if audience.organization_id is not None:
+            filters.append(column == audience.organization_id)
+    return filters
 
 
 async def list_notifications(
-    db_session: AsyncSession, user_id: int, *, unread: bool, limit: int, offset: int
+    db_session: AsyncSession,
+    user_id: int,
+    audience: Audience | None,
+    *,
+    unread: bool,
+    limit: int,
+    offset: int,
 ) -> list[Notification]:
     """Сповіщення користувача, нові спершу; з unread — лише непрочитані."""
-    filters = [Notification.user_id == user_id]
+    filters = _filters(user_id, audience)
     if unread:
         filters.append(Notification.is_read.is_(False))
     query = (
@@ -22,13 +69,30 @@ async def list_notifications(
     return list(await db_session.scalars(query))
 
 
-async def count_unread(db_session: AsyncSession, user_id: int) -> int:
-    # Покривається індексом ix_notifications_user_id_is_read
-    return await db_session.scalar(
-        select(func.count())
-        .select_from(Notification)
-        .where(Notification.user_id == user_id, Notification.is_read.is_(False))
+async def count_unread(db_session: AsyncSession, user_id: int) -> UnreadCount:
+    """Непрочитані за кабінетами: усього, особисті й по кожній організації.
+
+    Один запит на всі кабінети: лічильник у шапці й підказка про нове в іншому кабінеті не
+    потребують запиту на кожен. Покривається індексом ix_notifications_user_unread_audience.
+    """
+    rows = await db_session.execute(
+        select(Notification.audience_organization_id, func.count())
+        .where(*_filters(user_id, None), Notification.is_read.is_(False))
+        .group_by(Notification.audience_organization_id)
+        # NULLS FIRST: особисті першими, організації за зростанням id
+        .order_by(Notification.audience_organization_id.asc().nulls_first())
     )
+    personal = 0
+    organizations: list[OrganizationUnreadCount] = []
+    for organization_id, count in rows:
+        if organization_id is None:
+            personal = count
+        else:
+            organizations.append(
+                OrganizationUnreadCount(organization_id=organization_id, count=count)
+            )
+    total = personal + sum(item.count for item in organizations)
+    return UnreadCount(count=total, personal=personal, organizations=organizations)
 
 
 async def mark_read(db_session: AsyncSession, user_id: int, notification_id: int) -> Notification:
@@ -47,10 +111,11 @@ async def mark_read(db_session: AsyncSession, user_id: int, notification_id: int
     return notification
 
 
-async def mark_all_read(db_session: AsyncSession, user_id: int) -> int:
+async def mark_all_read(db_session: AsyncSession, user_id: int, audience: Audience | None) -> int:
+    """Позначає прочитаними всі сповіщення кабінету (без audience — усі) одним UPDATE."""
     result = await db_session.execute(
         update(Notification)
-        .where(Notification.user_id == user_id, Notification.is_read.is_(False))
+        .where(*_filters(user_id, audience), Notification.is_read.is_(False))
         .values(is_read=True)
     )
     await db_session.commit()

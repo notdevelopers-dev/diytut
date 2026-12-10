@@ -8,9 +8,9 @@ import math
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import Literal
+from typing import Literal, NamedTuple
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import ColumnElement, and_, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +20,8 @@ from app import errors
 from app.db import violated_constraint
 from app.models import (
     Attendance,
+    Feedback,
+    FeedbackTargetEnum,
     JoinRequest,
     JoinRequestStatusEnum,
     JoinRequestTargetEnum,
@@ -34,8 +36,8 @@ from app.models import (
 )
 from app.models.experience import ExperienceLevelEnum, level_for_hours, meets_level
 from app.models.project import EVENT_TIMEZONE
-from app.notifications import create_notification, project_join_requests_link
-from app.schemas.join_requests import JoinRequestCreate
+from app.notifications import create_notification
+from app.schemas.join_requests import JoinRequestCreate, MyProjectsFilter
 from app.services.organizations import (
     get_user_membership,
     permitted_member_ids,
@@ -133,6 +135,49 @@ async def count_accepted(db_session: AsyncSession, project_id: int) -> int:
     )
 
 
+# Схвалену заявку на проєкт можна скасувати не пізніше, ніж за стільки до початку події
+# (issue #58): організатор має час знайти заміну. Заявку на розгляді — до самого початку
+ACCEPTED_CANCEL_LEAD = timedelta(hours=1)
+# Пізно схвалену заявку (менш ніж за годину до початку) волонтер ще може скасувати
+# протягом стількох хвилин після схвалення, але не після початку: про схвалення він
+# дізнався лише щойно
+ACCEPTED_CANCEL_GRACE = timedelta(minutes=15)
+
+
+class CancelWindow(NamedTuple):
+    """Чи може волонтер скасувати заявку зараз і, для схваленої, до якого часу.
+
+    Для заявки на розгляді deadline — None: це був би час початку, а його точно бачать лише
+    підтверджені учасники (R-22).
+    """
+
+    can_cancel: bool
+    deadline: datetime | None
+
+
+def cancel_window(join_request: JoinRequest) -> CancelWindow:
+    """Вікно скасування заявки на проєкт (R-23, issue #58); проєкт має бути завантажений."""
+    project = join_request.project
+    # starts_at немає лише в чернетки, а заявок на чернетки не буває. Зі скасованого проєкту
+    # заявку не скасувати (409): вона лишається записом про те, хто збирався прийти
+    if (
+        join_request.project_id is None
+        or project.starts_at is None
+        or project.status == ProjectStatusEnum.cancelled
+    ):
+        return CancelWindow(can_cancel=False, deadline=None)
+    now = datetime.now(UTC)
+    if join_request.status == JoinRequestStatusEnum.pending:
+        return CancelWindow(can_cancel=now < project.starts_at, deadline=None)
+    if join_request.status == JoinRequestStatusEnum.accepted:
+        deadline = project.starts_at - ACCEPTED_CANCEL_LEAD
+        if join_request.reviewed_at is not None:
+            grace_until = min(join_request.reviewed_at + ACCEPTED_CANCEL_GRACE, project.starts_at)
+            deadline = max(deadline, grace_until)
+        return CancelWindow(can_cancel=now < deadline, deadline=deadline)
+    return CancelWindow(can_cancel=False, deadline=None)
+
+
 def is_open(project: Project) -> bool:
     """Чи приймає проєкт заявки: опублікований і ще не почався."""
     return project.status == ProjectStatusEnum.published and project.starts_at > datetime.now(UTC)
@@ -162,9 +207,11 @@ async def lock_project(db_session: AsyncSession, project_id: int) -> Project:
     )
 
 
-async def _get_public_project(db_session: AsyncSession, project_id: int) -> Project:
+async def _get_public_project(
+    db_session: AsyncSession, project_id: int, *, lock: bool = False
+) -> Project:
     # Проєкт несхваленої чи заблокованої організації для волонтера не існує, як і чернетка
-    project = await db_session.scalar(
+    query = (
         select(Project)
         .join(Project.organization)
         .where(
@@ -173,9 +220,29 @@ async def _get_public_project(db_session: AsyncSession, project_id: int) -> Proj
             Organization.status == OrgStatusEnum.approved,
         )
     )
+    if lock:
+        query = query.with_for_update(read=True, of=Project).execution_options(
+            populate_existing=True
+        )
+    project = await db_session.scalar(query)
     if project is None:
         raise errors.project_not_found()
     return project
+
+
+async def _lock_public_project(db_session: AsyncSession, project: Project) -> Project:
+    """Тримає проєкт і його організацію незмінними, доки заявку не збережено: скасування
+    чи редагування, що йдуть паралельно, або чекають на заявку, або вона бачить їх результат.
+
+    Блокування спільне, тож заявки різних волонтерів не чекають одна на одну. Спершу
+    організація, потім проєкт — у тому ж порядку, що й у дій організації (lock_managed_project).
+    """
+    await db_session.execute(
+        select(Organization.id)
+        .where(Organization.id == project.organization_id)
+        .with_for_update(read=True)
+    )
+    return await _get_public_project(db_session, project.id, lock=True)
 
 
 async def _latest_request(
@@ -295,12 +362,12 @@ async def _notify_organizers(
             type_,
             title,
             message,
-            link=project_join_requests_link(project.organization_id, project.id),
             payload={
                 "organization_id": project.organization_id,
                 "project_id": project.id,
                 "join_request_id": join_request.id,
             },
+            audience_organization_id=project.organization_id,
         )
 
 
@@ -312,6 +379,7 @@ async def create_project_join_request(
     if user is None:
         raise errors.not_authenticated()
     project = await _get_public_project(db_session, project_id)
+    project = await _lock_public_project(db_session, project)
     if not is_open(project):
         raise errors.project_already_started()
 
@@ -381,9 +449,10 @@ async def create_project_join_request(
 
 async def get_my_request_statuses(
     db_session: AsyncSession, user_id: int, project_ids: Iterable[int]
-) -> list[tuple[JoinRequest, datetime | None]]:
-    """Остання заявка користувача на кожен із проєктів, де вона є, і коли після відмови
-    можна подати нову (None — повторна заявка неможлива або не потрібна).
+) -> list[tuple[JoinRequest, datetime | None, CancelWindow]]:
+    """Остання заявка користувача на кожен із проєктів, де вона є, коли після відмови
+    можна подати нову (None — повторна заявка неможлива або не потрібна) і чи можна її
+    скасувати.
 
     Одним запитом для всіх карток сторінки, а не запитом на кожну.
     """
@@ -422,12 +491,14 @@ async def get_my_request_statuses(
             for request in rejected
             if request.organization_id not in ignored_organizations and request.project_id in times
         }
-    return [(request, reapply_at.get(request.project_id)) for request in latest]
+    return [
+        (request, reapply_at.get(request.project_id), cancel_window(request)) for request in latest
+    ]
 
 
 async def get_my_request_status(
     db_session: AsyncSession, user_id: int, project_id: int
-) -> tuple[JoinRequest, datetime | None]:
+) -> tuple[JoinRequest, datetime | None, CancelWindow]:
     """Остання заявка користувача на проєкт, хоч би яким був її статус."""
     statuses = await get_my_request_statuses(db_session, user_id, [project_id])
     if not statuses:
@@ -438,7 +509,11 @@ async def get_my_request_status(
 async def cancel_my_project_request(
     db_session: AsyncSession, user_id: int, project_id: int
 ) -> JoinRequest:
-    """Скасування заявки волонтером до початку події; схвалена заявка звільняє місце (R-23)."""
+    """Скасування заявки волонтером; схвалена заявка звільняє місце (R-23).
+
+    Заявку на розгляді — до початку події, схвалену — не пізніше ніж за годину до нього
+    (issue #58).
+    """
     # Блокування: скасування не перетнеться з рішенням організації щодо цієї ж заявки
     join_request = await db_session.scalar(
         project_requests()
@@ -454,8 +529,15 @@ async def cancel_my_project_request(
     if join_request is None:
         raise errors.join_request_not_found()
     project = join_request.project
+    # Свіжий проєкт окремим запитом: поки чекали на блокування заявки, його могли скасувати,
+    # а приєднаний у тому ж запиті рядок лишився б старим
+    await db_session.refresh(project)
+    if project.status == ProjectStatusEnum.cancelled:
+        raise errors.project_cancelled()
     if project.starts_at <= datetime.now(UTC):
         raise errors.project_already_started()
+    if not cancel_window(join_request).can_cancel:
+        raise errors.participation_cancel_closed()
 
     join_request.status = JoinRequestStatusEnum.cancelled
     await _notify_organizers(
@@ -475,9 +557,9 @@ async def cancel_my_project_request(
 
 async def list_my_project_requests(
     db_session: AsyncSession, user_id: int, *, limit: int, offset: int
-) -> tuple[list[JoinRequest], set[int]]:
-    """Заявки волонтера на проєкти, свіжіші спершу, та id проєктів, точний час яких він
-    бачить (R-22): зі схваленою заявкою чи як учасник організації."""
+) -> list[tuple[JoinRequest, bool, CancelWindow]]:
+    """Заявки волонтера на проєкти, свіжіші спершу: кожна з тим, чи бачить він точний час
+    проєкту (R-22: зі схваленою заявкою чи як учасник організації), і вікном скасування."""
     query = (
         project_requests()
         .options(joinedload(JoinRequest.project, innerjoin=True))
@@ -490,7 +572,26 @@ async def list_my_project_requests(
     visible = await projects_with_details(
         db_session, user_id, [request.project for request in join_requests]
     )
-    return join_requests, visible
+    return [
+        (request, request.project_id in visible, cancel_window(request))
+        for request in join_requests
+    ]
+
+
+async def list_participants(
+    db_session: AsyncSession, user_id: int, project_id: int, *, limit: int, offset: int
+) -> tuple[list[JoinRequest], int, dict[int, Decimal]]:
+    """Учасники проєкту (схвалені заявки) для його організації, їх загальна кількість і
+    підтверджені години кожного. Права — як на перегляд заявок; давніші заявки спершу."""
+    join_requests, hours = await list_project_requests(
+        db_session,
+        user_id,
+        project_id,
+        status=JoinRequestStatusEnum.accepted,
+        limit=limit,
+        offset=offset,
+    )
+    return join_requests, await count_accepted(db_session, project_id), hours
 
 
 async def list_project_requests(
@@ -530,3 +631,89 @@ async def list_project_requests(
     join_requests = list(await db_session.scalars(query))
     hours = await get_confirmed_hours(db_session, (r.user_id for r in join_requests))
     return join_requests, hours
+
+
+def _participation(
+    user_id: int, which: MyProjectsFilter
+) -> tuple[ColumnElement[bool], tuple[ColumnElement, ...]]:
+    """Умова й порядок для списку проєктів волонтера. Запит має зовнішньо приєднати його
+    Attendance."""
+    accepted = Project.id.in_(
+        select(JoinRequest.project_id).where(
+            JoinRequest.user_id == user_id,
+            JoinRequest.target == JoinRequestTargetEnum.project,
+            JoinRequest.status == JoinRequestStatusEnum.accepted,
+        )
+    )
+    # Статус за часом — те саме правило, що й Project.current_status. Приховати адміністратор
+    # може лише опублікований проєкт, тож за датами прихований такий самий, як опублікований
+    hidden = Project.status == ProjectStatusEnum.hidden
+    if which == MyProjectsFilter.upcoming:
+        running = or_(
+            Project.has_current_status(ProjectStatusEnum.published),
+            and_(hidden, Project.ends_at > func.now()),
+        )
+        condition = and_(accepted, running, Attendance.id.is_(None))
+        return condition, (Project.starts_at, Project.id)
+
+    # Зокрема завершений організатором раніше за ends_at
+    finished = or_(
+        Project.has_current_status(ProjectStatusEnum.completed),
+        and_(hidden, Project.ends_at <= func.now()),
+    )
+    # Підтверджена участь, зокрема неявка з 0 годин: про неї волонтерові приходить сповіщення,
+    # тож у його історії вона теж є. Без підтвердження — схвалена заявка на проєкт, що минув
+    condition = or_(Attendance.id.is_not(None), and_(accepted, finished))
+    # За початком, а не за ends_at: завершений кнопкою проєкт має ends_at у майбутньому й стояв
+    # би вище за ті, що насправді скінчилися пізніше. Завершити можна лише після початку, тож
+    # starts_at тут завжди в минулому, і це та сама дата, яку показує список
+    return condition, (Project.starts_at.desc(), Project.id.desc())
+
+
+class MyProjectRow(NamedTuple):
+    """Проєкт волонтера й підтверджена участь у ньому, якщо вона вже є."""
+
+    project: Project
+    # None — участь ще не підтверджена
+    hours: Decimal | None
+    attendance_id: int | None
+    # Чи залишив волонтер відгук про проєкт за цю участь; без участі — False
+    has_project_feedback: bool
+
+
+async def list_my_projects(
+    db_session: AsyncSession, user_id: int, which: MyProjectsFilter, *, limit: int, offset: int
+) -> list[MyProjectRow]:
+    """Проєкти волонтера, майбутні чи пройдені, з нарахованими годинами (R-26) і станом
+    відгуку про проєкт: профіль показує їх одним списком, без окремого запиту історії участі.
+
+    upcoming — найближчі першими, completed — ті, що почалися найпізніше, першими.
+    """
+    condition, order = _participation(user_id, which)
+    # Лише проєкти, з якими волонтер пов'язаний: так запит не перебирає всі проєкти платформи
+    related = (
+        select(JoinRequest.project_id)
+        .where(JoinRequest.user_id == user_id, JoinRequest.target == JoinRequestTargetEnum.project)
+        .union(select(Attendance.project_id).where(Attendance.user_id == user_id))
+    )
+    # Для рядка без участі Attendance.id — NULL, тож відгуку не знайдеться
+    has_project_feedback = (
+        select(Feedback.id)
+        .where(
+            Feedback.attendance_id == Attendance.id,
+            Feedback.target == FeedbackTargetEnum.project,
+        )
+        .exists()
+    )
+    rows = await db_session.execute(
+        select(Project, Attendance.hours, Attendance.id, has_project_feedback)
+        .outerjoin(
+            Attendance, and_(Attendance.project_id == Project.id, Attendance.user_id == user_id)
+        )
+        .options(joinedload(Project.organization, innerjoin=True))
+        .where(Project.id.in_(related), condition)
+        .order_by(*order)
+        .limit(limit)
+        .offset(offset)
+    )
+    return [MyProjectRow(*row) for row in rows]

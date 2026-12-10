@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import bellIcon from '@/assets/icons/notifications/bell.svg'
 import { useAuth } from '@/features/auth/hooks'
-import { useNotifications } from '../hooks'
+import { useUnreadCount } from '../hooks'
+import { describeUnreadElsewhere } from '../utils'
 import { NotificationsDropdown } from './NotificationsDropdown'
 
 /** Ширина списку й відступ від країв екрана */
@@ -24,12 +25,13 @@ const getDropdownStyle = (button: HTMLElement): CSSProperties => {
 }
 
 /**
- * Дзвіночок у шапці з лічильником непрочитаних (SCRUM-136).
- * Вигляд — з Figma («Сповіщення — 2 непрочитані»).
+ * Дзвіночок у шапці з лічильником непрочитаних поточного кабінету (SCRUM-136).
+ * Вигляд — з Figma («Сповіщення — 2 непрочитані»). Опитує лише лічильник, а не список.
  */
 export const NotificationBell = () => {
   const { isAuthenticated, isProfileComplete } = useAuth()
-  const { unreadCount } = useNotifications()
+  const { current, elsewhere } = useUnreadCount()
+  const unreadCount = current ?? 0
   const [dropdownStyle, setDropdownStyle] = useState<CSSProperties | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -75,20 +77,31 @@ export const NotificationBell = () => {
         ref={buttonRef}
         type="button"
         onClick={toggle}
-        aria-label={
+        aria-label={[
           unreadCount > 0
             ? `Сповіщення: ${unreadCount} непрочитаних`
-            : 'Сповіщення'
-        }
+            : 'Сповіщення',
+          describeUnreadElsewhere(elsewhere),
+        ]
+          .filter(Boolean)
+          .join('. ')}
         aria-expanded={isOpen}
-        className="relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-[5px] border border-main bg-[#DCECFF] transition-transform hover:scale-105 active:scale-95 sm:size-10"
+        className="relative flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-main-light transition-colors hover:bg-main-light-hover"
       >
         <img src={bellIcon} alt="" width={22} height={22} />
         {/* Лічильник ховаємо, коли непрочитаних немає (критерій приймання) */}
-        {unreadCount > 0 && (
-          <span className="absolute -top-2 -right-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#E14848] px-1 text-[11px] leading-none font-medium text-white">
+        {unreadCount > 0 ? (
+          <span className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white bg-danger-strong px-1 text-[11px] leading-none font-medium text-white">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
+        ) : (
+          // Нове лише в іншому кабінеті: крапка без числа, подробиці — у списку
+          elsewhere.length > 0 && (
+            <span
+              aria-hidden="true"
+              className="absolute top-0 right-0 size-2.5 rounded-full border border-white bg-main"
+            />
+          )
         )}
       </button>
 

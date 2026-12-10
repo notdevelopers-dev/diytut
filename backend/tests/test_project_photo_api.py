@@ -29,7 +29,7 @@ from app.models import (
     RoleEnum,
     User,
 )
-from tests.conftest import org_member
+from tests.conftest import error_type, org_member
 
 pytestmark = pytest.mark.usefixtures("media_root")
 
@@ -452,6 +452,7 @@ def test_too_small_image_is_rejected(
             "type": "image_too_small",
             "loc": ["body", "file"],
             "msg": "Image must be at least 800×400 px",
+            "ctx": {"min_width": 800, "min_height": 400},
         }
     ]
     assert stored_files(media_root) == []
@@ -537,7 +538,7 @@ def test_upload_is_rejected_when_disk_is_almost_full(
     response = upload(client, project_id, make_image())
 
     assert response.status_code == 507
-    assert response.json()["detail"] == "Not enough storage space for new photos"
+    assert error_type(response) == "storage_full"
     assert stored_files(media_root) == []
     assert load_project(db, project_id).cover_key is None
 
@@ -619,7 +620,7 @@ def test_unapproved_organization_cannot_upload(
     response = upload(client, draft_id, b"not an image")
 
     assert response.status_code == 403
-    assert response.json()["detail"] == "Only approved organizations can upload project photos"
+    assert error_type(response) == "photo_requires_approval"
     assert stored_files(media_root) == []
 
 
@@ -672,7 +673,7 @@ def test_finished_project_cover_cannot_change(
 
     assert uploaded.status_code == 409
     assert deleted.status_code == 409
-    assert uploaded.json()["detail"] == "Completed or cancelled project cannot be edited"
+    assert error_type(uploaded) == "project_not_editable"
     assert stored_files(media_root) == []
     assert load_project(db, project_id).cover_key == "projects/old.webp"
 
@@ -905,7 +906,7 @@ def test_platform_admin_removes_photo_and_notifies_organizers(
         assert notification.title == "Фото проєкту видалено"
         assert "«Прибирання парку»" in notification.message
         assert REASON in notification.message
-        assert notification.link == f"/projects/{project_id}"
+        assert notification.audience_organization_id == org["org"]
         assert notification.payload == {
             "organization_id": org["org"],
             "project_id": project_id,
@@ -1032,5 +1033,5 @@ def test_hidden_project_photo_cannot_change(
 
     assert uploaded.status_code == 409
     assert deleted.status_code == 409
-    assert uploaded.json()["detail"] == "Project is hidden by a platform administrator"
+    assert error_type(uploaded) == "project_hidden"
     assert load_project(db, project_id).cover_key == "projects/old.webp"

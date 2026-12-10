@@ -1,25 +1,63 @@
 import {
+  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
 import { AUTH_ME_QUERY_KEY } from '@/features/auth/hooks'
+import { getErrorStatus } from '@/lib/errors'
 import { USER_SCOPED_META } from '@/lib/query-client'
 import type {
+  OrganizationDraft,
+  OrganizationDraftPayload,
+  OrganizationRoleInput,
+} from './api'
+import { uniqueBy } from '@/lib/unique'
+import type {
   JoinRequestDecision,
+  OrganizationInvitation,
   OrganizationJoinRequest,
 } from '@/types/organization'
+import type { ProjectStatus } from '@/types/project'
 import {
+  answerInvitation,
+  createOrganizationInvitation,
+  fetchMyInvitation,
+  fetchOrganizationInvitations,
+  ORGANIZATION_INVITATIONS_PAGE_SIZE,
+  revokeOrganizationInvitation,
+  assignMemberRole,
   createJoinRequest,
+  createOrganizationRole,
+  deleteOrganization,
+  deleteOrganizationRole,
+  fetchOrganizationRoles,
+  leaveOrganization,
+  removeOrganizationMember,
+  transferOrganizationOwnership,
+  updateOrganizationRole,
   createOrganization,
+  createOrganizationDraft,
+  deleteOrganizationDraft,
   fetchIncomingJoinRequests,
+  fetchOrganizationDraft,
+  fetchOrganizationDrafts,
+  submitOrganizationDraft,
+  updateOrganizationDraft,
   fetchMyJoinRequest,
   fetchMyOrganization,
+  fetchMyOrganizationProjects,
   fetchMyOrganizations,
+  ORGANIZATION_PROJECTS_PAGE_SIZE,
   fetchOrganization,
+  fetchOrganizationFeedbacks,
+  fetchOrganizationMembers,
   fetchOrganizations,
+  ORGANIZATION_MEMBERS_PAGE_SIZE,
+  ORGANIZATION_FEEDBACKS_PAGE_SIZE,
   fetchIgnoredUsers,
+  resubmitOrganization,
   reviewJoinRequest,
   unignoreUser,
   updateMyOrganization,
@@ -27,20 +65,27 @@ import {
 
 export const ORGANIZATIONS_PAGE_SIZE = 12
 
+export interface OrganizationFilters {
+  cityId: number | null
+  /** Текст пошуку за назвою й описом; порожній — без пошуку */
+  search?: string
+}
+
 /**
- * Каталог із кнопкою «Показати ще»: фільтр за містом і зсув виконує бекенд
- * (city_id, limit, offset). Довантажувати є що, поки показано менше, ніж total.
+ * Каталог із кнопкою «Показати ще»: фільтри й зсув виконує бекенд (city_id, search,
+ * limit, offset). Довантажувати є що, поки показано менше, ніж total.
  */
 export const useOrganizations = (
-  cityId: number | null,
+  { cityId, search = '' }: OrganizationFilters,
   pageSize = ORGANIZATIONS_PAGE_SIZE,
 ) =>
   useInfiniteQuery({
-    queryKey: ['organizations', 'list', { cityId, pageSize }],
+    queryKey: ['organizations', 'list', { cityId, search, pageSize }],
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
       fetchOrganizations({
         city_id: cityId,
+        search,
         limit: pageSize,
         offset: pageParam,
       }),
@@ -48,6 +93,8 @@ export const useOrganizations = (
       lastOffset + pageSize < lastPage.total
         ? lastOffset + pageSize
         : undefined,
+    // Поки йде запит за новими фільтрами, лишаємо попередні картки замість заглушок
+    placeholderData: keepPreviousData,
     select: (data) => ({
       items: data.pages.flatMap((page) => page.items),
       total: data.pages.at(-1)?.total ?? 0,
@@ -96,6 +143,138 @@ export const useUpdateOrganization = (organizationId?: number) => {
   })
 }
 
+/** Повторна подача відхиленої організації: після неї статус знову pending */
+export const useResubmitOrganization = () => {
+  const invalidate = useInvalidateOrganizationData()
+  return useMutation({
+    mutationFn: resubmitOrganization,
+    onSettled: invalidate,
+  })
+}
+
+/**
+ * Чернетки заявок на створення організації. Список і окрема чернетка — під різними ключами:
+ * скидання списку не має перечитувати відкриту у формі чернетку
+ */
+const ORGANIZATION_DRAFTS_KEY = ['organizations', 'drafts'] as const
+const organizationDraftListKey = [...ORGANIZATION_DRAFTS_KEY, 'list'] as const
+const organizationDraftKey = (draftId: number) =>
+  [...ORGANIZATION_DRAFTS_KEY, 'detail', draftId] as const
+
+/** Чернетки користувача (профіль і форма створення) */
+export const useOrganizationDrafts = (enabled = true) =>
+  useQuery({
+    queryKey: organizationDraftListKey,
+    queryFn: fetchOrganizationDrafts,
+    enabled,
+    meta: USER_SCOPED_META,
+  })
+
+/** Одна чернетка для форми; `null` — форма без чернетки */
+export const useOrganizationDraft = (draftId: number | null) =>
+  useQuery({
+    queryKey: organizationDraftKey(draftId ?? 0),
+    queryFn: () => fetchOrganizationDraft(draftId as number),
+    enabled: draftId !== null,
+    meta: USER_SCOPED_META,
+  })
+
+/**
+ * Зберегти чернетку: нову (POST) чи наявну (PATCH). Відповідь кладемо в кеш чернетки, тож
+ * форма, що щойно створила чернетку й перейшла на її адресу, не чекає повторного запиту
+ */
+export const useSaveOrganizationDraft = () => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      draftId,
+      payload,
+    }: {
+      draftId: number | null
+      payload: OrganizationDraftPayload
+    }) =>
+      draftId === null
+        ? createOrganizationDraft(payload)
+        : updateOrganizationDraft(draftId, payload),
+    onSuccess: (draft: OrganizationDraft) => {
+      queryClient.setQueryData(organizationDraftKey(draft.id), draft)
+      void queryClient.invalidateQueries({ queryKey: organizationDraftListKey })
+    },
+  })
+}
+
+/**
+ * Чернетки вже немає (подали чи видалили, зокрема в іншій вкладці): прибираємо її з кешу,
+ * щоб посилання на неї показало «Чернетку не знайдено», а не форму зі старими даними. Поки
+ * форма ще показує цю чернетку, лише чекаємо: прибрати її з-під відкритої форми означало б
+ * перечитати її й отримати 404. Тож запис зникає, щойно форма від нього відпишеться
+ */
+export const useForgetOrganizationDraft = () => {
+  const queryClient = useQueryClient()
+  return (draftId: number) => {
+    void queryClient.invalidateQueries({ queryKey: organizationDraftListKey })
+    const queryCache = queryClient.getQueryCache()
+    const query = queryCache.find({
+      queryKey: organizationDraftKey(draftId),
+      exact: true,
+    })
+    if (!query) return
+    if (query.getObserversCount() === 0) {
+      queryCache.remove(query)
+      return
+    }
+    const unsubscribe = queryCache.subscribe((event) => {
+      if (
+        event.query === query &&
+        event.type === 'observerRemoved' &&
+        query.getObserversCount() === 0
+      ) {
+        unsubscribe()
+        queryCache.remove(query)
+      }
+    })
+  }
+}
+
+/**
+ * Після подачі чи видалення чернетки користувач іде з форми. Спершу оновлюємо членства й
+ * /auth/me: інакше профіль на мить показав би режим волонтера чи іншу організацію, поки нова
+ * не з'явиться в списку. Решту даних організацій лише позначаємо застарілими: відкрита у
+ * формі чернетка не перечитується (вона дала б 404). Потім `onDone` (перехід) і лише після
+ * нього чернетка зникає з кешу — щоб форма не встигла запросити її знову
+ */
+const useLeaveDraftMutation = <TResult>(
+  mutationFn: (draftId: number) => Promise<TResult>,
+  onDone: (result: TResult) => void,
+) => {
+  const queryClient = useQueryClient()
+  const forgetDraft = useForgetOrganizationDraft()
+  return useMutation({
+    mutationFn,
+    onSuccess: async (result, draftId) => {
+      await queryClient.invalidateQueries({
+        queryKey: ['organizations'],
+        refetchType: 'none',
+      })
+      await Promise.all([
+        queryClient.refetchQueries({ queryKey: MY_ORGANIZATIONS_QUERY_KEY }),
+        queryClient.refetchQueries({ queryKey: AUTH_ME_QUERY_KEY }),
+      ])
+      onDone(result)
+      forgetDraft(draftId)
+    },
+  })
+}
+
+/** Подати збережену чернетку на перевірку; `onSubmitted` отримує id нової організації */
+export const useSubmitOrganizationDraft = (
+  onSubmitted: (organization: { id: number }) => void,
+) => useLeaveDraftMutation(submitOrganizationDraft, onSubmitted)
+
+/** Видалити чернетку */
+export const useDeleteOrganizationDraft = (onDeleted: () => void) =>
+  useLeaveDraftMutation(deleteOrganizationDraft, onDeleted)
+
 /** Публічна сторінка організації /organizations/:id */
 export const useOrganization = (organizationId: number) =>
   useQuery({
@@ -106,6 +285,50 @@ export const useOrganization = (organizationId: number) =>
     retry: false,
     // Учасникам бекенд віддає точні час і адресу проєктів (R-22)
     meta: USER_SCOPED_META,
+  })
+
+/** Учасники організації з пошуком і «Показати ще» (пошук і зсув виконує бекенд) */
+export const useOrganizationMembers = (
+  organizationId: number | undefined,
+  search: string,
+) =>
+  useInfiniteQuery({
+    queryKey: ['organizations', 'members', organizationId, search],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      fetchOrganizationMembers(organizationId!, search, pageParam),
+    getNextPageParam: (lastPage, _pages, lastOffset) =>
+      lastOffset + ORGANIZATION_MEMBERS_PAGE_SIZE < lastPage.total
+        ? lastOffset + ORGANIZATION_MEMBERS_PAGE_SIZE
+        : undefined,
+    enabled: Boolean(organizationId),
+    // Поки йде новий пошук, лишаємо попередній список
+    placeholderData: keepPreviousData,
+    meta: USER_SCOPED_META,
+    select: (data) => ({
+      items: data.pages.flatMap((page) => page.items),
+      total: data.pages.at(-1)?.total ?? 0,
+    }),
+  })
+
+/** Відгуки про організацію з «Показати ще»: довантажувати є що, поки показано менше за total */
+export const useOrganizationFeedbacks = (organizationId: number) =>
+  useInfiniteQuery({
+    queryKey: ['organizations', 'feedbacks', organizationId],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      fetchOrganizationFeedbacks(organizationId, pageParam),
+    getNextPageParam: (lastPage, _pages, lastOffset) =>
+      lastOffset + ORGANIZATION_FEEDBACKS_PAGE_SIZE < lastPage.total
+        ? lastOffset + ORGANIZATION_FEEDBACKS_PAGE_SIZE
+        : undefined,
+    enabled: Number.isInteger(organizationId) && organizationId > 0,
+    select: (data) => ({
+      items: data.pages.flatMap((page) => page.items),
+      total: data.pages.at(-1)?.total ?? 0,
+      averageRating: data.pages[0]?.average_rating ?? null,
+      distribution: data.pages[0]?.rating_distribution ?? {},
+    }),
   })
 
 export const MY_ORGANIZATIONS_QUERY_KEY = ['organizations', 'mine'] as const
@@ -207,5 +430,241 @@ export const useUnignoreUser = (organizationId: number | undefined) => {
       queryClient.invalidateQueries({
         queryKey: ignoredUsersKey(organizationId),
       }),
+  })
+}
+
+/** Ролі організації: одним запитом на сторінку, а не на кожну картку учасника */
+export const useOrganizationRoles = (organizationId: number | undefined) =>
+  useQuery({
+    queryKey: ['organizations', 'roles', organizationId],
+    queryFn: () => fetchOrganizationRoles(organizationId!),
+    enabled: Boolean(organizationId),
+    meta: USER_SCOPED_META,
+  })
+
+/**
+ * Зміни ролей і складу: скидаємо все під ['organizations'] (ролі, учасники, членства) і
+ * /auth/me — права поточного користувача теж могли змінитися
+ */
+const useOrganizationMutation = <TVariables, TResult>(
+  mutationFn: (variables: TVariables) => Promise<TResult>,
+) => {
+  const invalidate = useInvalidateOrganizationData()
+  return useMutation({ mutationFn, onSettled: invalidate })
+}
+
+export const useCreateOrganizationRole = (organizationId: number) =>
+  useOrganizationMutation((role: OrganizationRoleInput) =>
+    createOrganizationRole(organizationId, role),
+  )
+
+export const useUpdateOrganizationRole = (organizationId: number) =>
+  useOrganizationMutation(
+    ({
+      roleId,
+      ...role
+    }: Partial<OrganizationRoleInput> & { roleId: number }) =>
+      updateOrganizationRole(organizationId, roleId, role),
+  )
+
+export const useDeleteOrganizationRole = (organizationId: number) =>
+  useOrganizationMutation((roleId: number) =>
+    deleteOrganizationRole(organizationId, roleId),
+  )
+
+export const useAssignMemberRole = (organizationId: number) =>
+  useOrganizationMutation(
+    ({ userId, roleId }: { userId: number; roleId: number }) =>
+      assignMemberRole(organizationId, userId, roleId),
+  )
+
+export const useRemoveOrganizationMember = (organizationId: number) =>
+  useOrganizationMutation((userId: number) =>
+    removeOrganizationMember(organizationId, userId),
+  )
+
+/** Передати власність: змінюються ролі двох учасників і права поточного користувача */
+export const useTransferOwnership = (organizationId: number) =>
+  useOrganizationMutation((userId: number) =>
+    transferOrganizationOwnership(organizationId, userId),
+  )
+
+/**
+ * Мутація, після якої користувач більше не в організації: вихід або видалення. `onExit`
+ * (перехід з її сторінок) виконується до оновлення даних: інакше OrgRoute першим побачить,
+ * що організації немає, і сторінка зникне разом з обробником. Дані організації лише
+ * позначаємо застарілими, без повторних запитів: вони б отримали 404. Членства й /auth/me
+ * оновлюємо одразу — з них береться активна організація
+ */
+const useExitOrganizationMutation = (
+  mutationFn: (organizationId: number) => Promise<void>,
+  onExit: () => void,
+) => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn,
+    onSuccess: async () => {
+      onExit()
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ['organizations'],
+          refetchType: 'none',
+        }),
+        queryClient.invalidateQueries({ queryKey: MY_ORGANIZATIONS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY }),
+      ])
+    },
+    // Відмова (403, 409) означає, що дані на сторінці застаріли: напр. організацію вже
+    // подали на перевірку з іншої вкладки. Оновлюємо їх, щоб сторінка це показала
+    onError: () =>
+      queryClient.invalidateQueries({ queryKey: ['organizations'] }),
+  })
+}
+
+/** Вийти з організації */
+export const useLeaveOrganization = (onLeft: () => void) =>
+  useExitOrganizationMutation(leaveOrganization, onLeft)
+
+/** Видалити відхилену організацію назавжди (issue #130) */
+export const useDeleteOrganization = (onDeleted: () => void) =>
+  useExitOrganizationMutation(deleteOrganization, onDeleted)
+
+/**
+ * Проєкти кабінету з фільтром статусу й пошуком за назвою (на бекенді); «Показати ще»
+ * довантажує наступні 20. Ключ під ['organizations', ...]: зміни проєктів і членства
+ * скидають його разом з іншими даними організацій.
+ */
+export const useMyOrganizationProjects = (
+  organizationId: number | undefined,
+  status: ProjectStatus | null,
+  search: string,
+) =>
+  useInfiniteQuery({
+    queryKey: [
+      'organizations',
+      'me',
+      'projects',
+      organizationId,
+      status,
+      search,
+    ],
+    queryFn: ({ pageParam }) =>
+      fetchMyOrganizationProjects(organizationId!, status, search, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, _pages, lastOffset) =>
+      lastOffset + ORGANIZATION_PROJECTS_PAGE_SIZE < lastPage.total
+        ? lastOffset + ORGANIZATION_PROJECTS_PAGE_SIZE
+        : undefined,
+    enabled: Boolean(organizationId),
+    meta: USER_SCOPED_META,
+    // Проєкт, створений між сторінками, зсуває offset, і останній проєкт попередньої
+    // сторінки приходить ще раз
+    select: (data) => ({
+      items: uniqueBy(
+        data.pages.flatMap((page) => page.items),
+        (project) => project.id,
+      ),
+      total: data.pages.at(-1)?.total ?? 0,
+    }),
+  })
+
+const organizationInvitationsKey = (organizationId: number | undefined) =>
+  ['organizations', 'invitations', organizationId] as const
+
+/** Запрошення організації, на які ще не відповіли, з «Показати ще»; лише з manage_members */
+export const useOrganizationInvitations = (
+  organizationId: number | undefined,
+  enabled: boolean,
+) =>
+  useInfiniteQuery({
+    queryKey: organizationInvitationsKey(organizationId),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      fetchOrganizationInvitations(organizationId!, pageParam),
+    getNextPageParam: (lastPage, _pages, lastOffset) =>
+      lastOffset + ORGANIZATION_INVITATIONS_PAGE_SIZE < lastPage.total
+        ? lastOffset + ORGANIZATION_INVITATIONS_PAGE_SIZE
+        : undefined,
+    enabled: Boolean(organizationId) && enabled,
+    meta: USER_SCOPED_META,
+    select: (data) => ({
+      items: uniqueBy(
+        data.pages.flatMap((page) => page.items),
+        (invitation) => invitation.id,
+      ),
+      total: data.pages.at(-1)?.total ?? 0,
+    }),
+  })
+
+/**
+ * Запрошення й відкликання змінюють лише список запрошень, тож оновлюємо тільки його, а не
+ * весь кеш організацій (склад з усіма сторінками, ролі, /auth/me): кожне запрошення інакше
+ * витрачало б з десяток запитів з ліміту. Лише 403 означає, що права користувача застаріли:
+ * тоді оновлюємо все, як і після змін складу
+ */
+const useInvitationMutation = <TVariables, TResult>(
+  organizationId: number,
+  mutationFn: (variables: TVariables) => Promise<TResult>,
+) => {
+  const queryClient = useQueryClient()
+  const invalidateAll = useInvalidateOrganizationData()
+  return useMutation({
+    mutationFn,
+    onSettled: (_data, error) =>
+      error && getErrorStatus(error) === 403
+        ? invalidateAll()
+        : queryClient.invalidateQueries({
+            queryKey: organizationInvitationsKey(organizationId),
+          }),
+  })
+}
+
+export const useCreateOrganizationInvitation = (organizationId: number) =>
+  useInvitationMutation(
+    organizationId,
+    ({ login, roleId }: { login: string; roleId: number | null }) =>
+      createOrganizationInvitation(organizationId, login, roleId),
+  )
+
+export const useRevokeOrganizationInvitation = (organizationId: number) =>
+  useInvitationMutation(organizationId, (invitationId: number) =>
+    revokeOrganizationInvitation(organizationId, invitationId),
+  )
+
+/** Чи запросила організація поточного користувача (запрошення без відповіді або null) */
+export const useMyInvitation = (organizationId: number, enabled: boolean) =>
+  useQuery({
+    queryKey: ['organizations', 'my-invitation', organizationId],
+    queryFn: () => fetchMyInvitation(organizationId),
+    enabled,
+    meta: USER_SCOPED_META,
+  })
+
+/**
+ * Прийняти чи відхилити запрошення. Прийняття додає членство, тож оновлюємо дані
+ * організацій і /auth/me (з них береться активна організація). onAnswered і onFailed — у
+ * самій мутації, а не в mutate: банер запрошення зникає раніше, ніж спрацювали б колбеки
+ * mutate: після прийняття користувач уже учасник, а після 409 запрошення вже немає (його
+ * відкликали), тож і помилку в самому банері показати не вийде
+ */
+export const useAnswerInvitation = ({
+  onAnswered,
+  onFailed,
+}: {
+  onAnswered: (invitation: OrganizationInvitation) => void
+  onFailed: (error: unknown) => void
+}) => {
+  const invalidate = useInvalidateOrganizationData()
+  return useMutation({
+    mutationFn: ({
+      invitationId,
+      status,
+    }: {
+      invitationId: number
+      status: 'accepted' | 'declined'
+    }) => answerInvitation(invitationId, status),
+    onSuccess: onAnswered,
+    onError: onFailed,
+    onSettled: invalidate,
   })
 }

@@ -1,19 +1,24 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { Check, Plus, Star } from 'lucide-react'
 import { useToast } from '@/components/feedback'
+import { OrganizationAvatar } from '@/components/ui/OrganizationAvatar'
 import { useAuth } from '@/features/auth/hooks'
 import { useCities } from '@/features/cities/hooks'
 import { JoinButton } from '@/features/organizations/components/JoinButton'
 import type { JoinState } from '@/features/organizations/components/JoinButton'
+import { InvitationBanner } from '@/features/organizations/components/InvitationBanner'
 import { JoinRequestModal } from '@/features/organizations/components/JoinRequestModal'
+import { OrganizationReviews } from '@/features/organizations/components/OrganizationReviews'
 import {
   useCreateJoinRequest,
+  useMyInvitation,
   useMyJoinRequest,
   useMyOrganizations,
   useOrganization,
 } from '@/features/organizations/hooks'
-import { canEditOrganization } from '@/features/organizations/utils'
+import { formatRating, reviewsLabel } from '@/features/organizations/reviews'
+import { canManageProjects } from '@/features/organizations/utils'
 import { ProjectCard } from '@/features/projects/components/ProjectCard'
 import {
   useCategories,
@@ -49,8 +54,25 @@ export const OrganizationViewPage = () => {
   const canHaveRequests = isAuthenticated && isProfileComplete
   const { data: memberships, isLoading: isMembershipsLoading } =
     useMyOrganizations(canHaveRequests)
+  const isMember = Boolean(memberships?.some((m) => m.id === organizationId))
+  // Учасникові статус заявки не потрібен: без заявки бекенд відповідає 404
   const { data: joinRequest, isLoading: isJoinRequestLoading } =
-    useMyJoinRequest(organizationId, canHaveRequests && Boolean(organization))
+    useMyJoinRequest(
+      organizationId,
+      canHaveRequests &&
+        Boolean(organization) &&
+        memberships !== undefined &&
+        !isMember,
+    )
+  // Запрошення від організації (сюди веде сповіщення про нього): замість кнопки вступу
+  const { data: invitation } = useMyInvitation(
+    organizationId,
+    canHaveRequests &&
+      Boolean(organization) &&
+      memberships !== undefined &&
+      !isMember,
+  )
+  const pendingInvitation = canHaveRequests && !isMember ? invitation : null
   const createJoinRequest = useCreateJoinRequest(organizationId)
   const projectJoinStatuses = useMyProjectRequestStatuses(
     organization?.projects.map((project) => project.id) ?? [],
@@ -65,16 +87,16 @@ export const OrganizationViewPage = () => {
     [categoryItems],
   )
 
-  // Створювати проєкти може лише власник чи адміністратор саме цієї організації.
+  // Створювати проєкти може учасник з правом manage_projects саме в цій організації.
   // Перехід до форми робить її активною: форма створює проєкт від імені активної
-  const canCreateProject = canEditOrganization(
+  const canCreateProject = canManageProjects(
     memberships?.find((m) => m.id === organizationId),
   )
 
   const joinState: JoinState = (() => {
     // Кеш попереднього користувача не показуємо тому, хто вийшов
     if (!canHaveRequests) return 'default'
-    if (memberships?.some((m) => m.id === organizationId)) return 'member'
+    if (isMember) return 'member'
     switch (joinRequest?.status) {
       case 'pending':
         return 'pending'
@@ -183,18 +205,49 @@ export const OrganizationViewPage = () => {
           >
             {organization.name}
           </h1>
-          {/* Сторінку бачать лише схвалені організації, тож статус завжди «перевірена» */}
-          <p className="mt-1 inline-flex items-center gap-1 rounded-[5px] bg-[#B5F291] px-2 py-0.5 text-[11px] text-black">
-            ✓ Перевірена організація
-          </p>
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5">
+            {/* Сторінку бачать лише схвалені організації, тож статус завжди «перевірена» */}
+            <p className="inline-flex items-center gap-1 rounded-[5px] bg-[#B5F291] px-2 py-0.5 text-[11px] text-black">
+              <Check aria-hidden="true" className="size-3" />
+              Перевірена організація
+            </p>
+            {/* Без відгуків оцінки не показуємо: нуль виглядав би як погана оцінка */}
+            {organization.average_rating !== null &&
+              organization.reviews_count > 0 && (
+                <a
+                  href="#organization-reviews"
+                  data-testid="organization-rating"
+                  className="inline-flex items-center gap-1 rounded-[5px] border border-[#DCECFF] bg-white px-2 py-0.5 text-[11px] text-black no-underline hover:border-main"
+                >
+                  <Star
+                    aria-hidden="true"
+                    width={11}
+                    height={11}
+                    className="fill-[#F8B26C] text-[#F8B26C]"
+                  />
+                  {formatRating(organization.average_rating)} ·{' '}
+                  {reviewsLabel(organization.reviews_count)}
+                </a>
+              )}
+          </div>
         </div>
+
+        {pendingInvitation && (
+          <InvitationBanner invitation={pendingInvitation} />
+        )}
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-8">
           <div className="flex flex-col gap-3 sm:w-[192px] sm:shrink-0">
+            {/* Аватарка над містом; назва організації — у заголовку вище */}
+            <OrganizationAvatar
+              avatar={organization.avatar}
+              size={96}
+              className="self-center"
+            />
             <p className="rounded-[5px] border border-[#DCECFF] px-2 text-center text-[11px] text-black">
               {cityName ?? 'Місто не вказано'}
             </p>
-            <div className="hidden sm:block">
+            <div className={pendingInvitation ? 'hidden' : 'hidden sm:block'}>
               <JoinButton
                 state={joinState}
                 isLoading={isJoinStateLoading}
@@ -212,7 +265,7 @@ export const OrganizationViewPage = () => {
           </p>
 
           {/* На мобільному кнопка під описом, праворуч — як у макеті */}
-          <div className="self-end sm:hidden">
+          <div className={pendingInvitation ? 'hidden' : 'self-end sm:hidden'}>
             <JoinButton
               state={joinState}
               isLoading={isJoinStateLoading}
@@ -282,6 +335,8 @@ export const OrganizationViewPage = () => {
           </ul>
         )}
       </section>
+
+      <OrganizationReviews organizationId={organization.id} />
 
       {/* Контакти: у макеті смуга внизу сторінки */}
       <section

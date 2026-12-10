@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import clockIcon from '@/assets/icons/clock.svg'
 import memberCheckIcon from '@/assets/icons/member-check.svg'
@@ -11,29 +11,17 @@ import {
   useCreateProjectJoinRequest,
 } from '@/features/projects/hooks'
 import {
+  CANCEL_CLOSED_TEXT,
+  PROJECT_CANCEL_RULES,
+  useCanCancel,
+} from '@/features/projects/cancelWindow'
+import {
   formatRetryAfter,
   projectCancelErrorText,
   projectJoinErrorText,
 } from '@/features/projects/utils'
+import { useNowUntil } from '@/hooks/useNowUntil'
 import type { ProjectJoinRequestStatus } from '@/types/project'
-
-/** Найдовша затримка setTimeout; пауза бекенду (до тижня) у неї вміщається */
-const MAX_TIMEOUT_MS = 2 ** 31 - 1
-
-/** Поточний час, що оновлюється в момент `iso`: кнопка з'являється сама, коли пауза минула */
-const useNowUntil = (iso: string | null) => {
-  const target = iso ? Date.parse(iso) : NaN
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!Number.isFinite(target) || target <= now) return
-    const timer = setTimeout(
-      () => setNow(Date.now()),
-      Math.min(target - now + 100, MAX_TIMEOUT_MS),
-    )
-    return () => clearTimeout(timer)
-  }, [target, now])
-  return { now, target }
-}
 
 /** Класи кнопки й позначок: маленькі на картці, 185×32 на сторінці проєкту (Figma) */
 const VARIANTS = {
@@ -96,7 +84,9 @@ export const ProjectJoinAction = ({
   const { showToast } = useToast()
   const createJoinRequest = useCreateProjectJoinRequest(projectId)
   const cancelJoinRequest = useCancelProjectJoinRequest(projectId)
+  // Кнопка «Подати знову» з'являється сама, щойно минула пауза
   const { now, target: reapplyAt } = useNowUntil(status?.can_reapply_at ?? null)
+  const canCancel = useCanCancel(status)
 
   const openModal = () => {
     // Не увійшов — на сторінку входу; анкету не заповнив — спершу анкета
@@ -129,17 +119,25 @@ export const ProjectJoinAction = ({
     })
   }
 
-  const cancelButton = (label: string) => (
-    <button
-      type="button"
-      data-testid="project-join-cancel"
-      onClick={() => setIsCancelOpen(true)}
-      disabled={cancelJoinRequest.isPending}
-      className={linkButtonClass}
-    >
-      {label}
-    </button>
-  )
+  const cancelButton = (label: string) =>
+    !canCancel ? (
+      // Бекенд однаково відповів би 409 (README бекенду, DELETE /projects/{id}/my-request)
+      <p data-testid="project-join-cancel-closed" className={hintClass}>
+        {status?.status === 'accepted'
+          ? CANCEL_CLOSED_TEXT
+          : 'Скасувати вже не можна'}
+      </p>
+    ) : (
+      <button
+        type="button"
+        data-testid="project-join-cancel"
+        onClick={() => setIsCancelOpen(true)}
+        disabled={cancelJoinRequest.isPending}
+        className={linkButtonClass}
+      >
+        {label}
+      </button>
+    )
 
   const content = (() => {
     if (isLoading) {
@@ -238,6 +236,7 @@ export const ProjectJoinAction = ({
           isSubmitting={createJoinRequest.isPending}
           error={createJoinRequest.error}
           describeError={projectJoinErrorText}
+          note={PROJECT_CANCEL_RULES}
           onSubmit={handleSubmit}
           onClose={() => setIsModalOpen(false)}
         />

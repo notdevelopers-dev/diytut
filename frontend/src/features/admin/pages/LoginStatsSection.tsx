@@ -2,7 +2,8 @@ import React, { useState } from 'react'
 import { Download } from 'lucide-react'
 import { RecentLoginsTable } from '../components/RecentLoginsTable'
 import { useLoginStats } from '../hooks'
-import type { DailyLogins } from '../types'
+import { addDays, kyivHour, kyivToday } from '@/lib/kyiv-time'
+import type { DailyLogins, HourlyLogins } from '../types'
 
 type Period = 'today' | '7d' | '30d'
 
@@ -22,25 +23,19 @@ const WEEKDAYS = [
   'Субота',
 ]
 
-const toIso = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-
-const addDays = (d: Date, n: number) => {
-  const result = new Date(d)
-  result.setDate(result.getDate() + n)
-  return result
-}
-
-/** Обраний період, що закінчується сьогодні, і такий самий період перед ним */
+/**
+ * Обраний період, що закінчується сьогодні, і такий самий період перед ним. Дні — за
+ * Києвом, як рахує бекенд, а не за часовим поясом браузера адміністратора.
+ */
 const getPeriodRanges = (period: Period) => {
   const days = PERIODS.find((p) => p.key === period)?.days ?? 30
-  const today = new Date()
+  const today = kyivToday()
   const from = addDays(today, -(days - 1))
   const prevTo = addDays(from, -1)
   const prevFrom = addDays(prevTo, -(days - 1))
   return {
-    current: { from: toIso(from), to: toIso(today) },
-    previous: { from: toIso(prevFrom), to: toIso(prevTo) },
+    current: { from, to: today },
+    previous: { from: prevFrom, to: prevTo },
   }
 }
 
@@ -72,6 +67,27 @@ const getPeakDays = (days: DailyLogins[]) => {
     .join(' та ')
 }
 
+/** 9 → «09:00–10:00» */
+const hourRange = (hour: number) =>
+  `${String(hour).padStart(2, '0')}:00–${String((hour + 1) % 24).padStart(2, '0')}:00`
+
+/** Година(и) з найбільшою кількістю входів за день */
+const getPeakHours = (hours: HourlyLogins[]) => {
+  const max = Math.max(...hours.map((h) => h.logins))
+  if (max === 0) return null
+  return hours
+    .filter((h) => h.logins === max)
+    .map((h) => hourRange(h.hour))
+    .join(', ')
+}
+
+/** Стовпчик графіка: по днях чи по годинах */
+interface Bar {
+  key: string
+  title: string
+  logins: number
+}
+
 interface StatCardProps {
   title: string
   value: string
@@ -79,15 +95,15 @@ interface StatCardProps {
 }
 
 const StatCard: React.FC<StatCardProps> = ({ title, value, badge }) => (
-  <div className="rounded-lg border border-[#79B7FF] bg-white p-3">
+  <div className="rounded-lg border border-main bg-white p-3">
     <div className="mb-2 text-sm font-bold">{title}</div>
-    <div className="mb-2 rounded-md bg-[#DCECFF] py-3 text-center text-2xl font-bold">
+    <div className="mb-2 rounded-md bg-main-light py-3 text-center text-2xl font-bold">
       {value}
     </div>
     {badge && (
       <div
         className={`rounded-full px-3 py-1 text-center text-xs font-bold ${
-          badge.isUp ? 'bg-[#B5F291]' : 'bg-[#E14848] text-white'
+          badge.isUp ? 'bg-success' : 'bg-danger text-white'
         }`}
       >
         {badge.text}
@@ -109,17 +125,50 @@ export const LoginStatsSection: React.FC = () => {
   const previous = isLoading ? null : (previousQuery.data ?? null)
   const hasError = !isLoading && current === null
 
-  const maxLogins = current
-    ? Math.max(1, ...current.days.map((d) => d.logins))
-    : 1
-  const peak = current ? getPeakDays(current.days) : null
+  // За один день бекенд віддає й години (issue #76): один стовпчик на день нічого не показує
+  const hours = current?.hours ?? null
+  const bars: Bar[] = hours
+    ? hours.map((h) => ({
+        key: String(h.hour),
+        title: `${hourRange(h.hour)}: входів ${h.logins}, унікальних ${h.unique_users}`,
+        logins: h.logins,
+      }))
+    : (current?.days ?? []).map((d) => ({
+        key: d.date,
+        title: `${d.date}: входів ${d.logins}, унікальних ${d.unique_users}`,
+        logins: d.logins,
+      }))
+  const maxLogins = Math.max(1, ...bars.map((bar) => bar.logins))
+  // Сьогодні ще не скінчилося: входи порівнюємо з учорашніми до тієї самої години, а не
+  // з цілим днем, інакше зранку завжди «спад». Унікальних по годинах не додати (той самий
+  // користувач рахувався б у кожній годині), тож для них порівняння сьогодні немає
+  const isToday = period === 'today'
+  const previousLogins =
+    isToday && previous?.hours
+      ? previous.hours
+          .filter((h) => h.hour <= kyivHour())
+          .reduce((sum, h) => sum + h.logins, 0)
+      : previous?.total_logins
+  const peak = hours
+    ? getPeakHours(hours)
+    : current
+      ? getPeakDays(current.days)
+      : null
 
   const exportCsv = () => {
     if (!current) return
-    const rows = [
-      'date,logins,unique_users',
-      ...current.days.map((d) => `${d.date},${d.logins},${d.unique_users}`),
-    ]
+    const rows = hours
+      ? [
+          'date,hour,logins,unique_users',
+          ...hours.map(
+            (h) =>
+              `${current.date_from},${h.hour},${h.logins},${h.unique_users}`,
+          ),
+        ]
+      : [
+          'date,logins,unique_users',
+          ...current.days.map((d) => `${d.date},${d.logins},${d.unique_users}`),
+        ]
     const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
@@ -133,17 +182,17 @@ export const LoginStatsSection: React.FC = () => {
     <div>
       {/* Заголовок і періоди */}
       <div className="mb-6 flex flex-wrap items-center gap-3">
-        <h1 className="rounded-lg bg-[#F1D387] px-4 py-2 text-xl font-bold shadow-sm">
+        <h1 className="rounded-lg bg-info px-4 py-2 text-xl font-bold shadow-sm">
           Статистика
         </h1>
         {PERIODS.map((p) => (
           <button
             key={p.key}
             onClick={() => setPeriod(p.key)}
-            className={`rounded-xl border border-[#79B7FF] px-4 py-2 text-sm font-bold transition ${
+            className={`rounded-xl border border-main px-4 py-2 text-sm font-bold transition ${
               period === p.key
-                ? 'bg-[#79B7FF] shadow-md'
-                : 'bg-[#DCECFF] hover:bg-[#79B7FF]/50'
+                ? 'bg-main shadow-md'
+                : 'bg-main-light hover:bg-main/50'
             }`}
           >
             {p.label}
@@ -153,15 +202,15 @@ export const LoginStatsSection: React.FC = () => {
           onClick={exportCsv}
           disabled={!current}
           aria-label="Експортувати у CSV"
-          className="flex h-10 w-12 items-center justify-center rounded-xl bg-[#79B7FF] shadow-md transition hover:opacity-90 disabled:cursor-not-allowed disabled:bg-[#C2D4EA]"
+          className="flex h-10 w-12 items-center justify-center rounded-xl bg-main shadow-md transition hover:opacity-90 disabled:cursor-not-allowed disabled:bg-[#C2D4EA]"
         >
           <Download className="h-5 w-5" />
         </button>
       </div>
 
-      {isLoading && <p className="text-sm text-[#8B99AA]">Завантаження...</p>}
+      {isLoading && <p className="text-sm text-muted">Завантаження...</p>}
       {hasError && (
-        <p className="text-sm font-bold text-[#E14848]">
+        <p className="text-sm font-bold text-danger">
           Не вдалося завантажити статистику
         </p>
       )}
@@ -173,39 +222,55 @@ export const LoginStatsSection: React.FC = () => {
             <StatCard
               title="Загальна кількість входів"
               value={String(current.total_logins)}
-              badge={getDelta(current.total_logins, previous?.total_logins)}
+              badge={getDelta(current.total_logins, previousLogins)}
             />
             <StatCard
               title="Унікальні користувачі"
               value={String(current.unique_users)}
-              badge={getDelta(current.unique_users, previous?.unique_users)}
+              badge={
+                isToday
+                  ? null
+                  : getDelta(current.unique_users, previous?.unique_users)
+              }
             />
             <StatCard
-              title="Пікова активність"
+              title={hours ? 'Пікова година' : 'Пікова активність'}
               value={peak ?? '—'}
               badge={null}
             />
           </div>
 
-          {/* Графік по днях */}
-          <div className="mb-6 rounded-lg border border-[#DCECFF] bg-white p-4">
+          {/* Графік по днях або, за один день, по годинах */}
+          <div className="mb-6 rounded-lg border border-main-light bg-white p-4">
             <div className="mb-3 text-sm font-bold">
-              Входи по днях ({current.date_from} — {current.date_to})
+              {hours
+                ? `Входи по годинах (${current.date_from}, ${current.timezone})`
+                : `Входи по днях (${current.date_from} — ${current.date_to})`}
             </div>
             <div className="flex h-28 items-end gap-1">
-              {current.days.map((day) => (
+              {bars.map((bar) => (
                 <div
-                  key={day.date}
-                  title={`${day.date}: входів ${day.logins}, унікальних ${day.unique_users}`}
-                  className="flex-1 rounded-t bg-[#79B7FF]"
+                  key={bar.key}
+                  title={bar.title}
+                  className="flex-1 rounded-t bg-main"
                   style={{
-                    height: `${(day.logins / maxLogins) * 100}%`,
-                    minHeight: day.logins > 0 ? '4px' : '2px',
-                    opacity: day.logins > 0 ? 1 : 0.25,
+                    height: `${(bar.logins / maxLogins) * 100}%`,
+                    minHeight: bar.logins > 0 ? '4px' : '2px',
+                    opacity: bar.logins > 0 ? 1 : 0.25,
                   }}
                 />
               ))}
             </div>
+            {hours && (
+              // Підписи кожні 6 годин під тими самими 24 колонками
+              <div className="mt-1 flex gap-1 text-[10px] text-muted">
+                {hours.map((h) => (
+                  <span key={h.hour} className="flex-1 text-center">
+                    {h.hour % 6 === 0 ? String(h.hour).padStart(2, '0') : ''}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </>
       )}

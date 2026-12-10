@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.models import City, LoginEvent, LoginMethodEnum, User
 from app.schemas.users import today_kyiv
 from app.services import users as users_service
-from tests.conftest import GOOGLE_CLAIMS
+from tests.conftest import GOOGLE_CLAIMS, error_type
 
 
 @pytest.fixture
@@ -90,7 +90,12 @@ def test_registration_creates_user_and_session(
     }
 
     me = client.get("/api/auth/me").json()
-    assert me == {"status": "authenticated", "user": body, "organization": None}
+    # У /auth/me до анкети додано рівень досвіду; без підтверджених годин він novice
+    assert me == {
+        "status": "authenticated",
+        "user": {**body, "experience_level": "novice"},
+        "organization": None,
+    }
 
     user = db(lambda session: session.get(User, body["id"]))
     assert user.google_sub == GOOGLE_CLAIMS["sub"]
@@ -186,6 +191,32 @@ def test_invalid_field_is_rejected(client: TestClient, form: dict, field: str, v
 
     assert response.status_code == 422
     assert error_fields(response) == {field}
+
+
+@pytest.mark.usefixtures("signed_in_with_google")
+@pytest.mark.parametrize(
+    ("field", "value", "code"),
+    [
+        ("first_name", "Тарас1", "invalid_person_name"),
+        ("last_name", "-Шевченко", "invalid_person_name"),
+        ("last_name", "Квітка--Основ'яненко", "invalid_person_name"),
+        ("patronymic", "Григорович!", "invalid_person_name"),
+        ("nickname", "тарас", "invalid_nickname"),
+        ("nickname", "taras shevchenko", "invalid_nickname"),
+    ],
+)
+def test_format_error_has_own_code(
+    client: TestClient, form: dict, field: str, value: str, code: str
+) -> None:
+    """Свій код, а не string_pattern_mismatch з регулярним виразом у ctx: за кодом фронтенд
+    показує підказку, який формат потрібен."""
+    response = register(client, form, **{field: value})
+
+    assert response.status_code == 422
+    assert error_type(response) == code
+    [error] = response.json()["detail"]
+    assert error["loc"] == ["body", field]
+    assert "ctx" not in error
 
 
 @pytest.mark.usefixtures("signed_in_with_google")

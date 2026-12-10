@@ -1,20 +1,10 @@
 import React, { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { formatDateTime } from '../format'
 import { useRecentLogins } from '../hooks'
 import type { LoginEvent } from '../types'
 
 const PAGE_SIZE = 10
-
-// Дні статистики бекенд рахує за київським часом, тож і час входу показуємо за ним
-const formatDateTime = (iso: string) =>
-  new Date(iso).toLocaleString('uk-UA', {
-    timeZone: 'Europe/Kyiv',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
 
 const userName = (user: NonNullable<LoginEvent['user']>) =>
   [user.first_name, user.last_name].filter(Boolean).join(' ')
@@ -33,7 +23,7 @@ export const RecentLoginsTable: React.FC = () => {
   const startIndex = (page - 1) * PAGE_SIZE
 
   return (
-    <div className="rounded-lg border border-[#79B7FF] bg-white p-3">
+    <div className="rounded-lg border border-main bg-white p-3">
       <div className="mb-2 text-sm font-bold">Останні авторизації</div>
       {/* RootLayout обрізає горизонтальне переповнення, тож таблиця прокручується сама */}
       <div className="overflow-x-auto">
@@ -43,7 +33,7 @@ export const RecentLoginsTable: React.FC = () => {
           }`}
         >
           <thead>
-            <tr className="bg-[#F1D387]/60 font-bold">
+            <tr className="bg-info/60 font-bold">
               <th className="px-3 py-2">Користувач</th>
               <th className="px-3 py-2">Роль</th>
               <th className="px-3 py-2">Дата і Час</th>
@@ -54,10 +44,7 @@ export const RecentLoginsTable: React.FC = () => {
           <tbody>
             {isPending && (
               <tr>
-                <td
-                  colSpan={5}
-                  className="px-3 py-6 text-center text-[#8B99AA]"
-                >
+                <td colSpan={5} className="px-3 py-6 text-center text-muted">
                   Завантаження...
                 </td>
               </tr>
@@ -66,7 +53,7 @@ export const RecentLoginsTable: React.FC = () => {
               <tr>
                 <td
                   colSpan={5}
-                  className="px-3 py-6 text-center font-bold text-[#E14848]"
+                  className="px-3 py-6 text-center font-bold text-danger"
                 >
                   Не вдалося завантажити входи
                 </td>
@@ -76,22 +63,24 @@ export const RecentLoginsTable: React.FC = () => {
               <tr>
                 <td
                   colSpan={5}
-                  className="px-3 py-6 text-center font-bold text-[#8B99AA]"
+                  className="px-3 py-6 text-center font-bold text-muted"
                 >
                   Входів ще не було
                 </td>
               </tr>
             )}
             {items.map((login) => (
-              <tr key={login.id} className="border-t border-[#DCECFF]">
+              <tr key={login.id} className="border-t border-main-light">
                 <td className="px-3 py-2">
                   {login.user ? (
                     <>
-                      <div className="font-bold">{userName(login.user)}</div>
-                      <div>{login.user.email}</div>
+                      <div className="font-medium">{userName(login.user)}</div>
+                      <div className="text-muted-strong">
+                        {login.user.email}
+                      </div>
                     </>
                   ) : (
-                    <span className="text-[#8B99AA]">Акаунт видалено</span>
+                    <span className="text-muted">Акаунт видалено</span>
                   )}
                 </td>
                 <td className="px-3 py-2">
@@ -107,7 +96,7 @@ export const RecentLoginsTable: React.FC = () => {
                 <td className="px-3 py-2">{login.ip ?? '—'}</td>
                 <td className="px-3 py-2">
                   {/* Бекенд записує лише успішні входи (див. backend/README.md) */}
-                  <span className="rounded-full bg-[#B5F291] px-3 py-0.5 font-bold">
+                  <span className="rounded-full bg-success px-3 py-0.5 font-bold">
                     Успішно
                   </span>
                 </td>
@@ -117,7 +106,7 @@ export const RecentLoginsTable: React.FC = () => {
         </table>
       </div>
 
-      <div className="mt-2 flex items-center justify-between gap-2 text-xs text-[#8B99AA]">
+      <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted">
         <span>
           {total === 0
             ? 'Показано 0 з 0'
@@ -128,7 +117,7 @@ export const RecentLoginsTable: React.FC = () => {
             onClick={() => setPage(page - 1)}
             disabled={page <= 1}
             aria-label="Попередня сторінка входів"
-            className="flex h-6 w-9 items-center justify-center rounded bg-[#79B7FF] text-black disabled:cursor-not-allowed disabled:bg-[#C2D4EA]"
+            className="flex h-6 w-9 items-center justify-center rounded bg-main text-black disabled:cursor-not-allowed disabled:bg-[#C2D4EA]"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -136,7 +125,7 @@ export const RecentLoginsTable: React.FC = () => {
             onClick={() => setPage(page + 1)}
             disabled={page >= totalPages || isPlaceholderData}
             aria-label="Наступна сторінка входів"
-            className="flex h-6 w-9 items-center justify-center rounded bg-[#79B7FF] text-black disabled:cursor-not-allowed disabled:bg-[#C2D4EA]"
+            className="flex h-6 w-9 items-center justify-center rounded bg-main text-black disabled:cursor-not-allowed disabled:bg-[#C2D4EA]"
           >
             <ChevronRight className="h-4 w-4" />
           </button>

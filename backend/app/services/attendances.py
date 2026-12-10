@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -30,9 +30,12 @@ from app.models import (
     User,
 )
 from app.models.experience import ExperienceLevelEnum, level_for_hours, meets_level
-from app.notifications import create_notification, project_attendances_link, project_page_link
+from app.notifications import create_notification
 from app.schemas.attendances import AttendanceBatchCreate, AttendanceUpdate
-from app.services.organizations import permitted_member_ids, require_permission
+from app.services.organizations import (
+    permitted_member_ids,
+    require_permission,
+)
 from app.services.project_join_requests import get_confirmed_hours, project_requests
 from app.services.projects import lock_managed_project
 
@@ -101,7 +104,6 @@ def _notify_hours(
         NotificationTypeEnum.hours_credited,
         title,
         message,
-        link=project_page_link(project.id),
         payload={"organization_id": project.organization_id, "project_id": project.id},
     )
 
@@ -151,7 +153,6 @@ def _notify_volunteer_review_available(
         NotificationTypeEnum.review_available,
         "Можна залишити відгук",
         f"Поділіться враженнями про проєкт «{project.title}» — тепер можна залишити відгук.",
-        link=project_page_link(project.id),
         payload={"organization_id": project.organization_id, "project_id": project.id},
     )
 
@@ -168,7 +169,6 @@ def _notify_organizers_review_available(
     Організатор, який сам був волонтером цієї події, не отримує сповіщення про себе: відгук
     про себе залишити не можна.
     """
-    link = project_attendances_link(project.organization_id, project.id)
     for organizer_id in organizer_ids:
         others = [volunteer for volunteer in volunteers if volunteer.id != organizer_id]
         if len(others) == 1:
@@ -191,8 +191,8 @@ def _notify_organizers_review_available(
             NotificationTypeEnum.volunteer_review_available,
             title,
             message,
-            link=link,
             payload={"organization_id": project.organization_id, "project_id": project.id},
+            audience_organization_id=project.organization_id,
         )
 
 
@@ -376,8 +376,9 @@ async def update_attendance(
 
 async def list_project_attendances(
     db_session: AsyncSession, user_id: int, project_id: int, *, limit: int, offset: int
-) -> list[tuple[JoinRequest, Attendance | None]]:
-    """Схвалені учасники проєкту й підтвердження їхньої участі (None — ще не підтверджено).
+) -> list[tuple[JoinRequest, Attendance | None, bool]]:
+    """Схвалені учасники проєкту, підтвердження їхньої участі (None — ще не підтверджено)
+    і чи залишила організація відгук про волонтера за цю участь.
 
     Для організатора, який збирається підтвердити участь; давніші заявки спершу.
     """
@@ -385,18 +386,30 @@ async def list_project_attendances(
     # Чужий проєкт для користувача не існує: так не видно, які id зайняті
     if project is None:
         raise errors.project_not_found()
+    # Список потрібен і тим, хто лише залишає відгуки про волонтерів: сповіщення
+    # volunteer_review_available веде їх саме сюди. Змінювати участь можна лише з credit_hours
     await require_permission(
         db_session,
         user_id,
         project.organization_id,
-        OrgPermissionEnum.credit_hours,
+        (OrgPermissionEnum.credit_hours, OrgPermissionEnum.leave_reviews),
         errors.not_attendance_manager,
         not_member=errors.project_not_found,
     )
 
+    # Прапорець у тому самому запиті: сторінка показує форму відгуку лише тим, про кого
+    # його ще немає, без окремого запиту на кожного волонтера
+    has_volunteer_feedback = (
+        exists()
+        .where(
+            Feedback.attendance_id == Attendance.id,
+            Feedback.target == FeedbackTargetEnum.volunteer,
+        )
+        .correlate(Attendance)
+    )
     rows = await db_session.execute(
         project_requests()
-        .add_columns(Attendance)
+        .add_columns(Attendance, has_volunteer_feedback)
         .select_from(JoinRequest)
         .outerjoin(
             Attendance,
@@ -414,4 +427,47 @@ async def list_project_attendances(
         .limit(limit)
         .offset(offset)
     )
-    return [(join_request, attendance) for join_request, attendance in rows]
+    return [
+        (join_request, attendance, bool(has_feedback))
+        for join_request, attendance, has_feedback in rows
+    ]
+
+
+async def get_my_hours(
+    db_session: AsyncSession,
+    user_id: int,
+    *,
+    project_id: int | None = None,
+    limit: int,
+    offset: int,
+) -> tuple[Decimal, int, list[tuple[Attendance, bool]]]:
+    """Баланс годин волонтера й сторінка його історії участі (R-26).
+
+    Повертає суму годин, кількість записів в історії та записи з проєктами, найновіші першими,
+    кожен із прапорцем, чи залишив волонтер відгук про проєкт за цю участь. З project_id —
+    лише записи цього проєкту (сторінці проєкту так не треба гортати всю історію); баланс
+    рахується за всіма записами. Нулі теж показуємо: це підтверджена неявка, а не відсутність
+    рішення.
+    """
+    hours = (await get_confirmed_hours(db_session, [user_id]))[user_id]
+    filters = [Attendance.user_id == user_id]
+    if project_id is not None:
+        filters.append(Attendance.project_id == project_id)
+    total = await db_session.scalar(select(func.count()).select_from(Attendance).where(*filters))
+    has_project_feedback = (
+        select(Feedback.id)
+        .where(
+            Feedback.attendance_id == Attendance.id,
+            Feedback.target == FeedbackTargetEnum.project,
+        )
+        .exists()
+    )
+    rows = await db_session.execute(
+        select(Attendance, has_project_feedback)
+        .options(joinedload(Attendance.project, innerjoin=True))
+        .where(*filters)
+        .order_by(Attendance.confirmed_at.desc(), Attendance.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return hours, total or 0, [(attendance, has_feedback) for attendance, has_feedback in rows]

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import errors, storage
+from app.db import search_filter
 from app.models import (
     AdminActionEnum,
     Attendance,
@@ -25,14 +26,11 @@ from app.notifications import (
     SUPPORT_EMAIL,
     NotificationPayload,
     create_notifications,
-    organization_dashboard_link,
-    project_page_link,
 )
 from app.services.admin import get_organization_request, lock_organization
 from app.services.admin_actions import log_organization_action, log_project_action
 from app.services.organizations import owner_ids, permitted_member_ids
 from app.services.project_join_requests import lock_project
-from app.services.projects import _escape_like
 
 # Кінець сповіщення про рішення, яке організація може оскаржити
 _QUESTIONS = f"Питання: {SUPPORT_EMAIL}."
@@ -76,8 +74,8 @@ async def block_organization(
             f"проєкти не показуються волонтерам, а змінювати організацію не можна. {_QUESTIONS}",
             reason,
         ),
-        link=organization_dashboard_link(organization.id),
         payload={"organization_id": organization.id, "reason": reason},
+        audience_organization_id=organization.id,
     )
     log_organization_action(
         db_session, admin_id, AdminActionEnum.organization_blocked, organization, reason
@@ -105,8 +103,8 @@ async def unblock_organization(
             f"Організацію «{organization.name}» розблоковано: її проєкти знову видно волонтерам.",
             reason,
         ),
-        link=organization_dashboard_link(organization.id),
         payload={"organization_id": organization.id, "reason": reason},
+        audience_organization_id=organization.id,
     )
     log_organization_action(
         db_session, admin_id, AdminActionEnum.organization_unblocked, organization, reason
@@ -130,11 +128,11 @@ async def list_projects(
     """Усі проєкти платформи, зокрема чернетки й приховані, нові першими."""
     filters = []
     if status is not None:
-        filters.append(Project.status == status)
+        filters.append(Project.has_current_status(status))
     if organization_id is not None:
         filters.append(Project.organization_id == organization_id)
-    if search and search.strip():
-        filters.append(Project.title.ilike(f"%{_escape_like(search.strip())}%"))
+    if (matches := search_filter(search, Project.title)) is not None:
+        filters.append(matches)
     total = await db_session.scalar(select(func.count()).select_from(Project).where(*filters))
     projects = await db_session.scalars(
         select(Project)
@@ -180,7 +178,7 @@ async def hide_project(
     """published → hidden: проєкт зникає з публічних місць, а організація не може його
     змінювати, доки адміністратор не поверне його."""
     project = await _lock_project(db_session, project_id)
-    if project.status != ProjectStatusEnum.published:
+    if not project.is_hideable:
         raise errors.project_not_hideable()
 
     project.status = ProjectStatusEnum.hidden
@@ -195,12 +193,12 @@ async def hide_project(
             f"бачать, а змінювати його не можна. {_QUESTIONS}",
             reason,
         ),
-        link=project_page_link(project.id),
         payload={
             "organization_id": project.organization_id,
             "project_id": project.id,
             "reason": reason,
         },
+        audience_organization_id=project.organization_id,
     )
     log_project_action(db_session, admin_id, AdminActionEnum.project_hidden, project, reason)
     await db_session.commit()
@@ -226,12 +224,12 @@ async def unhide_project(
             f"Адміністратор платформи повернув проєкт «{project.title}»: його знову видно.",
             reason,
         ),
-        link=project_page_link(project.id),
         payload={
             "organization_id": project.organization_id,
             "project_id": project.id,
             "reason": reason,
         },
+        audience_organization_id=project.organization_id,
     )
     log_project_action(db_session, admin_id, AdminActionEnum.project_unhidden, project, reason)
     await db_session.commit()
@@ -266,12 +264,12 @@ async def remove_project_photo(
             f"Адміністратор платформи видалив обкладинку проєкту «{project.title}». {_QUESTIONS}",
             reason,
         ),
-        link=project_page_link(project.id),
         payload={
             "organization_id": project.organization_id,
             "project_id": project.id,
             "reason": reason,
         },
+        audience_organization_id=project.organization_id,
     )
     log_project_action(db_session, admin_id, AdminActionEnum.project_photo_removed, project, reason)
     await db_session.commit()
@@ -318,9 +316,16 @@ async def delete_project(
     схваленими заявками чи участю сповіщаємо: зміни нарахувань волонтер має бачити (критерій
     MVP №9). Усе — в одній транзакції.
     """
-    # Спершу заявки, потім проєкт — у тому ж порядку, що й розгляд заявки (заявка, організація,
-    # проєкт). Інакше розгляд, що тримає заявку й чекає на проєкт, і видалення, що тримає
-    # проєкт і чекає на його заявки, заблокували б одне одного
+    # Блокування в тому ж порядку, що й у розгляду заявки та скасування проєкту: організація,
+    # заявки, проєкт. Інакше, наприклад, скасування, що тримає організацію й проєкт і чекає на
+    # заявки, і видалення, що тримає заявки й чекає на проєкт, заблокували б одне одного.
+    # Організацію проєкту читаємо без блокування: вона в проєкту не змінюється
+    organization_id = await db_session.scalar(
+        select(Project.organization_id).where(Project.id == project_id)
+    )
+    if organization_id is None:
+        raise errors.project_not_found()
+    await lock_organization(db_session, organization_id)
     await db_session.execute(
         select(JoinRequest.id).where(JoinRequest.project_id == project_id).with_for_update()
     )
@@ -329,9 +334,8 @@ async def delete_project(
     cover_key = project.cover_key
 
     managers = await _project_manager_ids(db_session, project)
-    # project_deleted отримують і організація, і волонтери, тож шлях з типу не визначити; він і
-    # не потрібен: сторінки проєкту вже немає. Тому без посилання для всіх, а project_id лишається
-    # в payload лише як довідка
+    # project_deleted отримують і організація (у її кабінет), і волонтери (особисто). Посилання
+    # немає ні в кого: сторінки проєкту вже немає, тож project_id у payload — лише довідка
     payload: NotificationPayload = {
         "organization_id": project.organization_id,
         "project_id": project.id,
@@ -348,10 +352,11 @@ async def delete_project(
             reason,
         ),
         payload=payload,
+        audience_organization_id=project.organization_id,
     )
+    # Учасник організації, що сам був волонтером проєкту, отримує й особисте сповіщення: воно
+    # в профілі волонтера, а не в кабінеті, і каже про анульовані години
     volunteers, credited = await _affected_volunteers(db_session, project.id)
-    # Учасник організації вже отримав сповіщення для організації
-    volunteers -= set(managers)
     deleted = f"Адміністратор платформи видалив проєкт «{title}»."
     create_notifications(
         db_session,

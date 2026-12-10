@@ -26,7 +26,7 @@ from app.models import (
     ProjectStatusEnum,
     User,
 )
-from tests.conftest import org_member
+from tests.conftest import error_type, org_member
 
 STARTS_AT = datetime.now(UTC).replace(microsecond=0) + timedelta(days=30)
 # Пізніше на годину: кінець події (STARTS_AT + 3 год) лишається після початку
@@ -354,8 +354,8 @@ def test_naive_time_is_treated_as_utc(client: TestClient, db, published) -> None
 
 
 def model_errors(errors: list[dict]) -> list[str]:
-    # Помилки зв'язків між полями: loc без назви поля
-    return [error["msg"] for error in errors if error["loc"] == ["body"]]
+    # Коди помилок зв'язків між полями: loc без назви поля
+    return [error["type"] for error in errors if error["loc"] == ["body"]]
 
 
 def test_draft_end_is_checked_against_saved_start(
@@ -367,9 +367,7 @@ def test_draft_end_is_checked_against_saved_start(
     response = patch(client, project_id, ends_at=(STARTS_AT - timedelta(hours=1)).isoformat())
 
     assert response.status_code == 422
-    assert model_errors(response.json()["detail"]) == [
-        "Value error, ends_at must be after starts_at"
-    ]
+    assert model_errors(response.json()["detail"]) == ["ends_before_start"]
     assert load_project(db, project_id).ends_at is None
 
 
@@ -388,9 +386,7 @@ def test_published_start_is_checked_against_saved_end(client: TestClient, db, pu
     )
 
     assert response.status_code == 422
-    assert model_errors(response.json()["detail"]) == [
-        "Value error, ends_at must be after starts_at"
-    ]
+    assert model_errors(response.json()["detail"]) == ["ends_before_start"]
     assert load_project(db, published["project"]).starts_at == STARTS_AT
 
 
@@ -427,9 +423,7 @@ def test_published_offline_project_requires_location(
 
     response = patch(client, project_id, is_online=False)
     assert response.status_code == 422
-    assert model_errors(response.json()["detail"]) == [
-        "Value error, Offline project requires city_id and address"
-    ]
+    assert model_errors(response.json()["detail"]) == ["location_required"]
 
     response = patch(client, project_id, is_online=False, city_id=city_id, address="вул. Лісова, 2")
     assert response.status_code == 200
@@ -441,9 +435,7 @@ def test_offline_published_project_cannot_lose_address(client: TestClient, publi
     response = patch(client, published["project"], address=None)
 
     assert response.status_code == 422
-    assert model_errors(response.json()["detail"]) == [
-        "Value error, Offline project requires city_id and address"
-    ]
+    assert model_errors(response.json()["detail"]) == ["location_required"]
 
 
 @pytest.mark.parametrize(
@@ -522,6 +514,7 @@ def test_capacity_below_accepted_422(client: TestClient, db, published, make_use
             "type": "capacity_below_accepted",
             "loc": ["body", "capacity"],
             "msg": "Capacity cannot be lower than the number of accepted participants (2)",
+            "ctx": {"accepted": 2},
         }
     ]
     assert load_project(db, published["project"]).capacity == 10
@@ -541,7 +534,7 @@ def test_capacity_equal_to_accepted_closes_free_places(client: TestClient, db, p
     request_id = db(pending_request_id)
     response = client.patch(f"/api/join-requests/{request_id}", json={"status": "accepted"})
     assert response.status_code == 409
-    assert response.json()["detail"] == "Project has no free places"
+    assert error_type(response) == "project_full"
 
 
 def test_update_locks_project_before_counting_places(client: TestClient, published) -> None:
@@ -587,7 +580,7 @@ def test_plain_member_403(client: TestClient, db, published) -> None:
     response = patch(client, published["project"], title="Інша назва")
 
     assert response.status_code == 403
-    assert response.json()["detail"] == "Only organization owner or admin can edit projects"
+    assert error_type(response) == "not_project_editor"
     assert load_project(db, published["project"]).title == "Прибирання парку"
 
 
@@ -622,7 +615,7 @@ def test_blocked_organization_403(client: TestClient, db, published) -> None:
     response = patch(client, published["project"], title="Інша назва")
 
     assert response.status_code == 403
-    assert response.json()["detail"] == "Organization is blocked"
+    assert error_type(response) == "organization_blocked"
 
 
 @pytest.mark.parametrize("status", [OrgStatusEnum.pending, OrgStatusEnum.rejected])
@@ -647,7 +640,7 @@ def test_finished_project_is_not_editable_409(
     response = patch(client, project_id, description="Новий опис")
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "Completed or cancelled project cannot be edited"
+    assert error_type(response) == "project_not_editable"
     assert load_project(db, project_id).description == "Опис"
 
 
@@ -664,7 +657,7 @@ def test_started_project_is_not_editable_409(client: TestClient, org, make_proje
     response = patch(client, project_id, description="Новий опис")
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "Project has already started"
+    assert error_type(response) == "project_already_started"
 
 
 def test_published_start_cannot_move_to_past_422(client: TestClient, db, published) -> None:
@@ -676,9 +669,9 @@ def test_published_start_cannot_move_to_past_422(client: TestClient, db, publish
     assert response.status_code == 422
     assert response.json()["detail"] == [
         {
-            "type": "value_error",
+            "type": "starts_in_past",
             "loc": ["body", "starts_at"],
-            "msg": "Value error, starts_at must be in the future",
+            "msg": "starts_at must be in the future",
         }
     ]
     assert load_project(db, published["project"]).starts_at == STARTS_AT
@@ -735,7 +728,7 @@ def test_time_change_notifies_accepted_and_pending(
             "Організація «Благодійний фонд» оновила проєкт «Прибирання парку». "
             "Змінено: дата або час. Подробиці — на сторінці проєкту."
         )
-        assert notification.link == f"/projects/{published['project']}"
+        assert notification.audience_organization_id is None
         assert notification.is_read is False
 
 
@@ -948,9 +941,9 @@ def test_adult_only_is_rejected_while_participant_is_underage(
     response = patch(client, published["project"], is_adult_only=True)
 
     assert response.status_code == 409
-    assert response.json()["detail"] == (
-        "Accepted participants would not meet the new requirements (1)"
-    )
+    [error] = response.json()["detail"]
+    assert error["type"] == "participants_miss_requirements"
+    assert error["ctx"] == {"count": 1}
     assert load_project(db, published["project"]).is_adult_only is False
     assert update_notifications(db) == {}
 
@@ -1034,7 +1027,7 @@ def test_underage_applicant_cannot_be_accepted_after_adult_only(
     response = review(client, db, applicant, "accepted")
 
     assert response.status_code == 403
-    assert response.json()["detail"] == "Volunteer will be under 18 on the day the project starts"
+    assert error_type(response) == "applicant_not_adult"
     # Відхилити таку заявку можна
     assert review(client, db, applicant, "rejected").status_code == 200
 
@@ -1052,7 +1045,7 @@ def test_applicant_below_level_cannot_be_accepted(
     response = review(client, db, applicant, "accepted")
 
     assert response.status_code == 403
-    assert response.json()["detail"] == "Volunteer's experience level is too low for this project"
+    assert error_type(response) == "applicant_level_too_low"
 
 
 def test_applicant_who_meets_requirements_is_accepted(

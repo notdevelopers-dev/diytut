@@ -1,3 +1,4 @@
+import enum
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -12,6 +13,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.errors import ErrorCode, invalid_value
 from app.models import (
     JoinRequest,
     JoinRequestStatusEnum,
@@ -19,7 +21,8 @@ from app.models import (
     ProjectStatusEnum,
 )
 from app.models.experience import ExperienceLevelEnum, level_for_hours
-from app.schemas.projects import EventDetails
+from app.schemas.feedbacks import FeedbackOrganizationBrief
+from app.schemas.projects import CURRENT_STATUS, EventDetails
 from app.schemas.users import MAX_BIGINT, _empty_to_none
 
 JoinRequestMessage = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
@@ -48,9 +51,15 @@ class JoinRequestReview(BaseModel):
     @model_validator(mode="after")
     def ignore_only_with_rejection(self) -> JoinRequestReview:
         if self.ignore and self.status != JoinRequestStatusEnum.rejected:
-            raise ValueError("A volunteer can be ignored only together with a rejection")
+            raise invalid_value(
+                ErrorCode.IGNORE_REQUIRES_REJECTION,
+                "A volunteer can be ignored only together with a rejection",
+            )
         if self.role_id is not None and self.status != JoinRequestStatusEnum.accepted:
-            raise ValueError("A role can be chosen only together with an acceptance")
+            raise invalid_value(
+                ErrorCode.ROLE_REQUIRES_ACCEPTANCE,
+                "A role can be chosen only together with an acceptance",
+            )
         return self
 
 
@@ -99,14 +108,23 @@ class ProjectJoinRequestStatusRead(JoinRequestRead):
     # Лише для відхиленої заявки: коли закінчиться пауза й можна подати нову. None —
     # повторна заявка неможлива (проєкт уже почався чи закритий) або не потрібна
     can_reapply_at: datetime | None
+    # Чи можна скасувати заявку зараз і, для схваленої, до якого часу (за годину до початку)
+    can_cancel: bool
+    cancel_deadline: datetime | None
 
     @classmethod
     def from_status(
-        cls, join_request: JoinRequest, can_reapply_at: datetime | None
+        cls,
+        join_request: JoinRequest,
+        can_reapply_at: datetime | None,
+        cancel: tuple[bool, datetime | None],
     ) -> ProjectJoinRequestStatusRead:
+        can_cancel, cancel_deadline = cancel
         return cls(
             **JoinRequestRead.model_validate(join_request).model_dump(),
             can_reapply_at=can_reapply_at,
+            can_cancel=can_cancel,
+            cancel_deadline=cancel_deadline,
         )
 
 
@@ -148,13 +166,80 @@ class JoinRequestProject(EventDetails):
     id: int
     organization_id: int
     title: str
-    status: ProjectStatusEnum
+    status: ProjectStatusEnum = Field(validation_alias=CURRENT_STATUS)
     is_online: bool
     city_id: int | None
 
 
+class ProjectParticipantRead(BaseModel):
+    """Учасник проєкту: волонтер зі схваленою заявкою, без контактів."""
+
+    user: ProjectJoinRequestApplicant
+    accepted_at: datetime | None
+
+    @classmethod
+    def from_request(
+        cls, join_request: JoinRequest, confirmed_hours: Decimal
+    ) -> ProjectParticipantRead:
+        request = ProjectJoinRequestRead.from_request(join_request, confirmed_hours)
+        return cls(user=request.user, accepted_at=request.reviewed_at)
+
+
+class ProjectParticipantPage(BaseModel):
+    items: list[ProjectParticipantRead]
+    # Скільки всього учасників, для пагінації
+    total: int
+
+
 class MyProjectJoinRequestRead(JoinRequestRead):
     project: JoinRequestProject
+    # Як у ProjectJoinRequestStatusRead: для кнопки «Скасувати» на сторінці «Мої заявки»
+    can_cancel: bool
+    cancel_deadline: datetime | None
+
+    @classmethod
+    def from_request(
+        cls,
+        join_request: JoinRequest,
+        cancel: tuple[bool, datetime | None],
+        *,
+        show_details: bool,
+    ) -> MyProjectJoinRequestRead:
+        can_cancel, cancel_deadline = cancel
+        return cls(
+            **JoinRequestRead.model_validate(join_request).model_dump(),
+            # Точний час і місце — лише для доступних проєктів (R-22)
+            project=JoinRequestProject.for_viewer(join_request.project, show_details=show_details),
+            can_cancel=can_cancel,
+            cancel_deadline=cancel_deadline,
+        )
+
+
+class MyProjectsFilter(enum.StrEnum):
+    """Які проєкти волонтера показати."""
+
+    # Заявку схвалено, подія ще не завершилася
+    upcoming = enum.auto()
+    # Подія завершилася, і волонтер не позначений відсутнім
+    completed = enum.auto()
+
+
+class MyProject(JoinRequestProject):
+    organization: FeedbackOrganizationBrief
+
+
+class MyProjectRead(BaseModel):
+    """Проєкт, у якому волонтер бере чи брав участь (R-26)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    project: MyProject
+    # None, доки організатор не підтвердив участь
+    hours: Decimal | None
+    # Підтверджена участь: за нею волонтер залишає відгук про проєкт; None, як і hours
+    attendance_id: int | None
+    # Чи залишив волонтер відгук про проєкт за цю участь: фронтенд ховає кнопку відгуку
+    has_project_feedback: bool
 
 
 class IgnoredUserRead(BaseModel):

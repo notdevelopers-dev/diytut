@@ -1,12 +1,13 @@
 import ipaddress
 from datetime import date, timedelta
 
-from sqlalchemy import Date, DateTime, cast, func, select
+from sqlalchemy import ColumnElement, Date, DateTime, cast, extract, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import errors
 from app.models import LoginEvent, LoginMethodEnum
+from app.schemas.admin import DailyLogins, HourlyLogins, LoginStats
 
 # Дні для статистики рахуються за київським часом, а не за UTC
 STATS_TIMEZONE = "Europe/Kyiv"
@@ -57,7 +58,7 @@ async def _today(db_session: AsyncSession) -> date:
     return await db_session.scalar(select(cast(func.timezone(STATS_TIMEZONE, func.now()), Date)))
 
 
-async def resolve_period(
+async def _resolve_period(
     db_session: AsyncSession, date_from: date | None, date_to: date | None
 ) -> tuple[date, date]:
     if date_to is None:
@@ -65,16 +66,18 @@ async def resolve_period(
     if date_from is None:
         date_from = date_to - timedelta(days=DEFAULT_STATS_DAYS - 1)
     if date_from > date_to:
-        raise errors.invalid_period("date_from must not be later than date_to")
+        raise errors.invalid_period()
     if (date_to - date_from).days + 1 > MAX_STATS_DAYS:
-        raise errors.invalid_period(f"Period must not exceed {MAX_STATS_DAYS} days")
+        raise errors.period_too_long(MAX_STATS_DAYS)
     return date_from, date_to
 
 
 async def get_login_stats(
-    db_session: AsyncSession, date_from: date, date_to: date
-) -> tuple[int, int, dict[date, tuple[int, int]]]:
-    """Входи за період [date_from, date_to]: усього, унікальних користувачів і по днях."""
+    db_session: AsyncSession, date_from: date | None, date_to: date | None
+) -> LoginStats:
+    """Входи за період [date_from, date_to]: усього, унікальних користувачів, по днях і, для
+    одного дня, по годинах. Без дат — останні DEFAULT_STATS_DAYS днів."""
+    date_from, date_to = await _resolve_period(db_session, date_from, date_to)
     in_period = (
         LoginEvent.created_at >= _local_midnight(date_from),
         LoginEvent.created_at < _local_midnight(date_to + timedelta(days=1)),
@@ -92,4 +95,38 @@ async def get_login_stats(
         .group_by(day)
     )
     by_day = {row_day: (logins, users) for row_day, logins, users in rows.all()}
-    return total, unique_users, by_day
+    days = []
+    for shift in range((date_to - date_from).days + 1):
+        current = date_from + timedelta(days=shift)
+        logins, users = by_day.get(current, (0, 0))
+        days.append(DailyLogins(date=current, logins=logins, unique_users=users))
+
+    return LoginStats(
+        date_from=date_from,
+        date_to=date_to,
+        timezone=STATS_TIMEZONE,
+        total_logins=total,
+        unique_users=unique_users,
+        days=days,
+        hours=await _by_hour(db_session, in_period) if date_from == date_to else None,
+    )
+
+
+async def _by_hour(
+    db_session: AsyncSession, in_period: tuple[ColumnElement[bool], ...]
+) -> list[HourlyLogins]:
+    """Входи за один день по годинах (issue #76): з одним стовпчиком на день графік «Сьогодні»
+    нічого не показує. Години — за київським часом; у день переходу на зимовий час дві
+    години 03:00 зливаються в одну, а в день переходу на літній одна година порожня."""
+    hour = extract("hour", func.timezone(STATS_TIMEZONE, LoginEvent.created_at)).label("hour")
+    rows = await db_session.execute(
+        select(hour, func.count(), func.count(LoginEvent.user_id.distinct()))
+        .where(*in_period)
+        .group_by(hour)
+    )
+    by_hour = {int(row_hour): (logins, users) for row_hour, logins, users in rows.all()}
+    hours = []
+    for h in range(24):
+        logins, users = by_hour.get(h, (0, 0))
+        hours.append(HourlyLogins(hour=h, logins=logins, unique_users=users))
+    return hours

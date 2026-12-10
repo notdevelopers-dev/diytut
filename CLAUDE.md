@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `frontend/`: React 19, TypeScript 7, Vite, React Query, Tailwind 4, Oxlint, Prettier
 - repo root: infrastructure (Docker Compose, nginx config in `nginx/conf.d/`, Cloudflare Tunnel)
 
-The detailed docs are in Ukrainian: `README.md`, `backend/README.md` and `frontend/README.md`. Code comments, docs and user-facing UI strings are written in Ukrainian, while the `detail` messages in API errors are in English.
+The detailed docs are in Ukrainian: `README.md`, `backend/README.md` and `frontend/README.md`. Code comments, docs and user-facing UI strings are written in Ukrainian, while the `msg` texts in API errors are in English: the frontend shows Ukrainian text chosen by the error's machine code (`type`).
 
 ## When this file is wrong
 
@@ -31,11 +31,11 @@ The backend, the frontend and nginx form one system. When you add or change an e
 
   On the frontend, never call a data-fetching hook inside a component that is rendered once per list item.
 - **No client-side joins over whole collections.** Do not make up for a missing field by fetching an entire other collection and joining it in the browser.
-  - Existing example to fix, not copy: `useOrganizationNames` in `frontend/src/features/projects/hooks.ts` fetches up to 100 organizations because `GET /api/projects` returns only `organization_id`. Once there are more than 100 organizations, project cards lose the organization name.
+  - Example: project cards need the organization name, so `GET /api/projects` returns `organization: {id, name}` with each project instead of the frontend fetching all organizations.
 - **Uploaded files** (project covers) are served by nginx from `/media/` (the `media` volume), outside the `/api/` rate limit, so a page with many images does not spend the API budget. API responses carry only the URL (`cover_url`). In dev the backend serves `/media` itself (`SERVE_MEDIA=true`) and Vite proxies it. See `app/storage.py`.
 - **Eager loading.** On the backend, load the related rows for a list in the same query, with `joinedload` or `selectinload`, never one query per row.
 - **Server-side pagination and filtering.** Lists are paginated on the server (`limit`/`offset`, with a backend maximum). Filtering and search run in SQL, not by downloading everything to the client.
-- **Cross-side changes.** If a change on one side requires a change on the other, such as a new or renamed field, a new endpoint, or frontend routes used in `notification.link`, do both. Backend and frontend usually ship as separate `[BE]`/`[FE]` tasks, so if the other side is out of scope, state exactly what it needs to change.
+- **Cross-side changes.** If a change on one side requires a change on the other, such as a new or renamed field, a new endpoint, or a new notification type or `payload` key, do both. Backend and frontend usually ship as separate `[BE]`/`[FE]` tasks, so if the other side is out of scope, state exactly what it needs to change.
 
 ## Running the stack
 
@@ -94,7 +94,10 @@ CI (`.github/workflows/ci.yml`) runs these backend checks, and all of them must 
   - Integer path params use `Path(gt=0, le=MAX_BIGINT)`.
 - **Services** hold all queries and business rules and own the transaction: they call `commit()` themselves.
   - They raise HTTP errors directly through the factories in `app/errors.py`, so add new errors there.
-  - Field-level errors use `field_error(...)`, which matches FastAPI's 422 shape (`detail: [{type, loc: ["body", field], msg}]`). The frontend's `getApiErrorMessage` depends on that shape.
+  - Every error carries a machine code from `ErrorCode` (`app/errors.py`) in FastAPI's 422 shape: `detail: [{type, loc, msg, ctx?}]`. Use `api_error(...)`, or `field_error(...)` for a field (`loc: ["body", field]`). `type` is the contract: the frontend picks the Ukrainian text by it, so never rename an existing code. `msg` is English and only for developers. Put limits and counts the text needs into `ctx`.
+  - Custom validators in `schemas/` raise `invalid_value(ErrorCode..., "...")`, not `ValueError`, which pydantic would report as a generic `value_error`. Check a field's format the same way, with its own code, not with `pattern=`: pydantic's `string_pattern_mismatch` carries only the regex.
+  - `tests/test_errors.py` fails if a factory returns an error without a code from `ErrorCode`, or if a code in `ErrorCode` is unused.
+  - A new code also goes into `API_ERROR_CODES` in `frontend/src/lib/api-error-codes.ts`, in the same order; CI (`npm run check:error-codes`) fails while the two lists differ. If users can see the error, add its Ukrainian text to `frontend/src/lib/api-error-messages.ts`.
 - **Constraint names** are generated deterministically by `NAMING_CONVENTION` in `app/models/base.py`, so never name constraints by hand.
   - For unique-constraint races, catch `IntegrityError`, roll back, and map the error by `violated_constraint(error)` to a constraint-name constant defined in the service.
 - **Row locks**: check-then-write flows (reviews, role or status checks before an update) lock rows with `.with_for_update()` plus `execution_options(populate_existing=True)` before validating.
@@ -102,8 +105,9 @@ CI (`.github/workflows/ci.yml`) runs these backend checks, and all of them must 
 - **Enums** are Postgres enum types. Adding a value, for example to `NotificationTypeEnum`, needs a migration.
 - **Notifications**: `create_notification()` in `app/notifications.py` only adds the row to the session.
   - The caller's `commit()` saves it, so the notification is atomic with the event it reports.
-  - Pass the related ids (and an admin's `reason`) as `payload`: the frontend builds the path from `type` and `payload`, and the table in `backend/README.md` ("Сповіщення") is the contract. A new notification type needs a row there.
-  - The legacy `notification.link` paths come from helper functions in the same file and are kept until the frontend switches to `payload`. Change them only together with the matching frontend routes.
+  - Pass the related ids (and an admin's `reason`) as `payload`: the frontend builds the path from `type` and `payload` in `frontend/src/features/notifications/paths.ts`. The backend stores no frontend paths.
+  - Pass `audience_organization_id=<org id>` when the recipient gets the notification as a member of that organization (it shows in that organization's cabinet); leave it `None` for a personal notification (volunteer profile, platform admins). The frontend filters by this field, never by type.
+  - The table in `backend/README.md` ("Сповіщення") is the contract: `type`, `payload` keys and cabinet. A new type needs a row there, a migration, and an entry in `frontend/src/features/notifications/types.ts`; CI (`npm run check:notification-types`) fails while the two lists differ.
 
 ### Business rules
 
@@ -152,7 +156,7 @@ npm run typecheck
 
 - `src/app/`: the application shell.
   - `providers.tsx`: ErrorBoundary → QueryClientProvider → ToastProvider.
-  - `router.tsx`: every route in one place. Standalone pages (login, registration, org create and edit) sit outside `RootLayout`. `ProtectedRoute` and `AdminRoute` guard routes.
+  - `router.tsx`: every route in one place. Standalone pages (login, registration) sit outside `RootLayout`. `ProtectedRoute` and `AdminRoute` guard routes.
 - `src/features/<feature>/`:
   - `api.ts`: plain axios calls
   - `hooks.ts`: React Query hooks and query keys
@@ -175,7 +179,10 @@ npm run typecheck
   - Mutations that change memberships or organizations invalidate both `['organizations']` and `AUTH_ME_QUERY_KEY`.
 - Query keys are hierarchical arrays that start with the feature name, for example `['organizations', 'detail', id]`, so prefix invalidation works.
 - Query client defaults: no retries on 4xx responses, `staleTime` of 30 s, no refetch on window focus.
-- Show API errors with `getApiErrorMessage(err, fallback)` from `src/lib/errors.ts`.
+- Show API errors with `getApiErrorMessage(err, fallback, options?)` from `src/lib/errors.ts`. It never shows the backend's English `msg`:
+  - it picks the Ukrainian text by the error's code (`type`) from `src/lib/api-error-messages.ts`, then a generic text by HTTP status, then `fallback` (5xx, network errors);
+  - `options.messages` overrides the text for a code where the page needs a more specific one; `options.fields` maps request fields to form labels, so generic pydantic errors (`missing`, `string_too_long`) name the field.
+  - Branch on codes (`hasApiError`, `getApiErrors`), never on `msg` text. Forms put field errors under their inputs with `getApiFieldErrors` (or `apiErrorField` and `apiErrorText`) and show the rest with `formatApiErrors`.
 - `VITE_*` variables are shipped to the browser, so never put secrets in them.
 
 ## Repository conventions

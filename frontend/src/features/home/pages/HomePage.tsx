@@ -9,7 +9,7 @@ import {
   ProjectCard,
   ProjectCardSkeleton,
 } from '@/features/projects/components/ProjectCard'
-import { useCategories, useOrganizationNames } from '@/features/projects/hooks'
+import { useCategories } from '@/features/projects/hooks'
 import { FAQ_ITEMS } from '../faq'
 import {
   SHOWCASE_SIZE,
@@ -84,7 +84,6 @@ export const HomePage = () => {
   const { data: stats, isError: isStatsError } = useStats()
   const projectsQuery = useShowcaseProjects()
   const organizationsQuery = useShowcaseOrganizations()
-  const { data: organizationNames } = useOrganizationNames()
   const { cities } = useCities()
   const { data: categoryItems = [] } = useCategories()
 
@@ -192,9 +191,7 @@ export const HomePage = () => {
               <li key={project.id}>
                 <ProjectCard
                   project={project}
-                  organizationName={organizationNames?.get(
-                    project.organization_id,
-                  )}
+                  organizationName={project.organization.name}
                   categoryNames={categoryNames}
                   cityName={
                     project.city_id !== null
@@ -249,6 +246,9 @@ export const HomePage = () => {
           Часті запитання
         </h2>
         <Accordion items={FAQ_ITEMS} />
+        <Link to="/faq" className="w-fit text-main underline">
+          Усі запитання
+        </Link>
       </Section>
     </div>
   )
