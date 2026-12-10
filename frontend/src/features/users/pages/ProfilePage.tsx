@@ -16,6 +16,8 @@ import profileIcon from '@/assets/icons/menu/profile.svg'
 import settingsIcon from '@/assets/icons/menu/settings.svg'
 import { getApiErrorMessage, getApiFieldErrors } from '@/lib/errors'
 import { kyivAge } from '@/lib/kyiv-time'
+import { ConfirmDialog, UnsavedChangesDialog } from '@/components/ui'
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard'
 import { USER_FIELD_LABELS } from '@/features/users/utils'
 import { isValidPhone, normalizePhone } from '@/lib/phone'
 import type { Gender, VolunteerProfile } from '../api'
@@ -298,6 +300,15 @@ export const ProfilePage = () => {
     : null
   const birthDateError = birthDateLocalError ?? birthDateApiError
 
+  // Вийти зі сторінки чи закрити форму зі змінами — після питання
+  const hasUnsavedChanges =
+    isEditing &&
+    form !== null &&
+    profile !== undefined &&
+    JSON.stringify(form) !== JSON.stringify(toForm(profile))
+  const { blocker } = useUnsavedChangesGuard(hasUnsavedChanges)
+  const [isConfirmingClose, setIsConfirmingClose] = useState(false)
+
   const handleLogout = () => {
     setProfileMode('volunteer')
     logout()
@@ -337,6 +348,7 @@ export const ProfilePage = () => {
   }, [wantsEdit, handledEditKey, location.key, navigate])
 
   const cancelEditing = () => {
+    setIsConfirmingClose(false)
     setPhoneError(null)
     setFormError(null)
     setBirthDateApiError(null)
@@ -425,7 +437,7 @@ export const ProfilePage = () => {
   // Режим редагування — окремий екран за макетом «profile edit page»
   if (isEditing && form) {
     return (
-      // Як «Редагувати організацію»: окремий екран поверх шапки сайту (без логотипа й меню)
+      // Окремий екран поверх шапки сайту (без логотипа й меню)
       <div className="fixed inset-0 z-40 flex flex-col justify-between overflow-y-auto bg-[#F7FBFF]">
         <div className="w-full">
           <div className="flex w-full items-center justify-between gap-4 px-8 pt-6 pb-4">
@@ -434,7 +446,9 @@ export const ProfilePage = () => {
             </h1>
             <button
               type="button"
-              onClick={cancelEditing}
+              onClick={() =>
+                hasUnsavedChanges ? setIsConfirmingClose(true) : cancelEditing()
+              }
               disabled={isSubmitting}
               aria-label="Скасувати редагування"
               title="Скасувати"
@@ -622,6 +636,19 @@ export const ProfilePage = () => {
         </form>
 
         <div className="h-14 w-full shrink-0 border-t-2 border-info bg-[#DCECFF]" />
+
+        {isConfirmingClose && (
+          <ConfirmDialog
+            title="Закрити без збереження?"
+            confirmLabel="Закрити"
+            cancelLabel="Залишитися"
+            onConfirm={cancelEditing}
+            onCancel={() => setIsConfirmingClose(false)}
+          >
+            Незбережені зміни буде втрачено.
+          </ConfirmDialog>
+        )}
+        <UnsavedChangesDialog blocker={blocker} />
       </div>
     )
   }

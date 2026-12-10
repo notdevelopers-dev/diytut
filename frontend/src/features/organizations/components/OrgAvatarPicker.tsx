@@ -1,39 +1,53 @@
 import { useId } from 'react'
 import { OrganizationAvatar } from '@/components/ui'
+import { FieldMessage } from '@/features/organizations/components/OrganizationFormControls'
+import { fieldDescribedBy } from '@/features/organizations/components/organizationFormStyles'
 import { ORG_AVATARS, ORG_AVATAR_LABELS } from '@/types/organization'
 import type { OrgAvatar } from '@/types/organization'
 
+const HINT = 'Показується в кабінеті, меню й на сторінці організації.'
+
 /**
  * Вибір аватарки організації з базових іконок. Радіокнопки, тож стрілки на клавіатурі
- * перемикають іконку, а читач екрана називає її («Серце», «Лапа»…).
+ * перемикають іконку, а читач екрана називає її («Серце», «Лапа»…). `id` отримує обрана
+ * радіокнопка: на неї переходить фокус, якщо бекенд відхилив значення
  */
 export const OrgAvatarPicker = ({
+  id,
   value,
   onChange,
-  disabled = false,
+  error,
 }: {
+  id: string
   value: OrgAvatar
   onChange: (avatar: OrgAvatar) => void
-  disabled?: boolean
+  error?: string | null
 }) => {
   const name = useId()
 
   return (
-    <fieldset className="flex flex-col gap-1" disabled={disabled}>
-      <legend className="mb-1 text-xs font-medium text-black">Аватарка</legend>
+    <fieldset
+      className="flex min-w-0 flex-col gap-1.5"
+      aria-describedby={fieldDescribedBy(id, { error, hint: HINT })}
+    >
+      <legend className="mb-1.5 text-sm font-semibold text-black">
+        Аватарка
+      </legend>
       <div className="flex flex-wrap gap-2">
         {ORG_AVATARS.map((avatar) => (
           <label
             key={avatar}
             title={ORG_AVATAR_LABELS[avatar]}
-            className="cursor-pointer rounded-full has-disabled:cursor-not-allowed"
+            className="cursor-pointer rounded-full"
           >
             <input
+              id={avatar === value ? id : undefined}
               type="radio"
               name={name}
               value={avatar}
-              checked={value === avatar}
+              checked={avatar === value}
               onChange={() => onChange(avatar)}
+              aria-invalid={Boolean(error) || undefined}
               className="peer sr-only"
             />
             <span className="sr-only">{ORG_AVATAR_LABELS[avatar]}</span>
@@ -48,9 +62,7 @@ export const OrgAvatarPicker = ({
           </label>
         ))}
       </div>
-      <span className="text-[10px] text-gray-500">
-        Показується в кабінеті, меню й на сторінці організації
-      </span>
+      <FieldMessage id={id} error={error} hint={HINT} />
     </fieldset>
   )
 }

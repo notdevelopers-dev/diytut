@@ -1,5 +1,5 @@
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any
@@ -31,7 +31,7 @@ from app.schemas.users import MAX_BIGINT, CityId, Phone, _empty_to_none
 EDRPOU_LENGTH = 8
 
 
-def _edrpou_check_digit(digits: str) -> int:
+def edrpou_check_digit(digits: str) -> int:
     """Контрольна цифра коду ЄДРПОУ за алгоритмом Мінстату."""
     number = int(digits)
     weights = [7, 1, 2, 3, 4, 5, 6] if 30000000 <= number <= 60000000 else [1, 2, 3, 4, 5, 6, 7]
@@ -49,7 +49,7 @@ def _check_edrpou(value: str) -> str:
             "EDRPOU code must consist of {length} digits",
             length=EDRPOU_LENGTH,
         )
-    if _edrpou_check_digit(value) != int(value[-1]):
+    if edrpou_check_digit(value) != int(value[-1]):
         raise invalid_value(
             ErrorCode.INVALID_EDRPOU_CHECKSUM, "EDRPOU code has an invalid check digit"
         )
@@ -156,15 +156,26 @@ _NOT_NULL_ON_UPDATE = ("name", "email", "phone", "city_id", "social_links", "ava
 REVIEWED_FIELDS = ("name", "edrpou")
 
 
-def _hide_null_in_schema(schema: dict[str, Any]) -> None:
+def _hide_null_in_schema(*fields: str) -> Callable[[dict[str, Any]], None]:
     """Прибирає null зі схеми OpenAPI для полів, де null відхиляється.
 
     Тип X | None потрібен, щоб поле можна було пропустити; SkipJsonSchema[None] тут не
     підходить, бо змінює формат помилок валідації.
     """
-    for field in _NOT_NULL_ON_UPDATE:
-        variants = schema["properties"][field].pop("anyOf")
-        schema["properties"][field].update(*(v for v in variants if v != {"type": "null"}))
+
+    def hide(schema: dict[str, Any]) -> None:
+        for field in fields:
+            variants = schema["properties"][field].pop("anyOf")
+            schema["properties"][field].update(*(v for v in variants if v != {"type": "null"}))
+
+    return hide
+
+
+def _reject_null(value: object) -> object:
+    # Не викликається для пропущених полів, лише для явно переданого null
+    if value is None:
+        raise invalid_value(ErrorCode.NULL_NOT_ALLOWED, "Field cannot be null")
+    return value
 
 
 class OrganizationUpdate(BaseModel):
@@ -174,7 +185,9 @@ class OrganizationUpdate(BaseModel):
     організації (REVIEWED_FIELDS), перед повторною подачею; це перевіряє сервіс.
     """
 
-    model_config = ConfigDict(extra="forbid", json_schema_extra=_hide_null_in_schema)
+    model_config = ConfigDict(
+        extra="forbid", json_schema_extra=_hide_null_in_schema(*_NOT_NULL_ON_UPDATE)
+    )
 
     # None тут означає лише «поле не передали»: явний null відхиляє валідатор нижче
     name: OrganizationName | None = None
@@ -190,13 +203,76 @@ class OrganizationUpdate(BaseModel):
     # Аватарку можна змінити в будь-якому статусі: адміністратор її не перевіряє
     avatar: OrgAvatarEnum | None = None
 
-    @field_validator(*_NOT_NULL_ON_UPDATE)
-    @classmethod
-    def _not_null(cls, value: object) -> object:
-        # Не викликається для пропущених полів, лише для явно переданого null
-        if value is None:
-            raise invalid_value(ErrorCode.NULL_NOT_ALLOWED, "Field cannot be null")
-        return value
+    _not_null = field_validator(*_NOT_NULL_ON_UPDATE)(_reject_null)
+
+
+class OrganizationDraftCreate(BaseModel):
+    """Чернетка заявки на створення організації: обов'язкова лише назва.
+
+    Передані поля перевіряються одразу, так само як у OrganizationCreate (формат пошти,
+    телефону, коду ЄДРПОУ, посилань); повноту перевіряє подача. Порожній рядок — те саме,
+    що поле не заповнене.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: OrganizationName
+    email: Annotated[OrganizationEmail | None, BeforeValidator(_empty_to_none)] = None
+    phone: Annotated[Phone | None, BeforeValidator(_empty_to_none)] = None
+    city_id: CityId | None = None
+    description: Annotated[Description | None, BeforeValidator(_empty_to_none)] = None
+    edrpou: Annotated[Edrpou | None, BeforeValidator(_empty_to_none)] = None
+    website: Annotated[Url | None, BeforeValidator(_empty_to_none)] = None
+    social_links: SocialLinks = []
+    avatar: OrgAvatarEnum = OrgAvatarEnum.truck
+
+
+# У чернетці null нічого не очищує лише в назви, списку посилань і аватарки (вона завжди є)
+_DRAFT_NOT_NULL_ON_UPDATE = ("name", "social_links", "avatar")
+
+
+class OrganizationDraftUpdate(BaseModel):
+    """Часткова зміна чернетки: змінюються лише передані поля, null чи порожній рядок
+    очищує поле. Назву не очистити (null — 422), посилання очищує []."""
+
+    model_config = ConfigDict(
+        extra="forbid", json_schema_extra=_hide_null_in_schema(*_DRAFT_NOT_NULL_ON_UPDATE)
+    )
+
+    name: OrganizationName | None = None
+    email: Annotated[OrganizationEmail | None, BeforeValidator(_empty_to_none)] = None
+    phone: Annotated[Phone | None, BeforeValidator(_empty_to_none)] = None
+    city_id: CityId | None = None
+    description: Annotated[Description | None, BeforeValidator(_empty_to_none)] = None
+    edrpou: Annotated[Edrpou | None, BeforeValidator(_empty_to_none)] = None
+    website: Annotated[Url | None, BeforeValidator(_empty_to_none)] = None
+    social_links: SocialLinks | None = None
+    avatar: OrgAvatarEnum | None = None
+
+    _not_null = field_validator(*_DRAFT_NOT_NULL_ON_UPDATE)(_reject_null)
+
+
+class OrganizationDraftRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    email: str | None
+    phone: str | None
+    city_id: int | None
+    description: str | None
+    edrpou: str | None
+    website: str | None
+    social_links: list[str]
+    avatar: OrgAvatarEnum
+    created_at: datetime
+    # Коли чернетку востаннє зберегли: форма показує це в «Етапах перевірки»
+    updated_at: datetime
+
+
+class OrganizationDraftPage(BaseModel):
+    items: list[OrganizationDraftRead]
+    total: int
 
 
 class OrganizationRead(BaseModel):

@@ -213,7 +213,7 @@ async def suggest_tags(
 
 
 def _validation_failed(error: ValidationError) -> HTTPException:
-    return errors.project_incomplete(error.errors(include_url=False, include_input=False))
+    return errors.fields_incomplete(error.errors(include_url=False, include_input=False))
 
 
 def _check_publication(fields: dict[str, Any]) -> None:
