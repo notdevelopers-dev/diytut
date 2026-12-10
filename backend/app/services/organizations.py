@@ -31,7 +31,7 @@ from app.services.project_visibility import projects_with_details
 # приходять одним запитом GET /api/users/me/organizations (до 100) для перемикача й
 # профілю. І скільки його організацій можуть водночас чекати на перевірку адміністратора:
 # так один користувач не заповнить чергу адмінки
-MAX_ORGANIZATIONS_PER_USER = 50
+MAX_ORGANIZATIONS_PER_USER = 35
 MAX_PENDING_ORGANIZATIONS = 2
 
 # Вбудовані ролі нової організації: назва й права. Ті самі ролі міграція 0288e417c1ea
