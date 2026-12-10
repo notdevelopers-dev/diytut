@@ -130,6 +130,15 @@ export const API_ERROR_CODES = [
   'attendance_volunteer_deleted',
   'not_volunteer_feedback_viewer',
   'not_volunteer_card_viewer',
+  'invitations_require_approval',
+  'invitee_not_found',
+  'invitee_already_member',
+  'invitee_has_join_request',
+  'invitation_already_pending',
+  'invitation_not_found',
+  'invitation_already_answered',
+  'invitation_pending',
+  'ownership_transfer_to_self',
 ] as const
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]

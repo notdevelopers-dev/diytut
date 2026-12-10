@@ -84,6 +84,10 @@ const PATHS: Record<NotificationType, PathBuilder> = {
   // Сторінки проєкту вже немає
   project_deleted: () => null,
   project_photo_removed: projectPage,
+  // Прийняти чи відхилити запрошення можна на сторінці організації
+  organization_invitation_received: organizationPage,
+  organization_invitation_accepted: dashboard('members'),
+  organization_invitation_declined: dashboard('members'),
 }
 
 const isKnownType = (type: string): type is NotificationType =>

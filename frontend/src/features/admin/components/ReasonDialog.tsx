@@ -58,7 +58,7 @@ export const ReasonDialog = ({
           if (canConfirm) onConfirm(trimmed)
         }}
       >
-        <h2 id={`${id}-title`} className="mb-2 text-lg font-bold">
+        <h2 id={`${id}-title`} className="mb-2 text-lg font-medium">
           {title}
         </h2>
         <div className="mb-3 space-y-2 text-sm">{children}</div>

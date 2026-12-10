@@ -409,6 +409,13 @@ class MemberRoleUpdate(BaseModel):
     role_id: Annotated[int, Field(gt=0, le=MAX_BIGINT)]
 
 
+class OwnershipTransfer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Учасник організації, який стане власником
+    user_id: Annotated[int, Field(gt=0, le=MAX_BIGINT)]
+
+
 class OrganizationMemberRead(MemberRoleFields):
     user_id: int
     joined_at: datetime

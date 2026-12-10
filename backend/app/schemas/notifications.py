@@ -24,6 +24,9 @@ class NotificationPayloadRead(BaseModel):
     organization_id: int | None = None
     project_id: int | None = None
     join_request_id: int | None = None
+    # Запрошення до організації і той, кому його надіслали (organization_invitation_*)
+    invitation_id: int | None = None
+    user_id: int | None = None
     # Причина чи коментар адміністратора платформи; у message вона теж є, останнім реченням
     reason: str | None = None
 

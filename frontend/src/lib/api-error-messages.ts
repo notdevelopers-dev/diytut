@@ -109,8 +109,7 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
   url_scheme_not_allowed: 'Посилання має починатися з http:// або https://',
   not_organization_editor:
     'Редагувати організацію можуть лише учасники з правом змінювати її профіль',
-  not_organization_owner:
-    'Подати заявку знову чи видалити організацію може лише її власник',
+  not_organization_owner: 'Це може зробити лише власник організації',
   organization_blocked: 'Організацію заблоковано',
   organization_not_approved:
     'Організацію ще не підтверджено: опублікувати проєкт можна буде після підтвердження',
@@ -296,6 +295,24 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
   // волонтера бекенд відповідає так само, тож текст не каже, чи він існує
   not_volunteer_card_viewer: 'Картка цього волонтера вам недоступна',
   not_volunteer_feedback_viewer: 'Відгуки про цього волонтера вам недоступні',
+
+  // Запрошення до організації
+  invitations_require_approval:
+    'Запрошувати учасників можна після підтвердження організації',
+  invitee_not_found:
+    'Немає зареєстрованого користувача з такою поштою чи нікнеймом',
+  invitee_already_member: 'Цей користувач уже учасник організації',
+  invitee_has_join_request:
+    'Цей користувач уже подав заявку на вступ: розгляньте її у вхідних запитах',
+  invitation_already_pending: 'Цього користувача вже запрошено',
+  invitation_not_found: 'Запрошення не знайдено',
+  invitation_already_answered:
+    'На запрошення вже відповіли або його відкликали. Оновіть сторінку',
+  invitation_pending:
+    'Організація вже запросила вас: прийміть запрошення на її сторінці',
+
+  // Передача власності
+  ownership_transfer_to_self: 'Ви вже власник цієї організації',
 }
 
 /**

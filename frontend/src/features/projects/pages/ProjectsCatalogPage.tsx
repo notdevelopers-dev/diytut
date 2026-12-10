@@ -1,3 +1,4 @@
+import { Check, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { inputClass, selectClass } from '@/components/ui/formStyles'
@@ -272,7 +273,11 @@ const ProjectsCatalog = () => {
             onClick={resetFilters}
             className="cursor-pointer justify-self-start rounded-[5px] bg-main-light px-3 py-1.5 text-xs whitespace-nowrap text-black hover:bg-main sm:mt-1"
           >
-            ✕ Скинути фільтри
+            <X
+              aria-hidden="true"
+              className="mr-1 inline size-3.5 align-[-2px]"
+            />
+            Скинути фільтри
           </button>
         )}
         {citiesError && (
@@ -382,7 +387,12 @@ const ProjectsCatalog = () => {
                         : 'border-main bg-[#F7FBFF] hover:bg-main-light'
                     }`}
                   >
-                    {isSelected && <span aria-hidden="true">✓ </span>}
+                    {isSelected && (
+                      <Check
+                        aria-hidden="true"
+                        className="mr-1 inline size-3.5 align-[-2px]"
+                      />
+                    )}
                     {item.name}
                   </button>
                 </li>

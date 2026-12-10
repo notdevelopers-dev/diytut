@@ -55,7 +55,7 @@ const ResultsSection = ({
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
       <h2
         id={id}
-        className="flex items-center gap-2 text-xl font-bold text-black"
+        className="flex items-center gap-2 text-xl font-medium text-black"
       >
         {title}
         {total !== undefined && (
@@ -234,7 +234,7 @@ export const SearchPage = () => {
     <div data-testid="search-page" className="pb-10">
       <PageHeader>
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-bold text-black sm:text-3xl">
+          <h1 className="font-head text-2xl font-normal text-black sm:text-3xl">
             {isEmpty ? 'Пошук' : 'Результати пошуку'}
           </h1>
           <p className={`text-sm break-words ${pageHeaderMutedClass}`}>

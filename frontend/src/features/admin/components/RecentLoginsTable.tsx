@@ -74,8 +74,10 @@ export const RecentLoginsTable: React.FC = () => {
                 <td className="px-3 py-2">
                   {login.user ? (
                     <>
-                      <div className="font-bold">{userName(login.user)}</div>
-                      <div>{login.user.email}</div>
+                      <div className="font-medium">{userName(login.user)}</div>
+                      <div className="text-muted-strong">
+                        {login.user.email}
+                      </div>
                     </>
                   ) : (
                     <span className="text-muted">Акаунт видалено</span>

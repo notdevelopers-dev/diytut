@@ -4,7 +4,7 @@
 назва; подача створює організацію й видаляє чернетку.
 
 Revision ID: 6478c3c96f33
-Revises: bb122929cdae
+Revises: 31089e7c4358
 Create Date: 2026-12-09 21:55:44.157158
 
 """
@@ -17,7 +17,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision: str = "6478c3c96f33"
-down_revision: str | Sequence[str] | None = "bb122929cdae"
+down_revision: str | Sequence[str] | None = "31089e7c4358"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

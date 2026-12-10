@@ -78,7 +78,7 @@ export const ProjectViewPage = () => {
       >
         <div className="grid gap-4 md:grid-cols-[213px_1fr_223px]">
           <div className="h-[216px] rounded-[5px] bg-[#DCECFF]" />
-          <div className="h-[139px] rounded-[5px] bg-[#DCECFF]" />
+          <div className="aspect-[2/1] rounded-[5px] bg-[#DCECFF] md:aspect-auto md:h-[216px]" />
           <div className="h-[216px] rounded-[5px] bg-[#DCECFF]" />
         </div>
       </div>
@@ -270,18 +270,26 @@ export const ProjectViewPage = () => {
           </ul>
         </div>
 
-        <ProjectCover
-          url={project.cover_url}
-          className="h-[139px] md:mt-[37px]"
-          iconSize={75}
-        />
+        {/* Обкладинка 2:1, як на картці й у рамці під час завантаження, тож фото видно
+            повністю. На десктопі комірка розтягується на висоту ряду (її задають бічні
+            колонки), а обкладинка в ній — найбільша рамка 2:1, що вміщується і за шириною,
+            і за висотою (100cqw і 200cqh комірки-контейнера), по центру. Розтягнути її на
+            всю висоту ряду не можна: у вузькій колонці пропорції зламалися б і object-cover
+            зрізав би краї кадру */}
+        <div className="md:flex md:min-h-[180px] md:items-center md:justify-center md:self-stretch md:[container-type:size]">
+          <ProjectCover
+            url={project.cover_url}
+            className="aspect-[2/1] md:w-[min(100cqw,200cqh)]"
+            iconSize={75}
+          />
+        </div>
 
         {/* Час і місце: замок для всіх, крім учасників (R-22), і кнопка участі */}
         <aside
           aria-label="Час і місце"
           data-testid="project-details"
           data-state={showDetails ? 'visible' : 'hidden'}
-          className="flex flex-col items-center gap-3 rounded-[5px] border border-main bg-[#DCECFF] px-[18px] py-3"
+          className="flex flex-col items-center gap-3 rounded-[5px] border border-main bg-[#DCECFF] px-[18px] py-3 md:self-stretch"
         >
           <img
             src={showDetails ? lockOpenIcon : lockIcon}

@@ -2,7 +2,7 @@
 export const cardClass =
   'flex flex-col gap-4 rounded-xl border border-main-light bg-white p-4 sm:p-5'
 
-export const cardTitleClass = 'text-lg font-bold text-black'
+export const cardTitleClass = 'text-lg font-medium text-black'
 
 /**
  * Ширина вмісту сторінок у новому стилі: шапка сторінки, картки, а також шапка й підвал

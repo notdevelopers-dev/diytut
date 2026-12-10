@@ -6,6 +6,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { AUTH_ME_QUERY_KEY } from '@/features/auth/hooks'
+import { getErrorStatus } from '@/lib/errors'
 import { USER_SCOPED_META } from '@/lib/query-client'
 import type {
   OrganizationDraft,
@@ -15,10 +16,17 @@ import type {
 import { uniqueBy } from '@/lib/unique'
 import type {
   JoinRequestDecision,
+  OrganizationInvitation,
   OrganizationJoinRequest,
 } from '@/types/organization'
 import type { ProjectStatus } from '@/types/project'
 import {
+  answerInvitation,
+  createOrganizationInvitation,
+  fetchMyInvitation,
+  fetchOrganizationInvitations,
+  ORGANIZATION_INVITATIONS_PAGE_SIZE,
+  revokeOrganizationInvitation,
   assignMemberRole,
   createJoinRequest,
   createOrganizationRole,
@@ -27,6 +35,7 @@ import {
   fetchOrganizationRoles,
   leaveOrganization,
   removeOrganizationMember,
+  transferOrganizationOwnership,
   updateOrganizationRole,
   createOrganization,
   createOrganizationDraft,
@@ -474,6 +483,12 @@ export const useRemoveOrganizationMember = (organizationId: number) =>
     removeOrganizationMember(organizationId, userId),
   )
 
+/** Передати власність: змінюються ролі двох учасників і права поточного користувача */
+export const useTransferOwnership = (organizationId: number) =>
+  useOrganizationMutation((userId: number) =>
+    transferOrganizationOwnership(organizationId, userId),
+  )
+
 /**
  * Мутація, після якої користувач більше не в організації: вихід або видалення. `onExit`
  * (перехід з її сторінок) виконується до оновлення даних: інакше OrgRoute першим побачить,
@@ -552,3 +567,104 @@ export const useMyOrganizationProjects = (
       total: data.pages.at(-1)?.total ?? 0,
     }),
   })
+
+const organizationInvitationsKey = (organizationId: number | undefined) =>
+  ['organizations', 'invitations', organizationId] as const
+
+/** Запрошення організації, на які ще не відповіли, з «Показати ще»; лише з manage_members */
+export const useOrganizationInvitations = (
+  organizationId: number | undefined,
+  enabled: boolean,
+) =>
+  useInfiniteQuery({
+    queryKey: organizationInvitationsKey(organizationId),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      fetchOrganizationInvitations(organizationId!, pageParam),
+    getNextPageParam: (lastPage, _pages, lastOffset) =>
+      lastOffset + ORGANIZATION_INVITATIONS_PAGE_SIZE < lastPage.total
+        ? lastOffset + ORGANIZATION_INVITATIONS_PAGE_SIZE
+        : undefined,
+    enabled: Boolean(organizationId) && enabled,
+    meta: USER_SCOPED_META,
+    select: (data) => ({
+      items: uniqueBy(
+        data.pages.flatMap((page) => page.items),
+        (invitation) => invitation.id,
+      ),
+      total: data.pages.at(-1)?.total ?? 0,
+    }),
+  })
+
+/**
+ * Запрошення й відкликання змінюють лише список запрошень, тож оновлюємо тільки його, а не
+ * весь кеш організацій (склад з усіма сторінками, ролі, /auth/me): кожне запрошення інакше
+ * витрачало б з десяток запитів з ліміту. Лише 403 означає, що права користувача застаріли:
+ * тоді оновлюємо все, як і після змін складу
+ */
+const useInvitationMutation = <TVariables, TResult>(
+  organizationId: number,
+  mutationFn: (variables: TVariables) => Promise<TResult>,
+) => {
+  const queryClient = useQueryClient()
+  const invalidateAll = useInvalidateOrganizationData()
+  return useMutation({
+    mutationFn,
+    onSettled: (_data, error) =>
+      error && getErrorStatus(error) === 403
+        ? invalidateAll()
+        : queryClient.invalidateQueries({
+            queryKey: organizationInvitationsKey(organizationId),
+          }),
+  })
+}
+
+export const useCreateOrganizationInvitation = (organizationId: number) =>
+  useInvitationMutation(
+    organizationId,
+    ({ login, roleId }: { login: string; roleId: number | null }) =>
+      createOrganizationInvitation(organizationId, login, roleId),
+  )
+
+export const useRevokeOrganizationInvitation = (organizationId: number) =>
+  useInvitationMutation(organizationId, (invitationId: number) =>
+    revokeOrganizationInvitation(organizationId, invitationId),
+  )
+
+/** Чи запросила організація поточного користувача (запрошення без відповіді або null) */
+export const useMyInvitation = (organizationId: number, enabled: boolean) =>
+  useQuery({
+    queryKey: ['organizations', 'my-invitation', organizationId],
+    queryFn: () => fetchMyInvitation(organizationId),
+    enabled,
+    meta: USER_SCOPED_META,
+  })
+
+/**
+ * Прийняти чи відхилити запрошення. Прийняття додає членство, тож оновлюємо дані
+ * організацій і /auth/me (з них береться активна організація). onAnswered і onFailed — у
+ * самій мутації, а не в mutate: банер запрошення зникає раніше, ніж спрацювали б колбеки
+ * mutate: після прийняття користувач уже учасник, а після 409 запрошення вже немає (його
+ * відкликали), тож і помилку в самому банері показати не вийде
+ */
+export const useAnswerInvitation = ({
+  onAnswered,
+  onFailed,
+}: {
+  onAnswered: (invitation: OrganizationInvitation) => void
+  onFailed: (error: unknown) => void
+}) => {
+  const invalidate = useInvalidateOrganizationData()
+  return useMutation({
+    mutationFn: ({
+      invitationId,
+      status,
+    }: {
+      invitationId: number
+      status: 'accepted' | 'declined'
+    }) => answerInvitation(invitationId, status),
+    onSuccess: onAnswered,
+    onError: onFailed,
+    onSettled: invalidate,
+  })
+}

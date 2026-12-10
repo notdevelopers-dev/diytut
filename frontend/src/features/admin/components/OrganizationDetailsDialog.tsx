@@ -19,37 +19,37 @@ export const OrganizationDetailsDialog = ({
       onClose={onClose}
       className="max-w-md"
     >
-      <h2 id={`${id}-title`} className="mb-2 text-lg font-bold">
+      <h2 id={`${id}-title`} className="mb-2 text-lg font-medium">
         {organization.name}
       </h2>
       <dl className="mb-4 space-y-1 text-sm">
         <div>
-          <dt className="inline font-bold">ЄДРПОУ: </dt>
+          <dt className="inline text-muted-strong">ЄДРПОУ: </dt>
           <dd className="inline">{organization.edrpou ?? '—'}</dd>
         </div>
         <div>
-          <dt className="inline font-bold">Контакт: </dt>
+          <dt className="inline text-muted-strong">Контакт: </dt>
           <dd className="inline">
             {contactName(organization)}, {organization.creator.email},{' '}
             {organization.creator.phone}
           </dd>
         </div>
         <div>
-          <dt className="inline font-bold">Статус: </dt>
+          <dt className="inline text-muted-strong">Статус: </dt>
           <dd className="inline">
             {ORG_STATUS_STYLES[organization.status].label}
           </dd>
         </div>
         {organization.blocked_reason && (
           <div>
-            <dt className="inline font-bold">Причина блокування: </dt>
+            <dt className="inline text-muted-strong">Причина блокування: </dt>
             <dd className="inline whitespace-pre-line">
               {organization.blocked_reason}
             </dd>
           </div>
         )}
         <div>
-          <dt className="inline font-bold">Коментар розгляду: </dt>
+          <dt className="inline text-muted-strong">Коментар розгляду: </dt>
           <dd className="inline whitespace-pre-line">
             {organization.review_comment ?? '—'}
           </dd>
