@@ -380,8 +380,10 @@ const parseApiErrors = (error: unknown) => {
       continue
     }
     const key = errorKey(item)
-    const text = key === undefined ? undefined : apiErrorText(item)
-    if (key !== undefined && text !== undefined) fields[key] ??= text
+    // Поле відоме, а тексту для коду немає (перевірка, якої форма сама не робить):
+    // загальний текст під полем, а не англійський msg бекенду чи нічого
+    if (key !== undefined)
+      fields[key] ??= apiErrorText(item) ?? 'Перевірте це поле'
     else unplaced.push(item)
   }
   return {
@@ -1440,11 +1442,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
               <button
                 type="submit"
                 disabled={!canPublish}
-                title={
-                  canPublish
-                    ? undefined
-                    : 'Публікація стане доступною після підтвердження організації'
-                }
+                aria-describedby={canPublish ? undefined : 'publish-hint'}
                 className="rounded-xl bg-main px-6 py-3 text-sm font-medium shadow-md transition hover:bg-main-hover disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isSubmitting && submittingMode === 'published'
@@ -1462,6 +1460,16 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
                     ? 'Зберегти чернетку'
                     : 'Зберегти як чернетку'}
               </button>
+              {/* Не підказка при наведенні: на телефоні її не видно */}
+              {!canPublish && (
+                <p
+                  id="publish-hint"
+                  className="w-full text-sm text-muted-strong"
+                >
+                  Опублікувати проєкт можна буде після підтвердження
+                  організації. Поки що збережіть його як чернетку.
+                </p>
+              )}
             </div>
           )}
         </fieldset>

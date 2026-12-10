@@ -12,4 +12,5 @@ https://thedigital.gov.ua/fonts. The font is published under CC BY 4.0
 The archives do not include a license file, so the license is taken from that
 site's statement and from the typeface's public mirror.
 
-The `@font-face` rules are in `src/index.css`.
+The `@font-face` rules are in `src/styles/globals.css`; `index.html` preloads all four
+files so text does not render in a system font first and then switch.
