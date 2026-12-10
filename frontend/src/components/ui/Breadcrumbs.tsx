@@ -34,7 +34,8 @@ export const Breadcrumbs = ({ items }: { items: BreadcrumbItem[] }) => {
         className={`flex flex-wrap items-center gap-1.5 ${pageHeaderMutedClass}`}
       >
         {items.map((item, index) => (
-          <li key={item.label} className="flex items-center gap-1.5">
+          // Назва чернетки може збігтися з назвою розділу: ключ — за позицією
+          <li key={index} className="flex items-center gap-1.5">
             {index > 0 && <span aria-hidden="true">›</span>}
             {item.to ? (
               <Link

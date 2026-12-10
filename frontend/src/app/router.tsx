@@ -56,7 +56,6 @@ export const AppRoutes = () => (
       }
     />
     <Route element={<ProtectedRoute />}>
-      <Route path="/organization/create" element={<CreateOrganizationPage />} />
       <Route path="/organization/edit" element={<EditOrganizationPage />} />
     </Route>
 
@@ -99,6 +98,15 @@ export const AppRoutes = () => (
         }
       />
       <Route path="/organization" element={<OrganizationRedirect />} />
+      {/* Заявка на створення організації за макетом Figma; ?draft=<id> — збережена чернетка */}
+      <Route
+        path="/organization/create"
+        element={
+          <ProtectedRoute>
+            <CreateOrganizationPage />
+          </ProtectedRoute>
+        }
+      />
       <Route path="/organizations" element={<OrganizationsCatalogPage />} />
       <Route path="/organizations/:id" element={<OrganizationViewPage />} />
       <Route path="/projects" element={<ProjectsCatalogPage />} />

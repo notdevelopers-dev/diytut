@@ -113,6 +113,101 @@ export const createOrganization = async (
   return data
 }
 
+/**
+ * Чернетка заявки на створення організації (GET /organizations/drafts/{id}). Обов'язкова
+ * лише назва; решта — те, що встигли заповнити
+ */
+export interface OrganizationDraft {
+  id: number
+  name: string
+  email: string | null
+  phone: string | null
+  city_id: number | null
+  description: string | null
+  edrpou: string | null
+  website: string | null
+  social_links: string[]
+  created_at: string
+  updated_at: string
+}
+
+/**
+ * Тіло POST і PATCH /organizations/drafts: усі поля разом, null — не заповнено. Заповнені
+ * бекенд перевіряє одразу, повноту — під час подачі
+ */
+export interface OrganizationDraftPayload {
+  name: string
+  email: string | null
+  phone: string | null
+  city_id: number | null
+  description: string | null
+  edrpou: string | null
+  website: string | null
+  social_links: string[]
+}
+
+export const ORGANIZATION_DRAFTS_PAGE_SIZE = 20
+
+/** Чернетки користувача, останні змінені першими */
+export const fetchOrganizationDrafts = async (): Promise<
+  Page<OrganizationDraft>
+> => {
+  const { data } = await apiClient.get<Page<OrganizationDraft>>(
+    '/organizations/drafts',
+    { params: { limit: ORGANIZATION_DRAFTS_PAGE_SIZE } },
+  )
+  return data
+}
+
+export const fetchOrganizationDraft = async (
+  draftId: number,
+): Promise<OrganizationDraft> => {
+  const { data } = await apiClient.get<OrganizationDraft>(
+    `/organizations/drafts/${draftId}`,
+  )
+  return data
+}
+
+export const createOrganizationDraft = async (
+  payload: OrganizationDraftPayload,
+): Promise<OrganizationDraft> => {
+  const { data } = await apiClient.post<OrganizationDraft>(
+    '/organizations/drafts',
+    payload,
+  )
+  return data
+}
+
+export const updateOrganizationDraft = async (
+  draftId: number,
+  payload: OrganizationDraftPayload,
+): Promise<OrganizationDraft> => {
+  const { data } = await apiClient.patch<OrganizationDraft>(
+    `/organizations/drafts/${draftId}`,
+    payload,
+  )
+  return data
+}
+
+export const deleteOrganizationDraft = async (
+  draftId: number,
+): Promise<void> => {
+  await apiClient.delete(`/organizations/drafts/${draftId}`)
+}
+
+/**
+ * Подати чернетку на перевірку: бекенд перевіряє збережене так само, як POST /organizations,
+ * створює організацію й видаляє чернетку. Бракує полів — 422 з помилками за полями
+ */
+export const submitOrganizationDraft = async (
+  draftId: number,
+): Promise<{ id: number }> => {
+  const { data } = await apiClient.post<{ id: number }>(
+    `/organizations/drafts/${draftId}/submit`,
+  )
+  return data
+}
+
 export const updateMyOrganization = async (
   payload: OrganizationUpdatePayload,
   organizationId?: number,
