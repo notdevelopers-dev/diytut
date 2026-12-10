@@ -89,6 +89,20 @@ class MyAttendanceRead(BaseModel):
     confirmed_at: datetime
     updated_at: datetime
     project: MyAttendanceProject
+    # Чи залишив волонтер відгук про проєкт за цю участь: фронтенд ховає кнопку відгуку,
+    # а не дізнається про відгук із відмови 409
+    has_project_feedback: bool
+
+    @classmethod
+    def from_row(cls, attendance: Attendance, has_project_feedback: bool) -> MyAttendanceRead:
+        return cls(
+            id=attendance.id,
+            hours=attendance.hours,
+            confirmed_at=attendance.confirmed_at,
+            updated_at=attendance.updated_at,
+            project=MyAttendanceProject.model_validate(attendance.project),
+            has_project_feedback=has_project_feedback,
+        )
 
 
 class MyHoursRead(HoursBalance):
@@ -105,12 +119,15 @@ class ProjectParticipantAttendanceRead(BaseModel):
     user: JoinRequestApplicant
     # None — участь ще не підтверджено
     attendance: AttendanceRead | None
+    # Чи залишила організація відгук про волонтера за цю участь; false і без підтвердження
+    has_volunteer_feedback: bool
 
     @classmethod
     def from_rows(
-        cls, join_request: JoinRequest, attendance: Attendance | None
+        cls, join_request: JoinRequest, attendance: Attendance | None, has_volunteer_feedback: bool
     ) -> ProjectParticipantAttendanceRead:
         return cls(
             user=JoinRequestApplicant.model_validate(join_request.user),
             attendance=None if attendance is None else AttendanceRead.model_validate(attendance),
+            has_volunteer_feedback=has_volunteer_feedback,
         )

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { Star } from 'lucide-react'
+import { cardClass, cardListClass, cardTitleClass } from '@/components/ui'
 import { useOrganizationFeedbacks } from '@/features/organizations/hooks'
 import { formatRating, reviewsLabel } from '@/features/organizations/reviews'
 
@@ -45,7 +46,7 @@ export const RatingStars = ({
 
 /**
  * Відгуки волонтерів про проєкти організації (SCRUM-156): середня оцінка з розподілом
- * і список із «Показати ще». Макета ще немає (SCRUM-142), тож вигляд — у стилі сайту.
+ * і список із «Показати ще» в одній картці, як відгуки на сторінці проєкту.
  */
 export const OrganizationReviews = ({
   organizationId,
@@ -66,65 +67,59 @@ export const OrganizationReviews = ({
     <section
       id="organization-reviews"
       aria-labelledby="organization-reviews-title"
-      className="mt-8 scroll-mt-4 border-t-2 border-[#DCECFF] pt-1"
+      // Відступ від списку проєктів: на сторінці організації блоки йдуть без спільного gap
+      className={`${cardClass} mt-8 scroll-mt-4`}
     >
-      <h2
-        id="organization-reviews-title"
-        className="mb-6 text-2xl font-normal text-black sm:text-center"
-      >
-        Відгуки
+      <h2 id="organization-reviews-title" className={cardTitleClass}>
+        Відгуки волонтерів
       </h2>
 
       {isLoading ? (
         <div
           aria-busy="true"
-          className="grid animate-pulse gap-4 md:grid-cols-[220px_minmax(0,1fr)]"
+          className="grid animate-pulse gap-5 md:grid-cols-[220px_minmax(0,1fr)]"
         >
-          <div className="h-[200px] rounded-[11px] bg-[#DCECFF]" />
+          <div className="h-[200px] rounded-lg bg-main-light" />
           <div className="flex flex-col gap-3">
-            <div className="h-[92px] rounded-[5px] bg-[#DCECFF]" />
-            <div className="h-[92px] rounded-[5px] bg-[#DCECFF]" />
+            <div className="h-[72px] rounded-lg bg-main-light" />
+            <div className="h-[72px] rounded-lg bg-main-light" />
           </div>
         </div>
       ) : isError || !data ? (
         <div
           data-testid="reviews-error"
-          className="rounded-[5px] border border-red-300 bg-red-50 p-6 text-center"
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-lg border border-danger/40 px-4 py-3 text-sm text-black"
         >
-          <p className="mb-3 text-sm text-black">
-            Не вдалося завантажити відгуки
-          </p>
+          Не вдалося завантажити відгуки.
           <button
             type="button"
             onClick={() => void refetch()}
-            className="cursor-pointer rounded-[5px] bg-main px-4 py-2 text-sm text-black hover:bg-main-hover"
+            className="h-8 cursor-pointer rounded-full bg-main px-4 text-sm font-medium text-black hover:bg-main-hover"
           >
             Спробувати знову
           </button>
         </div>
       ) : data.total === 0 || data.averageRating === null ? (
         // Без відгуків — порожній стан, а не нульова оцінка
-        <div
-          data-testid="reviews-empty"
-          className="rounded-[5px] border border-main bg-[#DCECFF] p-6 text-center"
-        >
-          <p className="text-sm text-black">Відгуків поки немає</p>
-          <p className="mt-1 text-xs text-black/60">
-            Відгуки залишають волонтери після участі в проєктах організації.
-          </p>
-        </div>
+        <p data-testid="reviews-empty" className="text-sm text-muted-strong">
+          Відгуків поки немає. Їх залишають волонтери після участі в проєктах
+          організації.
+        </p>
       ) : (
-        <div className="grid items-start gap-4 md:grid-cols-[220px_minmax(0,1fr)]">
+        <div className="grid items-start gap-5 md:grid-cols-[220px_minmax(0,1fr)]">
           {/* Підсумок: середня оцінка й скільки відгуків з кожною оцінкою */}
           <div
             data-testid="reviews-summary"
-            className="flex flex-col items-center gap-2 rounded-[11px] border border-main bg-[#DCECFF] p-4 md:sticky md:top-4"
+            className="flex flex-col items-center gap-2 rounded-lg bg-main-faint p-4 md:sticky md:top-4"
           >
-            <p className="font-head text-4xl text-black">
+            <p className="text-4xl font-bold text-black">
               {formatRating(data.averageRating)}
             </p>
             <RatingStars rating={data.averageRating} size={20} />
-            <p className="text-xs text-black/70">{reviewsLabel(data.total)}</p>
+            <p className="text-xs text-muted-strong">
+              {reviewsLabel(data.total)}
+            </p>
             <ul
               className="mt-1 flex w-full flex-col gap-1"
               aria-label="Розподіл оцінок"
@@ -147,7 +142,7 @@ export const OrganizationReviews = ({
                         className="fill-[#F8B26C] text-[#F8B26C]"
                       />
                     </span>
-                    <span className="h-2 flex-1 overflow-hidden rounded-full bg-white">
+                    <span className="h-2 flex-1 overflow-hidden rounded-full bg-main-light">
                       <span
                         className="block h-full rounded-full bg-main"
                         style={{ width: `${share}%` }}
@@ -163,36 +158,36 @@ export const OrganizationReviews = ({
           </div>
 
           <div className="flex flex-col gap-3">
-            <ul className="flex flex-col gap-3">
+            <ul className={cardListClass}>
               {data.items.map((review) => (
                 <li
                   key={review.id}
                   data-testid="review-card"
-                  className="rounded-[5px] border border-[#DCECFF] bg-white p-3"
+                  className="py-3 first:pt-0 last:pb-0"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <RatingStars rating={review.rating} />
                     <time
                       dateTime={review.created_at}
-                      className="text-xs text-[#5F6F82]"
+                      className="text-xs text-muted-strong"
                     >
                       {reviewDate.format(new Date(review.created_at))}
                     </time>
                   </div>
-                  <p className="mt-1.5 text-sm font-medium text-black">
+                  <p className="mt-1 text-sm font-medium text-black">
                     {review.author?.name ?? 'Колишній користувач'}
                   </p>
-                  <p className="text-xs text-[#5F6F82]">
+                  <p className="text-xs text-muted-strong">
                     Проєкт:{' '}
                     <Link
                       to={`/projects/${review.project.id}`}
-                      className="break-words text-black underline hover:text-main"
+                      className="break-words text-muted-strong underline underline-offset-2 hover:text-black"
                     >
                       {review.project.title}
                     </Link>
                   </p>
                   {review.comment && (
-                    <p className="mt-2 text-sm break-words whitespace-pre-line text-black">
+                    <p className="mt-1.5 text-sm break-words whitespace-pre-line text-black">
                       {review.comment}
                     </p>
                   )}
@@ -204,7 +199,7 @@ export const OrganizationReviews = ({
                 type="button"
                 onClick={() => void fetchNextPage()}
                 disabled={isFetchingNextPage}
-                className="mx-auto h-8 cursor-pointer rounded-[5px] bg-main px-6 text-sm text-black transition-colors hover:bg-main-hover disabled:cursor-wait disabled:opacity-60"
+                className="mx-auto h-9 cursor-pointer rounded-full border border-main bg-white px-5 text-sm text-black hover:bg-main-faint disabled:cursor-wait disabled:opacity-60"
               >
                 {isFetchingNextPage ? 'Завантаження…' : 'Показати ще'}
               </button>

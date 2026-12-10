@@ -76,7 +76,7 @@ export const NotificationsPage = () => {
           </h1>
           <p className="text-sm text-[#5F6F82]">
             {unreadCount > 0
-              ? `${pluralNew(unreadCount)} чекають на вас`
+              ? `${pluralNew(unreadCount)} ${pluralUk(unreadCount, 'чекає', 'чекають', 'чекають')} на вас`
               : 'Нових сповіщень немає'}
           </p>
           <UnreadElsewhereLinks

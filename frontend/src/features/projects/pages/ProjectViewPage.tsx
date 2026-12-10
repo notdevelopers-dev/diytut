@@ -13,6 +13,7 @@ import {
 } from '@/features/organizations/hooks'
 import { ProjectCover } from '@/features/projects/components/ProjectCover'
 import { ProjectJoinAction } from '@/features/projects/components/ProjectJoinAction'
+import { ProjectReviews } from '@/features/projects/components/ProjectReviews'
 import {
   useCategories,
   useMyProjectRequestStatuses,
@@ -26,6 +27,7 @@ import {
   projectsCatalogUrl,
 } from '@/features/projects/utils'
 import { getErrorStatus } from '@/lib/errors'
+import { hasOrgPermission } from '@/types/organization'
 import type { ProjectStatus } from '@/types/project'
 
 /** Позначка для проєкту, на який заявки вже не приймаються */
@@ -33,6 +35,8 @@ const STATUS_NOTES: Partial<Record<ProjectStatus, string>> = {
   draft: 'Чернетка: проєкт бачать лише учасники організації',
   completed: 'Проєкт завершено',
   cancelled: 'Проєкт скасовано',
+  // Прихований проєкт бачать лише учасники організації; сюди веде сповіщення project_hidden
+  hidden: 'Проєкт приховано адміністратором: волонтери його не бачать',
 }
 
 const boxClass = 'rounded-[5px] border border-[#DCECFF]'
@@ -128,8 +132,12 @@ export const ProjectViewPage = () => {
   // Точні час і місце (R-22) бекенд віддає лише учасникам організації й прийнятим
   // волонтерам; решті — null і details_hidden
   const showDetails = !project.details_hidden
-  const isOrganizer =
-    membership?.role === 'owner' || membership?.role === 'admin'
+  // Хто розглядає заявки, той не подає їх сам (бекенд: organizer_cannot_apply)
+  const isOrganizer = hasOrgPermission(membership, 'review_requests')
+  // Участь і години: з правом нараховувати години або залишати відгуки про волонтерів
+  const canOpenAttendances =
+    hasOrgPermission(membership, 'credit_hours') ||
+    hasOrgPermission(membership, 'leave_reviews')
   const statusNote = STATUS_NOTES[project.status]
   const isJoinLoading =
     isAuthLoading ||
@@ -176,6 +184,42 @@ export const ProjectViewPage = () => {
           className="rounded-[5px] border border-main bg-[#DCECFF] px-3 py-2 text-center text-sm text-black"
         >
           {statusNote}
+          {project.status === 'hidden' && project.hidden_reason && (
+            <span
+              data-testid="project-hidden-reason"
+              className="mt-1 block break-words whitespace-pre-line"
+            >
+              Причина: {project.hidden_reason}
+            </span>
+          )}
+          {/* Організатор переходить зі сторінки чернетки до її редагування (SCRUM-160) */}
+          {project.status === 'draft' &&
+            isOrganizer &&
+            membership?.status !== 'blocked' && (
+              <>
+                {' · '}
+                <Link
+                  to={`/organization/projects/${project.id}/edit`}
+                  className="font-medium text-main no-underline hover:underline"
+                >
+                  Редагувати
+                </Link>
+              </>
+            )}
+          {/* Після події організатор підтверджує участь і години (SCRUM-162) */}
+          {project.status === 'completed' &&
+            canOpenAttendances &&
+            membership?.status !== 'blocked' && (
+              <>
+                {' · '}
+                <Link
+                  to={`/organization/projects/${project.id}/attendances`}
+                  className="font-medium text-main no-underline hover:underline"
+                >
+                  Участь і години
+                </Link>
+              </>
+            )}
         </p>
       )}
 
@@ -331,6 +375,15 @@ export const ProjectViewPage = () => {
           </ul>
         )}
       </section>
+
+      {/* Відгуки волонтерів і середня оцінка (SCRUM-151) */}
+      <ProjectReviews
+        projectId={project.id}
+        projectTitle={project.title}
+        isParticipant={
+          project.status === 'completed' && joinStatus?.status === 'accepted'
+        }
+      />
 
       {/* Контакти організації внизу сторінки */}
       {organization && (

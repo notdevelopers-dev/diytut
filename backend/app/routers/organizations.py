@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Path, Query, status
 
 from app import errors
 from app.auth import CurrentUserId, OptionalUserId
-from app.db import DbSessionDep
+from app.db import DbSessionDep, SearchQuery
 from app.models import OrganizationMember, OrgPermissionEnum, ProjectStatusEnum
 from app.schemas.feedbacks import OrganizationFeedbackItem, OrganizationFeedbackPage
 from app.schemas.join_requests import (
@@ -93,9 +93,10 @@ async def list_organizations(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
     city_id: Annotated[int | None, Query(gt=0, le=MAX_INT32)] = None,
+    search: SearchQuery = None,
 ) -> OrganizationPage:
     organizations, total = await service.list_approved_organizations(
-        db_session, limit=limit, offset=offset, city_id=city_id
+        db_session, limit=limit, offset=offset, city_id=city_id, search=search
     )
     ids = [organization.id for organization in organizations]
     counts = await projects_service.count_active_projects(db_session, ids)
@@ -132,11 +133,18 @@ async def list_my_organization_projects(
     membership: CurrentMembership,
     # Без статусу — усі: чернетки, опубліковані, завершені й скасовані
     status: ProjectStatusEnum | None = None,
+    # Пошук за підрядком назви
+    search: SearchQuery = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> ProjectPage:
     projects, total = await projects_service.list_organization_projects(
-        db_session, membership.organization_id, status=status, limit=limit, offset=offset
+        db_session,
+        membership.organization_id,
+        status=status,
+        search=search,
+        limit=limit,
+        offset=offset,
     )
     # Кабінет бачать лише учасники організації, тож точні час і місце показуємо (R-22)
     return ProjectPage(
@@ -250,6 +258,13 @@ async def resubmit_organization(
 ) -> OrganizationProfile:
     membership = await service.resubmit_organization(db_session, user_id, organization_id)
     return OrganizationProfile.from_membership(membership)
+
+
+@router.delete("/{organization_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_organization(
+    organization_id: OrganizationId, db_session: DbSessionDep, user_id: CurrentUserId
+) -> None:
+    await service.delete_organization(db_session, user_id, organization_id)
 
 
 @router.post("/{organization_id}/join-requests", status_code=status.HTTP_201_CREATED)

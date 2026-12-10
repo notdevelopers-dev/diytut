@@ -34,8 +34,12 @@ export interface CategoryItem {
   name: string
 }
 
-/** Статус проєкту (app.models.project.ProjectStatusEnum) */
-export type ProjectStatus = 'draft' | 'published' | 'completed' | 'cancelled'
+/**
+ * Статус проєкту (app.models.project.ProjectStatusEnum). hidden — приховав адміністратор
+ * платформи; такий проєкт бачать лише учасники організації (кабінет)
+ */
+export type ProjectStatus =
+  'draft' | 'published' | 'completed' | 'cancelled' | 'hidden'
 
 /** Елемент GET /api/projects (app.schemas.projects.ProjectListItem) */
 export interface Project {
@@ -67,6 +71,16 @@ export interface Project {
   tags: string[]
   /** Обкладинка (R-13): відносна адреса на кшталт /media/projects/<uuid>.webp; null — без фото */
   cover_url: string | null
+  /** Причина приховування адміністратором; лише в кабінеті організації, інакше null */
+  hidden_reason?: string | null
+}
+
+/**
+ * Проєкт у каталозі GET /api/projects (app.schemas.projects.CatalogProjectItem): назва
+ * організації для картки приходить разом із ним
+ */
+export interface CatalogProject extends Project {
+  organization: { id: number; name: string }
 }
 
 /** Підказка хештегу з GET /api/projects/tags (app.schemas.projects.TagSuggestion) */
@@ -136,4 +150,34 @@ export interface ProjectCancelWindow {
   can_cancel: boolean
   /** Лише для схваленої: до якого часу (ISO); для заявки на розгляді — null (R-22) */
   cancel_deadline: string | null
+}
+
+/** Запис про підтверджену участь (app.schemas.attendances.AttendanceRead) */
+export interface Attendance {
+  id: number
+  project_id: number
+  user_id: number | null
+  /** Decimal на бекенді приходить рядком, напр. "2.50"; "0.00" — волонтер не прийшов */
+  hours: string
+  confirmed_by: number | null
+  confirmed_at: string
+  updated_at: string
+}
+
+/**
+ * Схвалений учасник проєкту й стан його участі
+ * (GET /api/projects/{id}/attendances, ProjectParticipantAttendanceRead)
+ */
+export interface ProjectParticipantAttendance {
+  user: {
+    id: number
+    first_name: string | null
+    last_name: string
+    nickname: string | null
+    city_id: number | null
+  }
+  /** null — участь ще не підтверджено */
+  attendance: Attendance | null
+  /** Чи залишила організація відгук про волонтера за цю участь */
+  has_volunteer_feedback: boolean
 }

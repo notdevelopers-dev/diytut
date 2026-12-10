@@ -43,8 +43,12 @@ export const FieldLabel = ({ children, className }: TextProps) => (
 export const RequiredMark = () => <span className="ml-1 text-red-500">*</span>
 
 /** Текст помилки під полем. */
-export const FieldError = ({ children, className }: TextProps) => (
-  <span className={join('text-[10px] text-red-500', className)}>
+export const FieldError = ({
+  children,
+  className,
+  id,
+}: TextProps & { id?: string }) => (
+  <span id={id} className={join('text-[10px] text-red-500', className)}>
     {children}
   </span>
 )

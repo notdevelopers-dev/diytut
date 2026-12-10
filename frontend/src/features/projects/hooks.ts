@@ -8,11 +8,9 @@ import {
 } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth/hooks'
-import {
-  fetchOrganizations,
-  reviewJoinRequest,
-} from '@/features/organizations/api'
+import { reviewJoinRequest } from '@/features/organizations/api'
 import { USER_SCOPED_META } from '@/lib/query-client'
+import { uniqueBy } from '@/lib/unique'
 import type {
   JoinRequest,
   JoinRequestDecision,
@@ -24,17 +22,24 @@ import type {
   ProjectJoinRequestStatus,
 } from '@/types/project'
 import {
+  ATTENDANCES_PAGE_SIZE,
+  cancelProject,
   cancelProjectJoinRequest,
+  confirmAttendances,
   createProjectJoinRequest,
+  createVolunteerFeedback,
   fetchCategories,
   fetchMyProjectRequests,
   fetchMyProjectRequestStatuses,
   fetchProject,
+  fetchProjectAttendances,
   fetchProjectJoinRequests,
   fetchProjects,
   fetchTagSuggestions,
   PROJECT_REQUESTS_PAGE_SIZE,
+  updateAttendance,
 } from './api'
+import type { AttendanceEntry } from './api'
 
 /** 12 ділиться і на 2, і на 3, і на 4 колонки: ряди сітки лишаються повними */
 export const PROJECTS_PAGE_SIZE = 12
@@ -160,20 +165,6 @@ export const useTagSuggestions = (prefix: string, enabled: boolean) =>
     staleTime: 60 * 1000,
     // Поки йде запит для нового префікса, лишаємо попередні підказки, щоб список не блимав
     placeholderData: keepPreviousData,
-  })
-
-/**
- * Назви організацій для карток: список проєктів повертає лише organization_id.
- * Проєкти публікують тільки схвалені організації, а GET /organizations віддає саме їх
- * (до 100 — максимум бекенду; якщо організацій більше, у картці назви не буде).
- */
-export const useOrganizationNames = () =>
-  useQuery({
-    queryKey: ['organizations', 'names'],
-    queryFn: () => fetchOrganizations({ limit: 100 }),
-    staleTime: 5 * 60 * 1000,
-    select: (organizations) =>
-      new Map(organizations.items.map((org) => [org.id, org.name])),
   })
 
 const MY_REQUEST_STATUSES_KEY = ['projects', 'my-request-statuses'] as const
@@ -348,3 +339,73 @@ export const useReviewProjectJoinRequest = (projectId: number) => {
       ]),
   })
 }
+
+const projectAttendancesKey = (projectId: number) =>
+  ['projects', 'attendances', projectId] as const
+
+/** Учасники проєкту зі станом участі; «Показати ще» довантажує наступні 100 */
+export const useProjectAttendances = (projectId: number, enabled: boolean) =>
+  useInfiniteQuery({
+    queryKey: projectAttendancesKey(projectId),
+    queryFn: ({ pageParam }) => fetchProjectAttendances(projectId, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, pages) =>
+      lastPage.length === ATTENDANCES_PAGE_SIZE
+        ? pages.length * ATTENDANCES_PAGE_SIZE
+        : undefined,
+    enabled: enabled && projectId > 0,
+    meta: USER_SCOPED_META,
+    // Без права бекенд відповідає 403 — повторювати немає сенсу
+    retry: false,
+    // Учасник, що зник між сторінками (скасована заявка), зсуває offset, і хтось
+    // приходить двічі: у пакеті це дало б 422 duplicate_users
+    select: (data) =>
+      uniqueBy(data.pages.flat(), (participant) => participant.user.id),
+  })
+
+/**
+ * Після підтвердження чи виправлення (і після відмови: дані могли застаріти, напр. участь
+ * уже підтвердив інший організатор) перечитуємо учасників і години проєкту
+ */
+const useAttendanceMutation = <TVariables, TResult>(
+  projectId: number,
+  mutationFn: (variables: TVariables) => Promise<TResult>,
+) => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn,
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: projectAttendancesKey(projectId),
+      }),
+  })
+}
+
+export const useConfirmAttendances = (projectId: number) =>
+  useAttendanceMutation(projectId, (entries: AttendanceEntry[]) =>
+    confirmAttendances(projectId, entries),
+  )
+
+export const useUpdateAttendance = (projectId: number) =>
+  useAttendanceMutation(
+    projectId,
+    ({ userId, hours }: { userId: number; hours: string }) =>
+      updateAttendance(projectId, userId, hours),
+  )
+
+/** Скасувати проєкт; оновлює проєкти й кабінет організації (дані під ['organizations']) */
+export const useCancelProject = (projectId: number) => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (reason: string) => cancelProject(projectId, reason),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['projects'] }),
+        queryClient.invalidateQueries({ queryKey: ['organizations'] }),
+      ]),
+  })
+}
+
+/** Відгук про волонтера: після успіху рядок учасника показує «Відгук залишено» */
+export const useCreateVolunteerFeedback = (projectId: number) =>
+  useAttendanceMutation(projectId, createVolunteerFeedback)

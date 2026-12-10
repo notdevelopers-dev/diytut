@@ -1,6 +1,7 @@
 import { apiClient } from '@/lib/api-client'
 import { getErrorStatus } from '@/lib/errors'
 import type { Page } from '@/types/common'
+import type { Project, ProjectStatus } from '@/types/project'
 import type {
   JoinRequest,
   IgnoredUser,
@@ -8,17 +9,22 @@ import type {
   OrganizationDetail,
   OrganizationFeedbackPage,
   OrganizationListItem,
+  OrganizationMember,
   OrganizationJoinRequest,
+  OrganizationRole,
+  OrgPermission,
   OrganizationMembership,
 } from '@/types/organization'
 
 export interface FetchOrganizationsParams {
   city_id?: number | null
+  /** Пошук за назвою й описом (без урахування регістру) */
+  search?: string
   limit?: number
   offset?: number
 }
 
-/** Каталог: схвалені організації, нові першими, і їх кількість під фільтром. */
+/** Каталог: схвалені організації, нові першими, і їх кількість під фільтрами. */
 export const fetchOrganizations = async (
   params?: FetchOrganizationsParams,
 ): Promise<Page<OrganizationListItem>> => {
@@ -27,6 +33,7 @@ export const fetchOrganizations = async (
     {
       params: {
         ...(params?.city_id ? { city_id: params.city_id } : {}),
+        ...(params?.search ? { search: params.search } : {}),
         ...(params?.limit ? { limit: params.limit } : {}),
         ...(params?.offset ? { offset: params.offset } : {}),
       },
@@ -121,6 +128,31 @@ export const fetchOrganization = async (
 ): Promise<OrganizationDetail> => {
   const { data } = await apiClient.get<OrganizationDetail>(
     `/organizations/${organizationId}`,
+  )
+  return data
+}
+
+/** Скільки учасників організації за раз (ліміт бекенду — 100) */
+export const ORGANIZATION_MEMBERS_PAGE_SIZE = 20
+
+/**
+ * Учасники організації для будь-якого її учасника: давніші першими, з роллю й датою
+ * вступу, без контактів; search шукає за ім'ям, прізвищем і нікнеймом
+ */
+export const fetchOrganizationMembers = async (
+  organizationId: number,
+  search: string,
+  offset: number,
+): Promise<Page<OrganizationMember>> => {
+  const { data } = await apiClient.get<Page<OrganizationMember>>(
+    `/organizations/${organizationId}/members`,
+    {
+      params: {
+        ...(search ? { search } : {}),
+        limit: ORGANIZATION_MEMBERS_PAGE_SIZE,
+        offset,
+      },
+    },
   )
   return data
 }
@@ -240,6 +272,109 @@ export const unignoreUser = async (
   })
 }
 
+/** Скільки проєктів кабінету за раз (ліміт бекенду — 100) */
+export const ORGANIZATION_PROJECTS_PAGE_SIZE = 20
+
+/**
+ * Усі проєкти організації для кабінету: чернетки, опубліковані, завершені, скасовані й
+ * приховані, нові першими за часом створення. status звужує до одного статусу. Доступно
+ * будь-якому учаснику організації, і для несхваленої теж (чернетки)
+ */
+export const fetchMyOrganizationProjects = async (
+  organizationId: number,
+  status: ProjectStatus | null,
+  search: string,
+  offset: number,
+): Promise<Page<Project>> => {
+  const { data } = await apiClient.get<Page<Project>>(
+    '/organizations/me/projects',
+    {
+      params: {
+        organization_id: organizationId,
+        ...(status ? { status } : {}),
+        // Пошук за назвою — у SQL: список довантажується сторінками
+        ...(search ? { search } : {}),
+        limit: ORGANIZATION_PROJECTS_PAGE_SIZE,
+        offset,
+      },
+    },
+  )
+  return data
+}
+
+/** Ролі організації для будь-якого її учасника: вбудовані спершу, з кількістю учасників */
+export const fetchOrganizationRoles = async (
+  organizationId: number,
+): Promise<OrganizationRole[]> => {
+  const { data } = await apiClient.get<OrganizationRole[]>(
+    `/organizations/${organizationId}/roles`,
+  )
+  return data
+}
+
+export interface OrganizationRoleInput {
+  name: string
+  permissions: OrgPermission[]
+}
+
+/** Створити власну роль (право assign_roles; до 20 на організацію) */
+export const createOrganizationRole = async (
+  organizationId: number,
+  role: OrganizationRoleInput,
+): Promise<OrganizationRole> => {
+  const { data } = await apiClient.post<OrganizationRole>(
+    `/organizations/${organizationId}/roles`,
+    role,
+  )
+  return data
+}
+
+/** Змінити назву й права ролі; роль власника не змінюється (403) */
+export const updateOrganizationRole = async (
+  organizationId: number,
+  roleId: number,
+  role: Partial<OrganizationRoleInput>,
+): Promise<OrganizationRole> => {
+  const { data } = await apiClient.patch<OrganizationRole>(
+    `/organizations/${organizationId}/roles/${roleId}`,
+    role,
+  )
+  return data
+}
+
+/** Видалити власну роль: її учасники отримують роль «Учасник» */
+export const deleteOrganizationRole = async (
+  organizationId: number,
+  roleId: number,
+): Promise<void> => {
+  await apiClient.delete(`/organizations/${organizationId}/roles/${roleId}`)
+}
+
+/** Призначити учаснику роль; роль власника не призначається й не змінюється */
+export const assignMemberRole = async (
+  organizationId: number,
+  userId: number,
+  roleId: number,
+): Promise<void> => {
+  await apiClient.patch(`/organizations/${organizationId}/members/${userId}`, {
+    role_id: roleId,
+  })
+}
+
+/** Видалити учасника з організації (право manage_members; власника — не можна) */
+export const removeOrganizationMember = async (
+  organizationId: number,
+  userId: number,
+): Promise<void> => {
+  await apiClient.delete(`/organizations/${organizationId}/members/${userId}`)
+}
+
+/** Вийти з організації самому; власник вийти не може (403) */
+export const leaveOrganization = async (
+  organizationId: number,
+): Promise<void> => {
+  await apiClient.post(`/organizations/${organizationId}/leave`)
+}
 /**
  * Повторно подати відхилену організацію на перевірку: rejected → pending. Лише власник
  * (інакше 403 not_organization_owner) і лише відхилену (інакше 409)
@@ -251,4 +386,15 @@ export const resubmitOrganization = async (
     `/organizations/${organizationId}/resubmit`,
   )
   return data
+}
+
+/**
+ * Видалити відхилену організацію назавжди (issue #130) разом із чернетками проєктів.
+ * Лише власник (інакше 403 not_organization_owner) і лише відхилену (інакше 409
+ * organization_not_rejected)
+ */
+export const deleteOrganization = async (
+  organizationId: number,
+): Promise<void> => {
+  await apiClient.delete(`/organizations/${organizationId}`)
 }

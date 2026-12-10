@@ -27,12 +27,16 @@ export class ErrorBoundary extends Component<
   render() {
     if (!this.state.hasError) return this.props.children
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#F7FBFF] p-6 text-center">
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-main-faint p-6 text-center">
         <p className="text-lg font-bold text-black">Щось пішло не так</p>
+        <p className="max-w-sm text-sm text-muted-strong">
+          Сторінка зламалася через помилку в застосунку. Оновіть її: дані, які
+          ви вже зберегли, нікуди не зникли.
+        </p>
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="cursor-pointer rounded-lg bg-main px-4 py-2 text-sm font-medium text-white"
+          className="mt-1 h-10 cursor-pointer rounded-full bg-main px-5 text-sm font-medium text-black transition-colors hover:bg-main-hover"
         >
           Оновити сторінку
         </button>

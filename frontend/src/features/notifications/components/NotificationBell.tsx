@@ -86,12 +86,12 @@ export const NotificationBell = () => {
           .filter(Boolean)
           .join('. ')}
         aria-expanded={isOpen}
-        className="relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-[5px] border border-main bg-[#DCECFF] transition-transform hover:scale-105 active:scale-95 sm:size-10"
+        className="relative flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-main-light transition-colors hover:bg-main-light-hover"
       >
         <img src={bellIcon} alt="" width={22} height={22} />
         {/* Лічильник ховаємо, коли непрочитаних немає (критерій приймання) */}
         {unreadCount > 0 ? (
-          <span className="absolute -top-2 -right-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#E14848] px-1 text-[11px] leading-none font-medium text-white">
+          <span className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white bg-danger-strong px-1 text-[11px] leading-none font-medium text-white">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         ) : (
@@ -99,7 +99,7 @@ export const NotificationBell = () => {
           elsewhere.length > 0 && (
             <span
               aria-hidden="true"
-              className="absolute -top-1 -right-1 size-2.5 rounded-full border border-white bg-main"
+              className="absolute top-0 right-0 size-2.5 rounded-full border border-white bg-main"
             />
           )
         )}

@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/api-client'
+import type { ExperienceLevel } from '@/types/project'
 
 export type Gender = 'prefer_not_to_say' | 'female' | 'male'
 
@@ -22,7 +23,51 @@ export interface VolunteerProfile {
   city_id: number
   bio: string | null
   platform_role: 'user' | 'admin'
+  /** Згода батьків, дана під час реєстрації: без неї бекенд не прийме вік до 18 */
+  parental_consent: boolean
   city: ProfileCity | null
+  /** Сума підтверджених годин (Decimal рядком, напр. "52.50"), R-26 */
+  confirmed_hours: string
+  /** Рівень досвіду за сумою годин (R-27) */
+  experience_level: ExperienceLevel
+  /** Наступний рівень; `null` на найвищому */
+  next_level: ExperienceLevel | null
+  /** Скільки годин бракує до наступного рівня; `null` на найвищому */
+  hours_to_next_level: string | null
+}
+
+/** Рядок історії участі (MyAttendanceRead): години за проєкт; 0 — не прийшов */
+export interface MyAttendance {
+  id: number
+  hours: string
+  confirmed_at: string
+  updated_at: string
+  project: { id: number; organization_id: number; title: string }
+  /** Чи залишив волонтер відгук про проєкт за цю участь */
+  has_project_feedback: boolean
+}
+
+/** GET /api/users/me/hours (MyHoursRead): баланс, рівень і сторінка історії */
+export interface MyHours {
+  confirmed_hours: string
+  experience_level: ExperienceLevel
+  next_level: ExperienceLevel | null
+  hours_to_next_level: string | null
+  total: number
+  items: MyAttendance[]
+}
+
+/**
+ * Участь волонтера в одному проєкті (з тієї самої історії, відфільтрованої на бекенді):
+ * сторінці проєкту так видно, чи можна залишити відгук; `null` — участь ще не підтверджено
+ */
+export const fetchMyProjectAttendance = async (
+  projectId: number,
+): Promise<MyAttendance | null> => {
+  const { data } = await apiClient.get<MyHours>('/users/me/hours', {
+    params: { project_id: projectId, limit: 1 },
+  })
+  return data.items[0] ?? null
 }
 
 /**
@@ -51,4 +96,48 @@ export const updateMyProfile = async (
 ): Promise<VolunteerProfile> => {
   const response = await apiClient.patch<VolunteerProfile>('/users/me', data)
   return response.data
+}
+
+/** Елемент GET /api/users/me/projects (MyProjectRead) */
+export interface MyProject {
+  project: {
+    id: number
+    title: string
+    status: 'draft' | 'published' | 'completed' | 'cancelled'
+    is_online: boolean
+    city_id: number | null
+    starts_at: string | null
+    ends_at: string | null
+    /** Дні події за київським часом (YYYY-MM-DD) */
+    starts_on: string | null
+    ends_on: string | null
+    organization: { id: number; name: string }
+  }
+  /** Нараховані години (Decimal рядком); `null`, доки організатор не підтвердив участь */
+  hours: string | null
+  /** Запис участі, за яким залишають відгук про проєкт; `null`, як і hours */
+  attendance_id: number | null
+  /** Чи залишив волонтер відгук про проєкт за цю участь */
+  has_project_feedback: boolean
+}
+
+/** Скільки завершених проєктів показувати за раз */
+export const MY_PROJECTS_PAGE_SIZE = 10
+
+/**
+ * Завершені проєкти волонтера: подія скінчилася, а заявку схвалено чи участь уже
+ * підтверджено (зокрема неявка з hours "0.00"), разом зі станом відгуку про проєкт.
+ * Загальної кількості бекенд не віддає, тож беремо на одну більше, щоб знати, чи є
+ * що довантажити.
+ */
+export const fetchMyCompletedProjects = async (
+  offset: number,
+): Promise<{ items: MyProject[]; hasMore: boolean }> => {
+  const { data } = await apiClient.get<MyProject[]>('/users/me/projects', {
+    params: { status: 'completed', limit: MY_PROJECTS_PAGE_SIZE + 1, offset },
+  })
+  return {
+    items: data.slice(0, MY_PROJECTS_PAGE_SIZE),
+    hasMore: data.length > MY_PROJECTS_PAGE_SIZE,
+  }
 }

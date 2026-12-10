@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { inputClass } from '@/components/ui/formStyles'
 import { CityCombobox } from '@/features/cities/components/CityCombobox'
 import { useCities } from '@/features/cities/hooks'
@@ -10,9 +11,35 @@ import {
   ORGANIZATIONS_PAGE_SIZE,
   useOrganizations,
 } from '@/features/organizations/hooks'
+import { useDebounce } from '@/hooks/useDebounce'
+import {
+  useFiltersRemountKey,
+  useWriteFiltersToUrl,
+} from '@/hooks/useFiltersRemountKey'
+import { SEARCH_MAX_LENGTH } from '@/lib/search'
 
+/**
+ * Пошук каталог дописує в адресу (/organizations?q=…): так на нього веде сторінка
+ * результатів пошуку, а «Назад» зі сторінки організації повертає той самий запит.
+ */
 export const OrganizationsCatalogPage = () => {
+  const catalogKey = useFiltersRemountKey()
+  return <OrganizationsCatalog key={catalogKey} />
+}
+
+const OrganizationsCatalog = () => {
+  const [searchParams] = useSearchParams()
+  const [searchInput, setSearchInput] = useState(() =>
+    (searchParams.get('q') ?? '').slice(0, SEARCH_MAX_LENGTH),
+  )
   const [cityId, setCityId] = useState<number | null>(null)
+
+  // Запит до бекенду — лише після паузи в наборі, а не на кожну літеру
+  const query = useDebounce(searchInput.trim(), 400)
+  const filtersSearch = query
+    ? new URLSearchParams({ q: query }).toString()
+    : ''
+  useWriteFiltersToUrl(filtersSearch)
 
   const { cities, isLoading: isCitiesLoading, error: citiesError } = useCities()
   const {
@@ -23,7 +50,8 @@ export const OrganizationsCatalogPage = () => {
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,
-  } = useOrganizations(cityId)
+    isPlaceholderData,
+  } = useOrganizations({ cityId, search: query })
 
   const organizations = data?.items ?? []
 
@@ -36,9 +64,15 @@ export const OrganizationsCatalogPage = () => {
   const handleCityChange = (value: number | '') =>
     setCityId(value === '' ? null : value)
 
-  const resetFilter = () => setCityId(null)
+  const hasFilters = searchInput.trim() !== '' || cityId !== null
+
+  const resetFilters = () => {
+    setSearchInput('')
+    setCityId(null)
+  }
 
   const selectedCityName = cityId !== null ? cityNames.get(cityId) : undefined
+  const inCity = selectedCityName ? ` у місті ${selectedCityName}` : ''
 
   return (
     <div
@@ -49,9 +83,26 @@ export const OrganizationsCatalogPage = () => {
         Організації
       </h1>
 
-      <div className="mb-5 flex flex-wrap items-center gap-3">
+      {/* Пошук і місто ділять ширину навпіл, як у каталозі проєктів */}
+      <div
+        className={`mb-5 grid grid-cols-1 items-start gap-3 ${
+          hasFilters ? 'sm:grid-cols-[1fr_1fr_auto]' : 'sm:grid-cols-2'
+        }`}
+      >
+        <label className="block w-full">
+          <span className="sr-only">Пошук організацій</span>
+          <input
+            type="search"
+            data-testid="organization-search"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            maxLength={SEARCH_MAX_LENGTH}
+            placeholder="Пошук за назвою чи описом"
+            className={inputClass('md')}
+          />
+        </label>
         {/* label охоплює поле combobox, тож читач екрана чує «Місто» */}
-        <label className="block w-full sm:max-w-xs" data-testid="city-filter">
+        <label className="block w-full" data-testid="city-filter">
           <span className="sr-only">Місто</span>
           <CityCombobox
             cities={cities}
@@ -62,17 +113,19 @@ export const OrganizationsCatalogPage = () => {
             inputClassName={inputClass('md')}
           />
         </label>
-        {cityId !== null && (
+        {hasFilters && (
           <button
             type="button"
-            onClick={resetFilter}
-            className="cursor-pointer rounded-[5px] bg-[#DCECFF] px-3 py-1.5 text-xs text-black hover:bg-main"
+            onClick={resetFilters}
+            className="cursor-pointer justify-self-start rounded-[5px] bg-main-light px-3 py-1.5 text-xs whitespace-nowrap text-black hover:bg-main sm:mt-1"
           >
-            ✕ Скинути фільтр
+            ✕ Скинути фільтри
           </button>
         )}
         {citiesError && (
-          <span className="text-xs text-red-600">{citiesError}</span>
+          <span className="text-xs text-danger-strong sm:col-span-3">
+            {citiesError}
+          </span>
         )}
       </div>
 
@@ -98,29 +151,37 @@ export const OrganizationsCatalogPage = () => {
       ) : !isLoading && organizations.length === 0 ? (
         <div
           data-testid="empty-state"
-          className="rounded-[5px] border border-main bg-[#DCECFF] p-10 text-center"
+          className="rounded-[5px] border border-main bg-main-light p-10 text-center"
         >
           <p className="mb-1 text-base font-bold text-black">
             Організацій не знайдено
           </p>
           <p className="mb-4 text-sm text-black/70">
-            {selectedCityName
-              ? `У місті ${selectedCityName} поки немає підтверджених організацій.`
-              : 'У каталозі поки немає підтверджених організацій.'}
+            {query
+              ? `За запитом «${query}»${inCity} нічого не знайшлося. Спробуйте інше слово.`
+              : selectedCityName
+                ? `У місті ${selectedCityName} поки немає підтверджених організацій.`
+                : 'У каталозі поки немає підтверджених організацій.'}
           </p>
-          {cityId !== null && (
+          {hasFilters && (
             <button
               type="button"
-              onClick={resetFilter}
+              onClick={resetFilters}
               className="cursor-pointer rounded-[5px] bg-info px-4 py-2 text-sm text-black hover:opacity-90"
             >
-              Показати всі міста
+              Показати всі організації
             </button>
           )}
         </div>
       ) : (
         <>
-          <ul className="grid grid-cols-2 gap-4 md:grid-cols-3">
+          {/* Поки йде запит за новими фільтрами, попередні картки притлумлені */}
+          <ul
+            aria-busy={isPlaceholderData}
+            className={`grid grid-cols-2 gap-4 transition-opacity md:grid-cols-3 ${
+              isPlaceholderData ? 'opacity-50' : ''
+            }`}
+          >
             {isLoading
               ? Array.from({ length: ORGANIZATIONS_PAGE_SIZE }, (_, i) => (
                   <li key={i}>

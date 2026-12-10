@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import errors, storage
+from app.db import search_filter
 from app.models import (
     AdminActionEnum,
     Attendance,
@@ -30,7 +31,6 @@ from app.services.admin import get_organization_request, lock_organization
 from app.services.admin_actions import log_organization_action, log_project_action
 from app.services.organizations import owner_ids, permitted_member_ids
 from app.services.project_join_requests import lock_project
-from app.services.projects import _escape_like
 
 # Кінець сповіщення про рішення, яке організація може оскаржити
 _QUESTIONS = f"Питання: {SUPPORT_EMAIL}."
@@ -131,8 +131,8 @@ async def list_projects(
         filters.append(Project.has_current_status(status))
     if organization_id is not None:
         filters.append(Project.organization_id == organization_id)
-    if search and search.strip():
-        filters.append(Project.title.ilike(f"%{_escape_like(search.strip())}%"))
+    if (matches := search_filter(search, Project.title)) is not None:
+        filters.append(matches)
     total = await db_session.scalar(select(func.count()).select_from(Project).where(*filters))
     projects = await db_session.scalars(
         select(Project)
@@ -178,7 +178,7 @@ async def hide_project(
     """published → hidden: проєкт зникає з публічних місць, а організація не може його
     змінювати, доки адміністратор не поверне його."""
     project = await _lock_project(db_session, project_id)
-    if project.status != ProjectStatusEnum.published:
+    if not project.is_hideable:
         raise errors.project_not_hideable()
 
     project.status = ProjectStatusEnum.hidden

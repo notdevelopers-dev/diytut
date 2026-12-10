@@ -1,25 +1,30 @@
-"""Верифікація організації: сайт і соцмережі, відмова й повторна подача (задача 509)."""
+"""Верифікація організації: сайт і соцмережі, відмова, повторна подача (задача 509) і
+видалення відхиленої організації (issue #130)."""
 
 from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app import auth
 from app.models import (
+    AdminAction,
     City,
     Notification,
     NotificationTypeEnum,
     Organization,
+    OrganizationMember,
+    OrganizationRole,
     OrgMemberRoleEnum,
     OrgStatusEnum,
+    Project,
     RoleEnum,
     User,
 )
 from app.notifications import SUPPORT_EMAIL
 from app.schemas.organizations import email_domain_matches_website
-from tests.conftest import add_org_member
+from tests.conftest import add_org_member, error_type
 
 
 @pytest.fixture
@@ -105,6 +110,10 @@ def update(client: TestClient, organization_id: int, **changes):
 
 def resubmit(client: TestClient, organization_id: int):
     return client.post(f"/api/organizations/{organization_id}/resubmit")
+
+
+def delete_organization(client: TestClient, organization_id: int):
+    return client.delete(f"/api/organizations/{organization_id}")
 
 
 def set_status(db, organization_id: int, new_status: OrgStatusEnum, comment: str | None = None):
@@ -400,6 +409,164 @@ def test_resubmit_requires_sign_in(client: TestClient, organization_id: int) -> 
     client.cookies.clear()
 
     assert resubmit(client, organization_id).status_code == 401
+
+
+# --- Видалення відхиленої організації ---
+
+
+def rows_of(db, organization_id: int) -> dict[str, int]:
+    """Скільки рядків організації лишилося в кожній таблиці."""
+
+    async def count(session) -> dict[str, int]:
+        tables = {
+            "organizations": (Organization, Organization.id),
+            "members": (OrganizationMember, OrganizationMember.organization_id),
+            "roles": (OrganizationRole, OrganizationRole.organization_id),
+            "projects": (Project, Project.organization_id),
+            "notifications": (Notification, Notification.audience_organization_id),
+        }
+        return {
+            name: await session.scalar(
+                select(func.count()).select_from(model).where(column == organization_id)
+            )
+            for name, (model, column) in tables.items()
+        }
+
+    return db(count)
+
+
+def test_owner_deletes_rejected_organization(
+    client: TestClient, db, make_user, owner_id: int, organization_id: int
+) -> None:
+    admin_id = make_user(RoleEnum.admin)
+    sign_in(client, admin_id)
+    review = client.post(
+        f"/api/admin/organizations/{organization_id}/review",
+        json={"decision": "rejected", "comment": "Не волонтерська організація"},
+    )
+    assert review.status_code == 200
+    sign_in(client, owner_id)
+    # Чернетку несхвалена організація створити може, опублікувати — ні
+    draft = client.post(
+        "/api/projects",
+        json={"title": "Толока", "status": "draft", "organization_id": organization_id},
+    )
+    assert draft.status_code == 201
+    assert rows_of(db, organization_id) == {
+        "organizations": 1,
+        "members": 1,
+        "roles": 3,
+        "projects": 1,
+        "notifications": 1,
+    }
+
+    response = delete_organization(client, organization_id)
+
+    assert response.status_code == 204
+    assert rows_of(db, organization_id) == {
+        "organizations": 0,
+        "members": 0,
+        "roles": 0,
+        "projects": 0,
+        "notifications": 0,
+    }
+    assert client.get("/api/organizations/me").status_code == 404
+    assert client.get("/api/users/me/organizations").json() == []
+
+    # Журнал адміністратора лишається: рішення читається за назвою організації
+    async def log(session) -> list[tuple[int | None, str]]:
+        rows = await session.execute(
+            select(AdminAction.organization_id, AdminAction.object_name).where(
+                AdminAction.admin_id == admin_id
+            )
+        )
+        return [tuple(row) for row in rows]
+
+    assert db(log) == [(None, "Добрі справи")]
+
+
+def test_deleted_organization_frees_edrpou(
+    client: TestClient, db, form: dict, organization_id: int
+) -> None:
+    set_status(db, organization_id, OrgStatusEnum.rejected, "Причина")
+    assert delete_organization(client, organization_id).status_code == 204
+
+    assert create(client, form).status_code == 201
+
+
+def test_delete_leaves_owners_other_organizations(
+    client: TestClient, db, form: dict, organization_id: int
+) -> None:
+    other = create(client, form, name="Інші справи", edrpou=None)
+    assert other.status_code == 201
+    other_id = other.json()["id"]
+    set_status(db, other_id, OrgStatusEnum.approved)
+    draft = client.post(
+        "/api/projects",
+        json={"title": "Толока", "status": "draft", "organization_id": other_id},
+    )
+    assert draft.status_code == 201
+    before = rows_of(db, other_id)
+    set_status(db, organization_id, OrgStatusEnum.rejected, "Причина")
+
+    assert delete_organization(client, organization_id).status_code == 204
+
+    assert rows_of(db, other_id) == before
+    mine = client.get("/api/users/me/organizations").json()
+    assert [organization["id"] for organization in mine] == [other_id]
+
+
+@pytest.mark.parametrize(
+    "org_status", [OrgStatusEnum.pending, OrgStatusEnum.approved, OrgStatusEnum.blocked]
+)
+def test_only_rejected_organization_can_be_deleted(
+    client: TestClient, db, organization_id: int, org_status
+) -> None:
+    set_status(db, organization_id, org_status)
+
+    response = delete_organization(client, organization_id)
+
+    assert response.status_code == 409
+    assert error_type(response) == "organization_not_rejected"
+    assert rows_of(db, organization_id)["organizations"] == 1
+
+
+@pytest.mark.parametrize("role", [OrgMemberRoleEnum.admin, OrgMemberRoleEnum.member])
+def test_only_owner_can_delete(
+    client: TestClient, db, make_user, organization_id: int, role
+) -> None:
+    set_status(db, organization_id, OrgStatusEnum.rejected, "Причина")
+    member_id = make_user()
+
+    async def add(session) -> None:
+        await add_org_member(session, organization_id, member_id, role)
+
+    db(add)
+    sign_in(client, member_id)
+
+    response = delete_organization(client, organization_id)
+
+    assert response.status_code == 403
+    assert error_type(response) == "not_organization_owner"
+    assert rows_of(db, organization_id)["organizations"] == 1
+
+
+def test_stranger_gets_404_on_delete(
+    client: TestClient, db, make_user, organization_id: int
+) -> None:
+    set_status(db, organization_id, OrgStatusEnum.rejected, "Причина")
+    sign_in(client, make_user())
+
+    assert delete_organization(client, organization_id).status_code == 404
+    assert delete_organization(client, 999_999_999).status_code == 404
+    assert rows_of(db, organization_id)["organizations"] == 1
+
+
+def test_delete_requires_sign_in(client: TestClient, db, organization_id: int) -> None:
+    set_status(db, organization_id, OrgStatusEnum.rejected, "Причина")
+    client.cookies.clear()
+
+    assert delete_organization(client, organization_id).status_code == 401
 
 
 # --- Сповіщення ---

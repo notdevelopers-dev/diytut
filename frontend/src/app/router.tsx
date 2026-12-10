@@ -15,17 +15,22 @@ import {
   OrganizationDashboardPage,
   OrganizationsCatalogPage,
   OrganizationViewPage,
+  OrganizationRolesPage,
+  ProjectAttendancesPage,
   ProjectJoinRequestsPage,
 } from '@/features/organizations'
 import {
   CreateProjectPage,
+  EditProjectPage,
   MyApplicationsPage,
   ProjectsCatalogPage,
   ProjectViewPage,
 } from '@/features/projects'
 import { NotificationsPage } from '@/features/notifications'
+import { SearchPage } from '@/features/search'
 import { StaticPage } from '@/features/static-pages'
 import { ProfilePage } from '@/features/users'
+import { VolunteerCardPage } from '@/features/volunteers'
 import { STATIC_PAGES } from '@/content/staticPages'
 
 /**
@@ -69,10 +74,27 @@ export const AppRoutes = () => (
       />
       {/* Заявки на проєкт (SCRUM-164); сюди ведуть і сповіщення (notifications/paths.ts) */}
       <Route
+        path="/organization/roles"
+        element={
+          <OrgRoute>
+            <OrganizationRolesPage />
+          </OrgRoute>
+        }
+      />
+      <Route
         path="/organization/projects/:id/join-requests"
         element={
           <OrgRoute>
             <ProjectJoinRequestsPage />
+          </OrgRoute>
+        }
+      />
+      {/* Підтвердження участі й години (SCRUM-162); сюди ведуть і сповіщення */}
+      <Route
+        path="/organization/projects/:id/attendances"
+        element={
+          <OrgRoute>
+            <ProjectAttendancesPage />
           </OrgRoute>
         }
       />
@@ -81,11 +103,22 @@ export const AppRoutes = () => (
       <Route path="/organizations/:id" element={<OrganizationViewPage />} />
       <Route path="/projects" element={<ProjectsCatalogPage />} />
       <Route path="/projects/:id" element={<ProjectViewPage />} />
+      <Route path="/search" element={<SearchPage />} />
       <Route
         path="/organization/projects/create"
         element={
           <ProtectedRoute>
             <CreateProjectPage />
+          </ProtectedRoute>
+        }
+      />
+      {/* Редагування чернетки з публікацією (SCRUM-160), опублікованого проєкту й його
+          скасування (SCRUM-161) */}
+      <Route
+        path="/organization/projects/:id/edit"
+        element={
+          <ProtectedRoute>
+            <EditProjectPage />
           </ProtectedRoute>
         }
       />
@@ -110,6 +143,14 @@ export const AppRoutes = () => (
         element={
           <ProtectedRoute>
             <MyApplicationsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/volunteers/:id"
+        element={
+          <ProtectedRoute>
+            <VolunteerCardPage />
           </ProtectedRoute>
         }
       />

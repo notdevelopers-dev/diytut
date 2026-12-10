@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Depends, Path, Query, status
 
 from app.auth import CurrentUserId
-from app.db import DbSessionDep
+from app.db import DbSessionDep, SearchQuery
 from app.models import OrgStatusEnum, ProjectStatusEnum
 from app.schemas.admin import (
     AdminActionPage,
@@ -47,7 +47,7 @@ router = APIRouter(dependencies=[Depends(get_current_admin_id)])
 async def list_organization_requests(
     db_session: DbSessionDep,
     status: OrgStatusEnum | None = None,
-    search: Annotated[str | None, Query(max_length=200)] = None,
+    search: SearchQuery = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> OrganizationRequestPage:
@@ -109,7 +109,7 @@ async def list_projects(
     db_session: DbSessionDep,
     status: ProjectStatusEnum | None = None,
     organization_id: Annotated[int | None, Query(gt=0, le=MAX_BIGINT)] = None,
-    search: Annotated[str | None, Query(max_length=200)] = None,
+    search: SearchQuery = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> AdminProjectPage:
