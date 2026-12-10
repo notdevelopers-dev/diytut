@@ -295,16 +295,15 @@ export const ProjectViewPage = () => {
           )}
         </div>
 
-        {/* Обкладинка 2:1, як на картці й у рамці під час завантаження, тож фото видно
-            повністю. На десктопі комірка розтягується на висоту ряду (її задають бічні
-            колонки), а обкладинка в ній — найбільша рамка 2:1, що вміщується і за шириною,
-            і за висотою (100cqw і 200cqh комірки-контейнера), по центру. Розтягнути її на
-            всю висоту ряду не можна: у вузькій колонці пропорції зламалися б і object-cover
-            зрізав би краї кадру */}
-        <div className="md:flex md:min-h-[180px] md:items-center md:justify-center md:self-stretch md:[container-type:size]">
+        {/* Обкладинка рівно 2:1, як на картці й у рамці під час завантаження, тож фото
+            видно повністю. На десктопі комірка заввишки з ряд (висоту задають бічні
+            колонки), а обкладинка — найбільша 2:1, що в неї вміщається: за невисокого
+            ряду вона заввишки з нього й по центру, за високого — на всю ширину колонки,
+            верхом на рівні назви. Розмір — з одиниць контейнера (cqw, cqh) */}
+        <div className="relative md:min-h-[180px] md:self-stretch md:[container-type:size]">
           <ProjectCover
             url={project.cover_url}
-            className="aspect-[2/1] md:w-[min(100cqw,200cqh)]"
+            className="aspect-[2/1] w-full md:absolute md:top-0 md:left-1/2 md:w-[min(100cqw,200cqh)] md:-translate-x-1/2"
             iconSize={75}
           />
         </div>
@@ -405,7 +404,7 @@ export const ProjectViewPage = () => {
       {organization && (
         <section
           aria-label="Контакти"
-          className="flex flex-col gap-2 rounded-[12px] border border-[#DCECFF] bg-white px-4 py-3 sm:flex-row sm:items-center sm:gap-3 md:max-w-[673px]"
+          className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3"
         >
           <h2 className="text-sm font-medium text-black sm:mr-2">
             Контакти організації
