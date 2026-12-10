@@ -1,3 +1,5 @@
+import type { OrganizationFormField } from '@/features/organizations/organizationForm'
+
 /**
  * Класи й id полів форми створення організації за макетом Figma: білі поля з блакитною
  * рамкою, жирний підпис над полем, «Необов'язково» праворуч, підказка чи помилка під полем
@@ -42,3 +44,23 @@ export const fieldDescribedBy = (
 export const WEBSITE_FIELD_ID = 'organization-website'
 export const socialLinkFieldId = (index: number) =>
   `organization-social-${index}`
+
+/** id полів форми за назвами полів запиту */
+export const ORGANIZATION_FIELD_IDS: Record<
+  Exclude<OrganizationFormField, 'social_links'>,
+  string
+> = {
+  name: 'organization-name',
+  city_id: 'organization-city',
+  email: 'organization-email',
+  phone: 'organization-phone',
+  edrpou: 'organization-edrpou',
+  description: 'organization-description',
+  website: WEBSITE_FIELD_ID,
+}
+
+/** id поля з помилкою; для соцмереж — поле посилання з номером linkIndex */
+export const fieldElementId = (field: OrganizationFormField, linkIndex = 0) =>
+  field === 'social_links'
+    ? socialLinkFieldId(linkIndex)
+    : ORGANIZATION_FIELD_IDS[field]

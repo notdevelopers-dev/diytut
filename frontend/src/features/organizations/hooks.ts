@@ -196,25 +196,43 @@ export const useSaveOrganizationDraft = () => {
 
 /**
  * Чернетки вже немає (подали чи видалили, зокрема в іншій вкладці): прибираємо її з кешу,
- * щоб посилання на неї показало «Чернетку не знайдено», а не форму зі старими даними.
- * Викликати після переходу з її адреси: інакше відкрита форма перечитала б її й отримала 404
+ * щоб посилання на неї показало «Чернетку не знайдено», а не форму зі старими даними. Поки
+ * форма ще показує цю чернетку, лише чекаємо: прибрати її з-під відкритої форми означало б
+ * перечитати її й отримати 404. Тож запис зникає, щойно форма від нього відпишеться
  */
 export const useForgetOrganizationDraft = () => {
   const queryClient = useQueryClient()
   return (draftId: number) => {
-    queryClient.removeQueries({
+    void queryClient.invalidateQueries({ queryKey: organizationDraftListKey })
+    const queryCache = queryClient.getQueryCache()
+    const query = queryCache.find({
       queryKey: organizationDraftKey(draftId),
       exact: true,
     })
-    void queryClient.invalidateQueries({ queryKey: organizationDraftListKey })
+    if (!query) return
+    if (query.getObserversCount() === 0) {
+      queryCache.remove(query)
+      return
+    }
+    const unsubscribe = queryCache.subscribe((event) => {
+      if (
+        event.query === query &&
+        event.type === 'observerRemoved' &&
+        query.getObserversCount() === 0
+      ) {
+        unsubscribe()
+        queryCache.remove(query)
+      }
+    })
   }
 }
 
 /**
- * Після подачі чи видалення чернетки користувач іде з форми: `onDone` (перехід) виконується
- * до оновлення даних. Інакше відкрита чернетка перечиталася б, отримала 404 і форма на мить
- * показала б «Чернетку не знайдено». Решту даних організацій лише позначаємо застарілими;
- * членства, чернетки й /auth/me оновлюємо одразу — нова організація має з'явитися в меню
+ * Після подачі чи видалення чернетки користувач іде з форми. Спершу оновлюємо членства й
+ * /auth/me: інакше профіль на мить показав би режим волонтера чи іншу організацію, поки нова
+ * не з'явиться в списку. Решту даних організацій лише позначаємо застарілими: відкрита у
+ * формі чернетка не перечитується (вона дала б 404). Потім `onDone` (перехід) і лише після
+ * нього чернетка зникає з кешу — щоб форма не встигла запросити її знову
  */
 const useLeaveDraftMutation = <TResult>(
   mutationFn: (draftId: number) => Promise<TResult>,
@@ -225,17 +243,16 @@ const useLeaveDraftMutation = <TResult>(
   return useMutation({
     mutationFn,
     onSuccess: async (result, draftId) => {
+      await queryClient.invalidateQueries({
+        queryKey: ['organizations'],
+        refetchType: 'none',
+      })
+      await Promise.all([
+        queryClient.refetchQueries({ queryKey: MY_ORGANIZATIONS_QUERY_KEY }),
+        queryClient.refetchQueries({ queryKey: AUTH_ME_QUERY_KEY }),
+      ])
       onDone(result)
       forgetDraft(draftId)
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: ['organizations'],
-          refetchType: 'none',
-        }),
-        queryClient.invalidateQueries({ queryKey: MY_ORGANIZATIONS_QUERY_KEY }),
-        queryClient.invalidateQueries({ queryKey: organizationDraftListKey }),
-        queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY }),
-      ])
     },
   })
 }

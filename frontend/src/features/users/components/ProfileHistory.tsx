@@ -9,11 +9,11 @@ import {
   Chip,
   chipClass,
 } from '@/components/ui'
+import { OrganizationDraftItem } from '@/features/organizations/components/OrganizationDraftItem'
 import {
   useMyOrganizations,
   useOrganizationDrafts,
 } from '@/features/organizations/hooks'
-import { formatDraftSavedAt } from '@/features/organizations/organizationForm'
 import {
   getOrgRoleLabel,
   getOrgStatusLabel,
@@ -86,17 +86,7 @@ export const MyOrganizationsBlock = () => {
               data-testid="my-organization-draft"
               className="flex items-center gap-3 py-2.5"
             >
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <Link
-                  to={`/organization/create?draft=${draft.id}`}
-                  className="font-medium break-words text-black no-underline hover:text-main hover:underline"
-                >
-                  {draft.name}
-                </Link>
-                <span className="text-xs text-muted-strong">
-                  Збережено {formatDraftSavedAt(draft.updated_at)}
-                </span>
-              </div>
+              <OrganizationDraftItem draft={draft} />
               <Chip tone="muted">Чернетка</Chip>
             </li>
           ))}
@@ -110,7 +100,9 @@ export const MyOrganizationsBlock = () => {
           isRetrying={draftsQuery.isFetching}
         />
       )}
-      {isLoading ? (
+      {/* Поки не прийшли обидва списки — заготовка: інакше картка на мить лишилася б
+          порожньою (чи без чернеток угорі), перш ніж стати рядком «Ви ще не входите…» */}
+      {isLoading || draftsQuery.isLoading ? (
         <ListSkeleton />
       ) : !data ? (
         // Велика помилка — лише без даних: невдале фонове перечитування не ховає списку

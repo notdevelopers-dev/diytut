@@ -189,3 +189,7 @@ const savedAtFormat = new Intl.DateTimeFormat('uk-UA', {
 /** «9 грудня о 14:32» за київським часом */
 export const formatDraftSavedAt = (iso: string) =>
   savedAtFormat.format(new Date(iso))
+
+/** Адреса форми зі збереженою чернеткою */
+export const organizationDraftPath = (draftId: number) =>
+  `/organization/create?draft=${draftId}`
