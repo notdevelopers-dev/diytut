@@ -9,7 +9,7 @@
 from datetime import UTC, date, datetime, timedelta
 
 from fastapi.testclient import TestClient
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from app import auth
 from app.models import City, Project, RoleEnum, User
@@ -60,24 +60,23 @@ def notification_types(client: TestClient, user_id: int) -> list[str]:
 
 
 def test_mvp_path(client: TestClient, db, google_returns) -> None:
-    async def create_city_and_admin(session) -> tuple[int, int]:
-        city = City(name="Київ", region="Київ")
-        session.add(city)
-        await session.flush()
+    async def find_city_and_create_admin(session) -> tuple[int, int]:
+        # Міста заливає міграція
+        city_id = await session.scalar(select(City.id).where(City.name == "Київ"))
         admin = User(
             email="admin@example.com",
             first_name="Марина",
             last_name="Адміністраторка",
             phone="+380671234500",
             birth_date=date(1990, 1, 1),
-            city_id=city.id,
+            city_id=city_id,
             platform_role=RoleEnum.admin,
         )
         session.add(admin)
         await session.flush()
-        return city.id, admin.id
+        return city_id, admin.id
 
-    city_id, admin_id = db(create_city_and_admin)
+    city_id, admin_id = db(find_city_and_create_admin)
 
     # 1. Реєстрація організатора й волонтера
     organizer_id = register(
