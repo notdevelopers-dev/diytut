@@ -11,6 +11,7 @@ from app.routers import (
     health,
     join_requests,
     notifications,
+    organization_invitations,
     organization_members,
     organization_roles,
     organizations,
@@ -34,6 +35,12 @@ api_router.include_router(
 )
 api_router.include_router(
     organization_members.router, prefix="/organizations", tags=["organizations"]
+)
+api_router.include_router(
+    organization_invitations.router, prefix="/organizations", tags=["invitations"]
+)
+api_router.include_router(
+    organization_invitations.answers_router, prefix="/invitations", tags=["invitations"]
 )
 api_router.include_router(join_requests.router, prefix="/join-requests", tags=["join-requests"])
 api_router.include_router(projects.router, prefix="/projects", tags=["projects"])

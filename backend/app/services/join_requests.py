@@ -23,6 +23,10 @@ from app.models import (
 from app.notifications import create_notification, delete_organization_notifications
 from app.schemas.join_requests import JoinRequestCreate, JoinRequestReview
 from app.services import project_join_requests
+from app.services.organization_invitations import (
+    close_pending_invitations,
+    has_pending_invitation,
+)
 from app.services.organization_roles import get_assignable_role
 from app.services.organizations import (
     get_approved_organization,
@@ -90,6 +94,9 @@ async def create_join_request(
 
     if await _has_pending_request(db_session, user_id, organization.id):
         raise errors.join_request_already_pending()
+    # Організація вже кличе користувача: досить прийняти запрошення
+    if await has_pending_invitation(db_session, user_id, organization.id):
+        raise errors.invitation_pending()
 
     join_request = JoinRequest(
         user_id=user_id,
@@ -244,6 +251,8 @@ async def _accept_into_organization(
     # Новий учасник починає з порожнього кабінету: сповіщення з попереднього членства (зокрема
     # залишені міграцією чи створені паралельно з виходом) не повертаються знову непрочитаними
     await delete_organization_notifications(db_session, join_request.user_id, organization_id)
+    # Запрошення, що могло з'явитися паралельно з заявкою, уже нема чого приймати
+    await close_pending_invitations(db_session, join_request.user_id, organization_id)
 
 
 async def _check_project_decision(

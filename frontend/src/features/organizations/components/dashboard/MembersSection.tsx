@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import circlePlusIcon from '@/assets/icons/organization/circle-plus.svg'
 import facePlusIcon from '@/assets/icons/organization/face-plus.svg'
 import { ConfirmDialog } from '@/components/ui'
 import { useAuth } from '@/features/auth/hooks'
@@ -11,6 +10,7 @@ import {
   useOrganizationMembers,
   useOrganizationRoles,
   useRemoveOrganizationMember,
+  useTransferOwnership,
 } from '@/features/organizations/hooks'
 import {
   formatPermissionList,
@@ -26,7 +26,8 @@ import type { OrganizationMember } from '@/types/organization'
 import { hasOrgPermission } from '@/types/organization'
 import { MemberActionsMenu } from './MemberActionsMenu'
 import type { MemberAction } from './MemberActionsMenu'
-import { InfoPill, SearchField, SectionTitle, SoonButton } from './shared'
+import { InvitationsPanel } from './InvitationsPanel'
+import { InfoPill, SearchField, SectionTitle } from './shared'
 import { UserAvatar } from '@/components/ui/UserAvatar'
 
 const memberName = (member: OrganizationMember) =>
@@ -37,6 +38,7 @@ type Notice = { tone: 'success' | 'error'; text: string }
 type Dialog =
   | { kind: 'role'; member: OrganizationMember }
   | { kind: 'remove'; member: OrganizationMember }
+  | { kind: 'transfer'; member: OrganizationMember }
   | { kind: 'leave' }
 
 const joinedDate = new Intl.DateTimeFormat('uk-UA', {
@@ -163,6 +165,7 @@ export const MembersSection = ({
   const { data: roles } = useOrganizationRoles(organizationId)
   const assignRole = useAssignMemberRole(organizationId ?? 0)
   const removeMember = useRemoveOrganizationMember(organizationId ?? 0)
+  const transferOwnership = useTransferOwnership(organizationId ?? 0)
   const hasOtherOrganizations = organizations.some(
     (org) => org.id !== organizationId,
   )
@@ -179,11 +182,18 @@ export const MembersSection = ({
   const isBlocked = membership?.status === 'blocked'
   const canAssign = hasOrgPermission(membership, 'assign_roles')
   const canRemove = hasOrgPermission(membership, 'manage_members')
+  const amOwner = membership?.role === 'owner'
   const assignableRoles = (roles ?? []).filter(
     (role) =>
       !isOwnerRole(role) &&
       isWithinPermissions(role.permissions, myPermissions),
   )
+  // Запрошення з такою роллю відкликати не можна, як і видалити такого учасника. Поки ролі
+  // не завантажено, кнопку не вимикаємо: перевіряє й бекенд
+  const isRoleAboveMe = (roleId: number) => {
+    const role = roles?.find((r) => r.id === roleId)
+    return role ? !isWithinPermissions(role.permissions, myPermissions) : false
+  }
 
   /** Перша причина, з якої дію не можна виконати, або null */
   const firstReason = (...checks: [boolean, string][]) =>
@@ -216,23 +226,13 @@ export const MembersSection = ({
           label: 'Вийти з організації',
           tone: 'danger',
           disabledReason: isOwner
-            ? 'Власник не може вийти: спершу треба передати власність'
+            ? 'Спершу передайте власність іншому учаснику: меню «…» біля нього'
             : null,
           onSelect: () => {
             setNotice(null)
             setDialog({ kind: 'leave' })
           },
         },
-        ...(isOwner
-          ? [
-              {
-                key: 'transfer',
-                label: 'Передати власність',
-                disabledReason: 'Незабаром: сервер ще не підтримує передачу',
-                onSelect: () => undefined,
-              },
-            ]
-          : []),
       ]
     }
     return [
@@ -252,6 +252,20 @@ export const MembersSection = ({
           setDialog({ kind: 'remove', member })
         },
       },
+      // Передати власність може лише власник; іншим цей пункт ні до чого
+      ...(amOwner
+        ? [
+            {
+              key: 'transfer',
+              label: 'Передати власність',
+              disabledReason: isBlocked ? 'Організацію заблоковано' : null,
+              onSelect: () => {
+                setNotice(null)
+                setDialog({ kind: 'transfer', member })
+              },
+            } satisfies MemberAction,
+          ]
+        : []),
     ]
   }
 
@@ -301,6 +315,17 @@ export const MembersSection = ({
         },
         onError: failWith('Не вдалося видалити учасника'),
       })
+    } else if (dialog.kind === 'transfer') {
+      transferOwnership.mutate(dialog.member.user_id, {
+        onSuccess: () => {
+          setNotice({
+            tone: 'success',
+            text: `${memberName(dialog.member)} тепер власник організації, а ви — адміністратор`,
+          })
+          setDialog(null)
+        },
+        onError: failWith('Не вдалося передати власність'),
+      })
     } else if (organizationId) {
       leave.mutate(organizationId, {
         onError: failWith('Не вдалося вийти з організації'),
@@ -308,7 +333,10 @@ export const MembersSection = ({
     }
   }
   const isDialogPending =
-    assignRole.isPending || removeMember.isPending || leave.isPending
+    assignRole.isPending ||
+    removeMember.isPending ||
+    transferOwnership.isPending ||
+    leave.isPending
 
   return (
     <section aria-label="Учасники організації" className="flex flex-col">
@@ -413,9 +441,23 @@ export const MembersSection = ({
           </>
         )}
 
-        <div className="flex justify-end">
-          <SoonButton iconSrc={circlePlusIcon}>Запросити учасників</SoonButton>
-        </div>
+        {/* Запрошення (право «Керувати учасниками»): кнопка й запрошення без відповіді */}
+        {canRemove && organizationId && (
+          <InvitationsPanel
+            organizationId={organizationId}
+            canAssignRoles={canAssign}
+            assignableRoles={assignableRoles}
+            isRoleAboveMe={isRoleAboveMe}
+            disabledReason={
+              isBlocked
+                ? 'Організацію заблоковано'
+                : membership?.status !== 'approved'
+                  ? 'Запрошувати можна після підтвердження організації'
+                  : null
+            }
+            onNotice={setNotice}
+          />
+        )}
       </div>
 
       {dialog?.kind === 'role' && (
@@ -481,6 +523,20 @@ export const MembersSection = ({
         >
           {memberName(dialog.member)} втратить доступ до кабінету організації й
           отримає сповіщення. Згодом може знову подати заявку на вступ.
+        </ConfirmDialog>
+      )}
+      {dialog?.kind === 'transfer' && (
+        <ConfirmDialog
+          title="Передати власність?"
+          confirmLabel="Передати"
+          pendingLabel="Передаємо…"
+          isPending={isDialogPending}
+          onConfirm={confirmDialog}
+          onCancel={() => setDialog(null)}
+        >
+          {memberName(dialog.member)} стане власником «{membership?.name}» і
+          отримає всі права. Ви станете адміністратором: без прав керувати
+          учасниками й ролями. Повернути власність зможе лише новий власник.
         </ConfirmDialog>
       )}
       {dialog?.kind === 'leave' && (

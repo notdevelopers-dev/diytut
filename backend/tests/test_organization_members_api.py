@@ -569,3 +569,72 @@ def test_role_not_accepted_for_project_requests(client: TestClient, db, org, mak
 
     assert response.status_code == 422
     assert response.json()["detail"][0]["type"] == "role_not_supported"
+
+
+# Передача власності
+
+
+def transfer_url(organization_id: int) -> str:
+    return f"/api/organizations/{organization_id}/transfer-ownership"
+
+
+def test_owner_transfers_ownership(client: TestClient, db, org) -> None:
+    sign_in(client, org["owner"])
+    response = client.post(transfer_url(org["id"]), json={"user_id": org["member"]})
+    assert response.status_code == 200, response.json()
+    body = response.json()
+    assert body["user_id"] == org["member"]
+    assert body["role"] == "owner"
+
+    owner_role = role_id(db, org["id"], OrgMemberRoleEnum.owner)
+    admin_role = role_id(db, org["id"], OrgMemberRoleEnum.admin)
+    assert membership(db, org["id"], org["member"]).role_id == owner_role
+    assert membership(db, org["id"], org["owner"]).role_id == admin_role
+    [notification] = notifications(db, org["member"], NotificationTypeEnum.member_role_changed)
+    assert notification.audience_organization_id == org["id"]
+    assert "«Власник»" in notification.message
+
+    # Колишній власник тепер може вийти, а новий — уже ні
+    response = client.post(leave_url(org["id"]))
+    assert response.status_code == 204
+    sign_in(client, org["member"])
+    response = client.post(leave_url(org["id"]))
+    assert response.status_code == 403
+    assert error_type(response) == "owner_cannot_leave"
+
+
+def test_only_owner_transfers_ownership(client: TestClient, org) -> None:
+    sign_in(client, org["admin"])
+    response = client.post(transfer_url(org["id"]), json={"user_id": org["member"]})
+    assert response.status_code == 403
+    assert error_type(response) == "not_organization_owner"
+
+
+def test_transfer_ownership_errors(client: TestClient, db, org, make_user) -> None:
+    sign_in(client, org["owner"])
+    response = client.post(transfer_url(org["id"]), json={"user_id": org["owner"]})
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["type"] == "ownership_transfer_to_self"
+    assert response.json()["detail"][0]["loc"] == ["body", "user_id"]
+
+    outsider = make_user()
+    response = client.post(transfer_url(org["id"]), json={"user_id": outsider})
+    assert response.status_code == 404
+    assert error_type(response) == "member_not_found"
+
+    sign_in(client, outsider)
+    response = client.post(transfer_url(org["id"]), json={"user_id": org["member"]})
+    assert response.status_code == 404
+
+    async def block(session) -> None:
+        organization = await session.get(Organization, org["id"])
+        organization.status = OrgStatusEnum.blocked
+
+    db(block)
+    sign_in(client, org["owner"])
+    response = client.post(transfer_url(org["id"]), json={"user_id": org["member"]})
+    assert response.status_code == 403
+    assert error_type(response) == "organization_blocked"
+    assert membership(db, org["id"], org["owner"]).role_id == role_id(
+        db, org["id"], OrgMemberRoleEnum.owner
+    )
