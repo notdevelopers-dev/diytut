@@ -3,7 +3,7 @@ import {
   COVER_HEIGHT,
   COVER_WIDTH,
   generateProjectCover,
-} from '@/lib/project-cover'
+} from '../generated-cover'
 
 interface ProjectCoverProps {
   /** cover_url проєкту; null — обкладинка, згенерована з id */
@@ -17,7 +17,7 @@ interface ProjectCoverProps {
 
 /**
  * Обкладинка проєкту (R-13). Без фото чи якщо файл не завантажився — візерунок, згенерований
- * з id проєкту (lib/project-cover.ts). Файли роздає nginx із /media/ поза лімітом запитів API,
+ * з id проєкту (generated-cover.ts). Файли роздає nginx із /media/ поза лімітом запитів API,
  * тож багато карток не витрачають його.
  */
 export const ProjectCover = ({

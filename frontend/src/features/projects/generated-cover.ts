@@ -1,4 +1,5 @@
 import { seededRandom } from '@/lib/seeded-random'
+import { COVER_ASPECT } from './cover'
 
 /**
  * Обкладинка проєкту без фото: пастельний градієнт, напівпрозорі «бульбашки» й хвиля внизу,
@@ -6,9 +7,9 @@ import { seededRandom } from '@/lib/seeded-random'
  * завжди має ту саму обкладинку на будь-якому пристрої, без запитів до бекенду й файлів.
  */
 
-/** Розмір полотна в одиницях viewBox: пропорції картки каталогу (130/63) */
+/** Розмір полотна в одиницях viewBox, у пропорціях обкладинки з фото (COVER_ASPECT) */
 export const COVER_WIDTH = 260
-export const COVER_HEIGHT = 126
+export const COVER_HEIGHT = COVER_WIDTH / COVER_ASPECT
 
 /** Пари кольорів градієнта: відтінки бренду (main, peach) і сусідні пастельні */
 const GRADIENTS: readonly (readonly [string, string])[] = [
