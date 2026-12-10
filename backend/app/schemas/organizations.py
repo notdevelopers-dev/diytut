@@ -30,7 +30,7 @@ from app.schemas.users import MAX_BIGINT, CityId, Phone, _empty_to_none
 EDRPOU_LENGTH = 8
 
 
-def _edrpou_check_digit(digits: str) -> int:
+def edrpou_check_digit(digits: str) -> int:
     """Контрольна цифра коду ЄДРПОУ за алгоритмом Мінстату."""
     number = int(digits)
     weights = [7, 1, 2, 3, 4, 5, 6] if 30000000 <= number <= 60000000 else [1, 2, 3, 4, 5, 6, 7]
@@ -48,7 +48,7 @@ def _check_edrpou(value: str) -> str:
             "EDRPOU code must consist of {length} digits",
             length=EDRPOU_LENGTH,
         )
-    if _edrpou_check_digit(value) != int(value[-1]):
+    if edrpou_check_digit(value) != int(value[-1]):
         raise invalid_value(
             ErrorCode.INVALID_EDRPOU_CHECKSUM, "EDRPOU code has an invalid check digit"
         )
