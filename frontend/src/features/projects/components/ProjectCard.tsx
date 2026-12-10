@@ -94,10 +94,11 @@ export const ProjectCard = ({
           className="aspect-[2/1]"
           isLazy
         />
+        {/* Біла обвідка: персикова позначка не зливається з персиковою обкладинкою */}
         {statusLabel && (
           <span
             data-testid="project-status-badge"
-            className="absolute top-1.5 left-1.5 rounded-[5px] bg-peach px-1.5 py-0.5 text-[11px] font-medium text-black shadow-sm"
+            className="absolute top-1.5 left-1.5 rounded-[5px] bg-peach px-1.5 py-0.5 text-[11px] font-medium text-black shadow-sm ring-1 ring-white"
           >
             {statusLabel}
           </span>

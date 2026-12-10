@@ -22,7 +22,7 @@ const GRADIENTS: readonly (readonly [string, string])[] = [
   ['#F4A9B8', '#FBD9B0'],
 ]
 
-export interface CoverBubble {
+interface CoverBubble {
   cx: number
   cy: number
   r: number
@@ -37,7 +37,7 @@ export interface GeneratedCover {
   y1: number
   x2: number
   y2: number
-  /** Дальній шар (розмитий) і ближній (чіткий) */
+  /** Дальній шар (м'які краї) і ближній (чіткі) */
   farBubbles: readonly CoverBubble[]
   nearBubbles: readonly CoverBubble[]
   /** Шлях `d` двох хвиль: задня прозоріша, передня світліша й нижча */
@@ -45,7 +45,11 @@ export interface GeneratedCover {
   frontWave: string
 }
 
-const round = (value: number) => Math.round(value * 10) / 10
+/** Округлення до `digits` знаків після коми: коротші атрибути SVG */
+const round = (value: number, digits = 1) => {
+  const factor = 10 ** digits
+  return Math.round(value * factor) / factor
+}
 
 const between = (next: () => number, min: number, max: number) =>
   min + next() * (max - min)
@@ -61,7 +65,7 @@ const bubbles = (
     cx: round(between(next, -20, COVER_WIDTH + 20)),
     cy: round(between(next, -20, COVER_HEIGHT * 0.85)),
     r: round(between(next, ...radius)),
-    opacity: round(between(next, ...opacity) * 100) / 100,
+    opacity: round(between(next, ...opacity), 2),
   }))
 
 /** Синусоїда від лівого краю до правого, замкнена по низу полотна */
@@ -88,8 +92,7 @@ export const generateProjectCover = (
   projectId: number | string,
 ): GeneratedCover => {
   const next = seededRandom(`diytut-project-cover:${projectId}`)
-  const [from, to] =
-    GRADIENTS[Math.floor(next() * GRADIENTS.length)] ?? GRADIENTS[0]
+  const [from, to] = GRADIENTS[Math.floor(next() * GRADIENTS.length)]
   const angle = next() * 2 * Math.PI
   const dx = Math.cos(angle) / 2
   const dy = Math.sin(angle) / 2

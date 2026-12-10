@@ -33,7 +33,7 @@ export interface GeneratedAvatar {
 }
 
 const generate = (next: () => number): GeneratedAvatar => {
-  const colors = PALETTE[Math.floor(next() * PALETTE.length)] ?? PALETTE[0]
+  const colors = PALETTE[Math.floor(next() * PALETTE.length)]
   const half = Math.ceil(AVATAR_GRID / 2)
   // Ліва половина з середнім стовпцем; права — її дзеркало, тож візерунок симетричний
   const cells: [number, number][] = []

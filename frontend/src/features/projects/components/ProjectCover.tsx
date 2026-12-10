@@ -47,18 +47,18 @@ export const ProjectCover = ({
 
   return (
     <div className={frame}>
-      <GeneratedCover projectId={projectId} />
+      <GeneratedCoverImage projectId={projectId} />
     </div>
   )
 }
 
 /** Векторна обкладинка; декоративна, як і фото: назва проєкту завжди поруч */
-const GeneratedCover = ({ projectId }: { projectId: number }) => {
+const GeneratedCoverImage = ({ projectId }: { projectId: number }) => {
   const cover = useMemo(() => generateProjectCover(projectId), [projectId])
-  // id градієнта й фільтра унікальні на сторінці, де карток багато
-  const id = useId().replace(/[^\w-]/g, '')
+  // id градієнтів унікальні на сторінці, де карток багато
+  const id = useId()
   const gradientId = `cover-gradient-${id}`
-  const blurId = `cover-blur-${id}`
+  const softId = `cover-soft-${id}`
 
   return (
     <svg
@@ -79,16 +79,19 @@ const GeneratedCover = ({ projectId }: { projectId: number }) => {
           <stop offset="0" stopColor={cover.from} />
           <stop offset="1" stopColor={cover.to} />
         </linearGradient>
-        <filter id={blurId}>
-          <feGaussianBlur stdDeviation="2.5" />
-        </filter>
+        {/* М'які краї дальніх бульбашок градієнтом, а не фільтром розмиття: фільтр у кожній
+            з десятків карток помітно гальмує прокрутку на слабких телефонах */}
+        <radialGradient id={softId}>
+          <stop offset="0.75" stopColor="#FFFFFF" />
+          <stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
+        </radialGradient>
       </defs>
       <rect
         width={COVER_WIDTH}
         height={COVER_HEIGHT}
         fill={`url(#${gradientId})`}
       />
-      <g fill="#FFFFFF" filter={`url(#${blurId})`}>
+      <g fill={`url(#${softId})`}>
         {cover.farBubbles.map((bubble, index) => (
           <circle key={index} {...bubble} />
         ))}
