@@ -111,6 +111,15 @@ const ICONS: Record<OrgAvatar, { glyph: ReactNode }> = {
   },
 }
 
+/**
+ * Гліф аватарки. Ключ приходить з API, тож іконку, якої цей бандл ще не знає (бекенд додав
+ * нову раніше за фронтенд, стара відкрита вкладка), показуємо вантажівкою: аватарка є в шапці
+ * й меню, і падіння тут зламало б увесь застосунок. Розбіжність списків ловить CI
+ * (npm run check:org-avatars).
+ */
+const glyphOf = (avatar: OrgAvatar) =>
+  Object.hasOwn(ICONS, avatar) ? ICONS[avatar].glyph : ICONS.truck.glyph
+
 /** Сама іконка без кола, кольору currentColor: напр. синя в пункті меню */
 export const OrgAvatarIcon = ({
   avatar,
@@ -130,7 +139,7 @@ export const OrgAvatarIcon = ({
     focusable="false"
     className={`shrink-0 ${className}`}
   >
-    {ICONS[avatar].glyph}
+    {glyphOf(avatar)}
   </svg>
 )
 

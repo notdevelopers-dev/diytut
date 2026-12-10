@@ -543,6 +543,21 @@ def test_avatar_can_be_changed_in_any_status(
     assert client.get("/api/auth/me").json()["organization"]["avatar"] == "leaf"
 
 
+def test_avatar_is_shown_in_menu_and_on_public_page(
+    client: TestClient, db, organization_id: int
+) -> None:
+    # Фронтенд малює аватарку з цих відповідей: меню — з організацій користувача, сторінка
+    # організації — з публічного профілю. Без поля там він показав би вантажівку
+    set_status(db, organization_id, OrgStatusEnum.approved)
+    update(client, avatar="book")
+
+    mine = client.get("/api/users/me/organizations").json()
+    public = client.get(f"/api/organizations/{organization_id}").json()
+
+    assert [(o["id"], o["avatar"]) for o in mine] == [(organization_id, "book")]
+    assert public["avatar"] == "book"
+
+
 def test_admin_can_update(client: TestClient, db, make_user, organization_id: int) -> None:
     admin_id = make_user()
     add_member(db, organization_id, admin_id, OrgMemberRoleEnum.admin)

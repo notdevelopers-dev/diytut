@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { SiteFooter } from '@/app/layouts/SiteFooter'
 import { Menu, X } from 'lucide-react'
@@ -51,8 +51,8 @@ const MenuItem = ({
   note,
   title,
 }: {
-  /** Адреса картинки або готова іконка (напр. аватарка організації) */
-  icon: string | ReactNode
+  /** Рядок — адреса картинки; елемент — готова іконка (напр. аватарка організації) */
+  icon: string | ReactElement
   label: string
   onClick?: () => void
   isActive?: boolean

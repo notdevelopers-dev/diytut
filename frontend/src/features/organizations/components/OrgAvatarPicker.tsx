@@ -37,12 +37,13 @@ export const OrgAvatarPicker = ({
               className="peer sr-only"
             />
             <span className="sr-only">{ORG_AVATAR_LABELS[avatar]}</span>
-            {/* Обрана — з темною обвідкою, решта приглушені, щоб вибір було видно одразу.
+            {/* Обрана — з темною обвідкою, решта приглушені, щоб вибір було видно одразу; під
+                курсором світлішають лише ті, що можна обрати.
                 Фокус клавіатури — окремою зовнішньою рамкою, щоб не ховати обвідку вибору */}
             <OrganizationAvatar
               avatar={avatar}
               size={44}
-              className="opacity-55 ring-offset-2 transition-opacity peer-checked:opacity-100 peer-checked:ring-2 peer-checked:ring-black peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-main hover:opacity-90"
+              className="opacity-55 ring-offset-2 transition-opacity peer-checked:opacity-100 peer-checked:ring-2 peer-checked:ring-black peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-main peer-enabled:peer-not-checked:hover:opacity-90"
             />
           </label>
         ))}
