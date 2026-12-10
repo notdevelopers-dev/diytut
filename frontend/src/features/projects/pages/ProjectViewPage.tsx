@@ -78,7 +78,7 @@ export const ProjectViewPage = () => {
       >
         <div className="grid gap-4 md:grid-cols-[213px_1fr_223px]">
           <div className="h-[216px] rounded-[5px] bg-[#DCECFF]" />
-          <div className="aspect-[130/63] rounded-[5px] bg-[#DCECFF]" />
+          <div className="aspect-[2/1] rounded-[5px] bg-[#DCECFF] md:aspect-auto md:h-[216px]" />
           <div className="h-[216px] rounded-[5px] bg-[#DCECFF]" />
         </div>
       </div>
@@ -270,20 +270,23 @@ export const ProjectViewPage = () => {
           </ul>
         </div>
 
-        {/* Ті самі пропорції, що на картці в каталозі й у формі проєкту: організація бачить
-            обкладинку обрізаною однаково, а фото ~2:1 (мінімум бекенду 800×400) — повністю */}
-        <ProjectCover
-          url={project.cover_url}
-          className="aspect-[130/63] md:mt-[37px]"
-          iconSize={75}
-        />
+        {/* Обкладинка 2:1, як на картці й у рамці під час завантаження, тож фото видно
+            повністю. На десктопі вона заввишки з ряд (висоту задають бічні колонки) і стоїть
+            по центру: верх і низ на одному рівні з назвою й блоком часу та місця */}
+        <div className="relative md:min-h-[180px] md:self-stretch">
+          <ProjectCover
+            url={project.cover_url}
+            className="aspect-[2/1] md:absolute md:inset-y-0 md:left-1/2 md:h-full md:max-w-full md:-translate-x-1/2"
+            iconSize={75}
+          />
+        </div>
 
         {/* Час і місце: замок для всіх, крім учасників (R-22), і кнопка участі */}
         <aside
           aria-label="Час і місце"
           data-testid="project-details"
           data-state={showDetails ? 'visible' : 'hidden'}
-          className="flex flex-col items-center gap-3 rounded-[5px] border border-main bg-[#DCECFF] px-[18px] py-3"
+          className="flex flex-col items-center gap-3 rounded-[5px] border border-main bg-[#DCECFF] px-[18px] py-3 md:self-stretch"
         >
           <img
             src={showDetails ? lockOpenIcon : lockIcon}

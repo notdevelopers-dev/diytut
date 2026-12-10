@@ -90,7 +90,7 @@ export const ProjectCard = ({
       <div className="relative">
         <ProjectCover
           url={project.cover_url}
-          className="aspect-[130/63]"
+          className="aspect-[2/1]"
           iconSize={25}
           isLazy
         />
@@ -216,7 +216,7 @@ export const ProjectCardSkeleton = () => (
     aria-hidden="true"
     className="flex h-full animate-pulse flex-col gap-2 rounded-[5px] border border-main bg-[#DCECFF] p-2"
   >
-    <div className="aspect-[130/63] rounded-[5px] bg-[#C2D4EA]" />
+    <div className="aspect-[2/1] rounded-[5px] bg-[#C2D4EA]" />
     <div className="h-[18px] rounded-[5px] bg-[#F7FBFF]" />
     <div className="h-[22px] rounded-[5px] bg-[#F7FBFF]" />
     <div className="flex gap-1">

@@ -35,6 +35,10 @@ import {
 } from '../api'
 import type { ProjectPatch, ProjectPayload } from '../api'
 import { CancelProjectDialog } from '../components/CancelProjectDialog'
+import { CoverCropDialog } from '../components/CoverCropDialog'
+import type { CropState } from '../components/CoverCropDialog'
+import { cropCover } from '../cover'
+import type { CropArea } from '../cover'
 import { useCancelProject, useCategories, useTagSuggestions } from '../hooks'
 
 type SaveMode = 'draft' | 'published'
@@ -133,10 +137,22 @@ const kyivInputToIso = (value: string) => {
   return date && time ? kyivToIso(date, time) : null
 }
 
-interface PhotoDraft {
+/** Обране фото до обрізання: з нього можна знову обрати кадр */
+interface PhotoSource {
   file: File
-  /** blob:-адреса для попереднього перегляду; звільняється при заміні чи прибиранні */
+  /** blob:-адреса оригіналу; звільняється, коли фото замінюють чи прибирають */
+  url: string
+  width: number
+  height: number
+}
+
+interface PhotoDraft {
+  /** Обрізаний кадр 2:1, який і завантажиться */
+  file: File
+  /** blob:-адреса обрізаного кадру для попереднього перегляду */
   previewUrl: string
+  source: PhotoSource
+  crop: CropState
 }
 
 /** Розміри зображення так, як його покаже браузер (з урахуванням повороту з EXIF) */
@@ -149,26 +165,31 @@ const readImageSize = (url: string) =>
     image.src = url
   })
 
-/** Перевірка фото до відправлення: текст помилки або null, якщо фото підходить */
-const checkPhoto = async (file: File, url: string): Promise<string | null> => {
+/** Перевірка фото до відправлення: текст помилки або розміри, якщо фото підходить */
+const checkPhoto = async (
+  file: File,
+  url: string,
+): Promise<{ problem: string } | { width: number; height: number }> => {
   if (!PHOTO_TYPES.includes(file.type)) {
-    return 'Підтримуються лише зображення JPEG, PNG і WebP'
+    return { problem: 'Підтримуються лише зображення JPEG, PNG і WebP' }
   }
   if (file.size > PHOTO_MAX_BYTES) {
-    return `Файл має бути не більшим за ${PHOTO_MAX_MB} МБ`
+    return { problem: `Файл має бути не більшим за ${PHOTO_MAX_MB} МБ` }
   }
   try {
     const { width, height } = await readImageSize(url)
     if (width * height > PHOTO_MAX_PIXELS) {
-      return 'Зображення має бути не більшим за 60 Мп'
+      return { problem: 'Зображення має бути не більшим за 60 Мп' }
     }
     if (width < PHOTO_MIN_WIDTH || height < PHOTO_MIN_HEIGHT) {
-      return `Зображення має бути щонайменше ${PHOTO_MIN_WIDTH}×${PHOTO_MIN_HEIGHT} px (це — ${width}×${height})`
+      return {
+        problem: `Зображення має бути щонайменше ${PHOTO_MIN_WIDTH}×${PHOTO_MIN_HEIGHT} px (це — ${width}×${height})`,
+      }
     }
+    return { width, height }
   } catch {
-    return 'Не вдалося прочитати зображення. Оберіть інший файл'
+    return { problem: 'Не вдалося прочитати зображення. Оберіть інший файл' }
   }
-  return null
 }
 
 /**
@@ -501,6 +522,12 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
   const [photo, setPhoto] = useState<PhotoDraft | null>(null)
   const [photoError, setPhotoError] = useState<string | null>(null)
   const [isCheckingPhoto, setIsCheckingPhoto] = useState(false)
+  // Фото, для якого зараз обирають кадр: нове або вже обране («Змінити кадр»)
+  const [cropTarget, setCropTarget] = useState<{
+    source: PhotoSource
+    initial: CropState | null
+  } | null>(null)
+  const [isCropping, setIsCropping] = useState(false)
   // Збережена обкладинка чернетки і чи прибрати її під час збереження
   const [coverUrl, setCoverUrl] = useState(editing?.cover_url ?? null)
   const [removeCover, setRemoveCover] = useState(false)
@@ -552,6 +579,14 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
       if (photo) URL.revokeObjectURL(photo.previewUrl)
     },
     [photo],
+  )
+  // Оригінал живе довше за кадр: «Змінити кадр» дає новий кадр з того самого оригіналу
+  const photoSource = photo?.source
+  useEffect(
+    () => () => {
+      if (photoSource) URL.revokeObjectURL(photoSource.url)
+    },
+    [photoSource],
   )
 
   /** Ключі помилок під полями й текст над кнопками для помилки збереження чи публікації */
@@ -833,17 +868,44 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
     // Те саме фото можна обрати знову після прибирання
     input.value = ''
     if (!file) return
-    const previewUrl = URL.createObjectURL(file)
+    const url = URL.createObjectURL(file)
     setIsCheckingPhoto(true)
-    const problem = await checkPhoto(file, previewUrl)
+    const result = await checkPhoto(file, url)
     setIsCheckingPhoto(false)
-    if (problem) {
-      URL.revokeObjectURL(previewUrl)
-      setPhotoError(problem)
+    if ('problem' in result) {
+      URL.revokeObjectURL(url)
+      setPhotoError(result.problem)
       return
     }
     setPhotoError(null)
-    setPhoto({ file, previewUrl })
+    // Обкладинка завжди 2:1: спершу кадр, і лише він потрапить у форму
+    setCropTarget({ source: { file, url, ...result }, initial: null })
+  }
+
+  const closeCrop = () => {
+    // Нове фото без обраного кадру не потрібне: оригінал обраного фото ще знадобиться
+    if (cropTarget && cropTarget.source !== photo?.source) {
+      URL.revokeObjectURL(cropTarget.source.url)
+    }
+    setCropTarget(null)
+  }
+
+  const confirmCrop = async (area: CropArea, crop: CropState) => {
+    if (!cropTarget) return
+    const { source } = cropTarget
+    setIsCropping(true)
+    try {
+      const file = await cropCover(source.url, area, source.file.name)
+      setPhoto({ file, previewUrl: URL.createObjectURL(file), source, crop })
+      setRemoveCover(false)
+      setPhotoError(null)
+      setCropTarget(null)
+    } catch {
+      setPhotoError('Не вдалося обрізати фото. Спробуйте інше')
+      closeCrop()
+    } finally {
+      setIsCropping(false)
+    }
   }
 
   // Нове фото просто відкидаємо, а збережене прибирається під час збереження
@@ -1193,7 +1255,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
                 <label
                   htmlFor={photoInputId}
                   aria-hidden="true"
-                  className={`relative flex aspect-[130/63] items-center justify-center overflow-hidden rounded-lg border bg-main-light text-muted peer-focus-visible:ring-2 peer-focus-visible:ring-main ${
+                  className={`relative flex aspect-[2/1] items-center justify-center overflow-hidden rounded-lg border bg-main-light text-muted peer-focus-visible:ring-2 peer-focus-visible:ring-main ${
                     photoError ? 'border-danger' : 'border-transparent'
                   } ${
                     canUploadPhoto
@@ -1220,8 +1282,23 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
                 {shownCover && (
                   <div className="flex flex-wrap items-center gap-3 text-xs">
                     <span className="min-w-0 truncate text-black/70">
-                      {photo ? photo.file.name : 'Збережене фото'}
+                      {photo ? photo.source.file.name : 'Збережене фото'}
                     </span>
+                    {photo && (
+                      <button
+                        type="button"
+                        data-testid="cover-recrop"
+                        onClick={() =>
+                          setCropTarget({
+                            source: photo.source,
+                            initial: photo.crop,
+                          })
+                        }
+                        className="font-medium text-main hover:underline"
+                      >
+                        Змінити кадр
+                      </button>
+                    )}
                     {canUploadPhoto && (
                       <label
                         htmlFor={photoInputId}
@@ -1249,7 +1326,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
                 ) : (
                   <span className="text-xs text-muted">
                     {canUploadPhoto
-                      ? `${PHOTO_HINT}. Фото стане обкладинкою в каталозі`
+                      ? `${PHOTO_HINT}. Після вибору оберете кадр 2:1 — так фото виглядатиме в каталозі й на сторінці проєкту`
                       : 'Фото можна додати після підтвердження організації'}
                   </span>
                 )}
@@ -1496,6 +1573,18 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
         >
           {notifiedText}
         </ConfirmDialog>
+      )}
+
+      {cropTarget && (
+        <CoverCropDialog
+          src={cropTarget.source.url}
+          imageWidth={cropTarget.source.width}
+          imageHeight={cropTarget.source.height}
+          initial={cropTarget.initial}
+          isPending={isCropping}
+          onConfirm={(area, crop) => void confirmCrop(area, crop)}
+          onCancel={closeCrop}
+        />
       )}
 
       {isCancelOpen && (
