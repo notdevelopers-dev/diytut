@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import type { FormEvent, ChangeEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -173,16 +174,17 @@ export const CreateOrganizationPage = () => {
       {/* Шапка за макетом Figma */}
       <div className="w-full">
         <div className="flex items-center justify-between px-8 pt-6 pb-4">
-          <h1 className="text-2xl font-bold text-main md:text-3xl">
+          <h1 className="font-head text-2xl font-normal text-main md:text-3xl">
             Створити організацію
           </h1>
           <button
             type="button"
             onClick={() => navigate('/profile')}
-            className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl bg-peach text-2xl font-bold text-black transition-transform hover:scale-105 active:scale-95"
+            className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl bg-peach text-black transition-transform hover:scale-105 active:scale-95"
             title="Закрити"
+            aria-label="Закрити"
           >
-            ✕
+            <X className="h-6 w-6" aria-hidden="true" />
           </button>
         </div>
         <div className="h-[2px] w-full bg-main" />

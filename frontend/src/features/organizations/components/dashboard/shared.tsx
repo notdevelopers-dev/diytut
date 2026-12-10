@@ -21,7 +21,7 @@ export const EmptyState = ({
   children?: ReactNode
 }) => (
   <div className="flex flex-col items-center gap-3 rounded-[5px] border-2 border-dashed border-[#DCECFF] bg-white px-6 py-10 text-center">
-    <h3 className="text-lg font-semibold text-black">{title}</h3>
+    <h3 className="text-lg font-medium text-black">{title}</h3>
     <p className="max-w-md text-sm text-[#5F6F82]">{text}</p>
     {children}
   </div>

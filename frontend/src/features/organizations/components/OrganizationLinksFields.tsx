@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import { FieldError, FieldLabel } from '@/components/ui/Typography'
 import { inputClass } from '@/components/ui/formStyles'
 import {
@@ -89,7 +90,7 @@ export const OrganizationLinksFields = ({
                       aria-label={`Прибрати соцмережу ${index + 1}`}
                       className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-[5px] border border-main bg-white text-sm text-black hover:bg-[#F3F8FF]"
                     >
-                      ✕
+                      <X className="size-4" aria-hidden="true" />
                     </button>
                   )}
                 </div>

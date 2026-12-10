@@ -4,6 +4,45 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      Шрифти «є-Україна» завантажуються одразу, разом зі скриптом. Без цього браузер
+      просить кожен файл лише тоді, коли на сторінці з'являється текст цим шрифтом: текст
+      спершу малюється системним шрифтом, а потім перемикається (issue #76). @font-face —
+      у src/styles/globals.css; crossorigin потрібен для шрифтів навіть з того самого сайту.
+      Основний шрифт і логотип є на першому екрані майже кожної сторінки. Шрифт заголовків
+      є не скрізь (у каталогах — лише в меню), тож він вантажиться з низьким пріоритетом:
+      не забирає смугу в скрипта, без якого сторінка не малюється, і зазвичай встигає до
+      появи заголовка.
+    -->
+    <link
+      rel="preload"
+      href="/src/assets/fonts/e-Ukraine-Regular.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/src/assets/fonts/e-Ukraine-Medium.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/src/assets/fonts/e-UkraineHead-LOGO.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/src/assets/fonts/e-UkraineHead-Regular.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      fetchpriority="low"
+    />
     <title>ДійТут</title>
   </head>
   <body>

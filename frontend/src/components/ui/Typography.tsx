@@ -8,25 +8,6 @@ interface TextProps {
 const join = (...parts: (string | undefined)[]) =>
   parts.filter(Boolean).join(' ')
 
-/** Заголовок сторінки. */
-export const Title = ({ children, className }: TextProps) => (
-  <h1 className={join('text-2xl font-bold text-main md:text-3xl', className)}>
-    {children}
-  </h1>
-)
-
-/** Заголовок секції. */
-export const Subtitle = ({ children, className }: TextProps) => (
-  <h2 className={join('text-lg font-bold text-black', className)}>
-    {children}
-  </h2>
-)
-
-/** Основний текст. */
-export const Body = ({ children, className }: TextProps) => (
-  <p className={join('text-sm text-black', className)}>{children}</p>
-)
-
 /** Підпис поля форми. */
 export const FieldLabel = ({ children, className }: TextProps) => (
   <label
@@ -51,16 +32,4 @@ export const FieldError = ({
   <span id={id} className={join('text-[10px] text-red-500', className)}>
     {children}
   </span>
-)
-
-/** Заголовок сторінки на жовтій плашці (як «Сповіщення» в макеті Figma). */
-export const PageTitle = ({ children, className }: TextProps) => (
-  <h1
-    className={join(
-      'inline-block rounded-lg bg-info px-4 py-1 text-2xl font-bold text-black md:text-3xl',
-      className,
-    )}
-  >
-    {children}
-  </h1>
 )

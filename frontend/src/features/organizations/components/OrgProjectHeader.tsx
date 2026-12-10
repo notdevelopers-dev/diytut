@@ -35,7 +35,7 @@ export const OrgProjectHeader = ({
         ]}
       />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="font-head text-3xl break-words text-black sm:text-4xl">
+        <h1 className="font-head text-3xl font-normal break-words text-black sm:text-4xl">
           {project ? (
             <Link
               to={`/projects/${project.id}`}

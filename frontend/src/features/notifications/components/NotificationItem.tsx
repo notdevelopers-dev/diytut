@@ -62,7 +62,7 @@ export const NotificationItem = ({
           )}
         </div>
         <span
-          className={`text-sm text-black ${notification.is_read ? 'font-medium' : 'font-bold'}`}
+          className={`text-sm text-black ${notification.is_read ? 'font-normal' : 'font-medium'}`}
         >
           {notification.title}
         </span>

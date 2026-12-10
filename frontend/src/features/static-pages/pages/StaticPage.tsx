@@ -19,7 +19,9 @@ export const StaticPage = ({ path }: { path: string }) => {
   if (!page) {
     return (
       <div className="flex flex-col items-start gap-3 px-8 py-10">
-        <h1 className="text-2xl text-black">Сторінку не знайдено</h1>
+        <h1 className="font-head text-2xl font-normal text-black">
+          Сторінку не знайдено
+        </h1>
         <Link to="/" className="text-main underline">
           На головну
         </Link>
@@ -30,7 +32,9 @@ export const StaticPage = ({ path }: { path: string }) => {
   return (
     <article className="flex flex-col">
       <div className="border-y border-info bg-cream px-8 py-1">
-        <h1 className="text-3xl font-normal text-black">{page.title}</h1>
+        <h1 className="font-head text-3xl font-normal text-black">
+          {page.title}
+        </h1>
       </div>
 
       <div className="flex w-full max-w-3xl flex-col gap-8 px-8 py-8">

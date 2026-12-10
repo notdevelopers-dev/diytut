@@ -239,9 +239,9 @@ export const OrganizationsSection: React.FC = () => {
                   <div className="text-xs text-muted">{org.edrpou ?? '—'}</div>
                 </td>
                 <td className="px-4 py-3 text-xs">
-                  <div className="font-bold">{contactName(org)}</div>
-                  <div>{org.creator.email}</div>
-                  <div>{org.creator.phone}</div>
+                  <div className="font-medium">{contactName(org)}</div>
+                  <div className="text-muted-strong">{org.creator.email}</div>
+                  <div className="text-muted-strong">{org.creator.phone}</div>
                 </td>
                 <td className="px-4 py-3 text-xs">
                   {formatDate(org.created_at)}
