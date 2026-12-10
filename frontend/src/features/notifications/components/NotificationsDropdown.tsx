@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { useMarkAllRead, useNotifications, useUnreadCount } from '../hooks'
@@ -43,7 +44,11 @@ export const NotificationsDropdown = ({
           disabled={unreadCount === 0 || isPending}
           className="cursor-pointer text-xs font-medium text-main hover:text-main-hover disabled:cursor-default disabled:text-[#8B99AA]"
         >
-          ✓ Позначити все прочитаним
+          <Check
+            aria-hidden="true"
+            className="mr-1 inline size-3.5 align-[-2px]"
+          />
+          Позначити все прочитаним
         </button>
       </div>
 

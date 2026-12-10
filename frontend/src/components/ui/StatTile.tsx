@@ -13,7 +13,7 @@ export const StatTile = ({
 }) => (
   <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-main-faint px-3 py-2">
     <dt className="text-xs text-muted-strong">{label}</dt>
-    <dd className="flex flex-col text-lg font-bold text-black">
+    <dd className="flex flex-col text-lg font-medium text-black">
       {value}
       {hint && (
         <span className="text-xs font-normal text-muted-strong">{hint}</span>

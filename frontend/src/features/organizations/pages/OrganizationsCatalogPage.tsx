@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { inputClass } from '@/components/ui/formStyles'
@@ -119,7 +120,11 @@ const OrganizationsCatalog = () => {
             onClick={resetFilters}
             className="cursor-pointer justify-self-start rounded-[5px] bg-main-light px-3 py-1.5 text-xs whitespace-nowrap text-black hover:bg-main sm:mt-1"
           >
-            ✕ Скинути фільтри
+            <X
+              aria-hidden="true"
+              className="mr-1 inline size-3.5 align-[-2px]"
+            />
+            Скинути фільтри
           </button>
         )}
         {citiesError && (

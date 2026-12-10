@@ -19,7 +19,7 @@ export const OrganizationDetailsDialog = ({
       onClose={onClose}
       className="max-w-md"
     >
-      <h2 id={`${id}-title`} className="mb-2 text-lg font-bold">
+      <h2 id={`${id}-title`} className="mb-2 text-lg font-medium">
         {organization.name}
       </h2>
       <dl className="mb-4 space-y-1 text-sm">

@@ -6,7 +6,7 @@ export const dialogOverlayClass =
 export const dialogPanelClass =
   'flex max-h-[calc(100dvh-2rem)] w-full flex-col gap-4 overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6'
 
-export const dialogTitleClass = 'text-lg font-bold text-black'
+export const dialogTitleClass = 'text-lg font-medium text-black'
 
 /**
  * Ряд кнопок унизу вікна: на телефоні головна дія зверху на всю ширину. Підписи — в один

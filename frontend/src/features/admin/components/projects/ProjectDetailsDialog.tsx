@@ -97,7 +97,7 @@ export const ProjectDetailsDialog = ({
       className="flex max-w-lg flex-col gap-4"
     >
       <div className="flex items-start justify-between gap-3">
-        <h2 id={`${id}-title`} className="text-lg font-bold">
+        <h2 id={`${id}-title`} className="text-lg font-medium">
           {project.title}
         </h2>
         <button

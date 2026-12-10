@@ -945,7 +945,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
   return (
     <div className="mx-auto w-full max-w-5xl p-4 text-black">
       <div className="mb-6 flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-medium text-main">
+        <h1 className="font-head text-2xl font-normal text-main md:text-3xl">
           {isPublishedEdit
             ? 'Редагувати проєкт'
             : isEdit

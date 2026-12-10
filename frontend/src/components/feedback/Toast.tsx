@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
@@ -56,7 +57,7 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
               aria-label="Закрити сповіщення"
               className="cursor-pointer text-black/60 hover:text-black"
             >
-              ✕
+              <X className="size-4" aria-hidden="true" />
             </button>
           </div>
         ))}

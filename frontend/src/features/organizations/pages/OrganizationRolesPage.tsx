@@ -312,7 +312,7 @@ export const OrganizationRolesPage = () => {
         />
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="font-head text-3xl text-black sm:text-4xl">
+            <h1 className="font-head text-3xl font-normal text-black sm:text-4xl">
               Ролі й права
             </h1>
             <p className={`text-sm ${pageHeaderMutedClass}`}>
@@ -412,7 +412,7 @@ export const OrganizationRolesPage = () => {
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex min-w-0 flex-col gap-0.5">
                             {/* Колір — той самий, що в позначці ролі в списку учасників */}
-                            <h2 className="flex min-w-0 items-center gap-2 text-lg font-bold text-black">
+                            <h2 className="flex min-w-0 items-center gap-2 text-lg font-medium text-black">
                               <span
                                 aria-hidden="true"
                                 className={`size-3 shrink-0 rounded-full ${roleTone(role)}`}

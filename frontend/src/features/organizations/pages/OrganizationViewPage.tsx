@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Plus, Star } from 'lucide-react'
+import { Check, Plus, Star } from 'lucide-react'
 import { useToast } from '@/components/feedback'
 import { useAuth } from '@/features/auth/hooks'
 import { useCities } from '@/features/cities/hooks'
@@ -196,7 +196,8 @@ export const OrganizationViewPage = () => {
           <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5">
             {/* Сторінку бачать лише схвалені організації, тож статус завжди «перевірена» */}
             <p className="inline-flex items-center gap-1 rounded-[5px] bg-[#B5F291] px-2 py-0.5 text-[11px] text-black">
-              ✓ Перевірена організація
+              <Check aria-hidden="true" className="size-3" />
+              Перевірена організація
             </p>
             {/* Без відгуків оцінки не показуємо: нуль виглядав би як погана оцінка */}
             {organization.average_rating !== null &&

@@ -92,6 +92,12 @@
 /*
  * Шрифти «є-Україна» лежать у public/fonts (джерело й ліцензія — у public/fonts/README.md).
  * Це .otf: сучасні браузери підтримують їх так само, як woff2.
+ *
+ * Накреслень лише три: основний Regular (400) і Medium (500), заголовковий Regular (400).
+ * Для товщини, якої немає, браузер потовщує літери сам, і такий «жирний» грубіший і
+ * нерівніший за справжні (issue #76). Тому кожен файл покриває діапазон товщин: font-bold і
+ * font-semibold малюються справжнім Medium, а Head не потовщується зовсім. Якщо колись
+ * додасте файл Bold, звузьте діапазон Medium до 500–600 і додайте Bold на 700–900.
  */
 @font-face {
   font-family: 'e-Ukraine';
@@ -101,19 +107,19 @@
 }
 @font-face {
   font-family: 'e-Ukraine';
-  font-weight: 500;
+  font-weight: 500 900;
   font-display: swap;
   src: url('/fonts/e-Ukraine-Medium.otf') format('opentype');
 }
 @font-face {
   font-family: 'e-Ukraine Head';
-  font-weight: 400;
+  font-weight: 400 900;
   font-display: swap;
   src: url('/fonts/e-UkraineHead-Regular.otf') format('opentype');
 }
 @font-face {
   font-family: 'e-Ukraine Head Logo';
-  font-weight: 400;
+  font-weight: 400 900;
   font-display: swap;
   src: url('/fonts/e-UkraineHead-LOGO.otf') format('opentype');
 }
@@ -128,21 +134,22 @@
    * Preflight resets heading sizes to inherit, but the old stylesheet relied
    * on the browser's default heading scale. Restore it here; component
    * classes below override it where the design calls for it.
+   * Товщина — Medium: жирного накреслення в шрифті немає (див. @font-face вище)
    */
   h1 {
-    @apply text-[2rem] font-bold;
+    @apply text-[2rem] font-medium;
   }
 
   h2 {
-    @apply text-2xl font-bold;
+    @apply text-2xl font-medium;
   }
 
   h3 {
-    @apply text-lg font-bold;
+    @apply text-lg font-medium;
   }
 
   h4 {
-    @apply text-base font-bold;
+    @apply text-base font-medium;
   }
 }
 
