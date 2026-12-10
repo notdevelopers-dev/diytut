@@ -22,6 +22,7 @@ import {
 import { inputClass, textareaClass } from '@/components/ui/formStyles'
 import { useCities } from '@/features/cities/hooks'
 import { OrganizationLinksFields } from '@/features/organizations/components/OrganizationLinksFields'
+import { OrgAvatarPicker } from '@/features/organizations/components/OrgAvatarPicker'
 import { cleanLinks, hasLinkErrors } from '@/features/organizations/links'
 import {
   useDeleteOrganization,
@@ -40,6 +41,7 @@ import {
   useOrganizationFromUrl,
 } from '@/features/users/profileMode'
 import { PHONE_PREFIX, isValidPhone, normalizePhone } from '@/lib/phone'
+import type { OrgAvatar } from '@/types/organization'
 
 /** Поля, помилки яких показуються під ними, а не в плашці над формою */
 const FIELDS_WITH_ERRORS = [
@@ -55,7 +57,7 @@ const lockedInputClass =
   'h-9 w-full rounded-[5px] bg-main-light/60 px-3 text-xs text-gray-700 outline outline-1 outline-offset-[-1px] outline-sky-200 cursor-not-allowed'
 
 /**
- * Редагування організації. Сайт і соцмережі змінюються в будь-якому статусі, а назву й
+ * Редагування організації. Сайт, соцмережі й аватарка змінюються в будь-якому статусі, а назву й
  * ЄДРПОУ перевіряє адміністратор, тож їх можна виправити лише після відхилення (SCRUM-166).
  * Відхилена організація бачить причину й контакт підтримки, а власник одразу подає заявку
  * знову: PATCH, потім POST /organizations/{id}/resubmit. Непотрібну відхилену організацію
@@ -80,6 +82,7 @@ export const EditOrganizationPage = () => {
   const [description, setDescription] = useState('')
   const [website, setWebsite] = useState('')
   const [socialLinks, setSocialLinks] = useState<string[]>([])
+  const [avatar, setAvatar] = useState<OrgAvatar>('truck')
   const [fieldErrors, setFieldErrors] = useState<
     Partial<Record<FieldWithError, string>>
   >({})
@@ -140,6 +143,7 @@ export const EditOrganizationPage = () => {
     setDescription(orgData.description ?? '')
     setWebsite(orgData.website ?? '')
     setSocialLinks(orgData.social_links)
+    setAvatar(orgData.avatar)
     setIsOrgLoaded(true)
   }, [orgData])
 
@@ -221,6 +225,7 @@ export const EditOrganizationPage = () => {
       description: description.trim() || null,
       website: website.trim() || null,
       social_links: cleanLinks(socialLinks),
+      avatar,
     }
 
     // Чи пройшло збереження до того, як упало повторне подання: стан мутації тут не
@@ -392,6 +397,13 @@ export const EditOrganizationPage = () => {
           )}
 
           <div className="flex w-full flex-col gap-4">
+            {/* Аватарку адміністратор не перевіряє: її змінюють у будь-якому статусі */}
+            <OrgAvatarPicker
+              value={avatar}
+              onChange={setAvatar}
+              disabled={isSubmitting || !isOrgLoaded}
+            />
+
             {/* Назва: змінюється лише після відхилення */}
             <div className="flex flex-col gap-1">
               <FieldLabel>

@@ -18,6 +18,7 @@ import {
 import { inputClass, textareaClass } from '@/components/ui/formStyles'
 import { useCities } from '@/features/cities/hooks'
 import { OrganizationLinksFields } from '@/features/organizations/components/OrganizationLinksFields'
+import { OrgAvatarPicker } from '@/features/organizations/components/OrgAvatarPicker'
 import { cleanLinks, hasLinkErrors } from '@/features/organizations/links'
 import { useCreateOrganization } from '@/features/organizations/hooks'
 import {
@@ -26,6 +27,7 @@ import {
 } from '@/features/organizations/utils'
 import { switchToOrganization } from '@/features/users/profileMode'
 import { PHONE_PREFIX, isValidPhone, normalizePhone } from '@/lib/phone'
+import type { OrgAvatar } from '@/types/organization'
 
 export const CreateOrganizationPage = () => {
   const navigate = useNavigate()
@@ -41,6 +43,7 @@ export const CreateOrganizationPage = () => {
   const [description, setDescription] = useState('')
   const [website, setWebsite] = useState('')
   const [socialLinks, setSocialLinks] = useState<string[]>([])
+  const [avatar, setAvatar] = useState<OrgAvatar>('truck')
 
   const [phoneError, setPhoneError] = useState<string | null>(null)
   const [edrpouError, setEdrpouError] = useState<string | null>(null)
@@ -122,6 +125,7 @@ export const CreateOrganizationPage = () => {
         edrpou: edrpou.trim() || null,
         website: website.trim() || null,
         social_links: cleanLinks(socialLinks),
+        avatar,
       }
 
       const created = await createMutation.mutateAsync(payload)
@@ -215,6 +219,12 @@ export const CreateOrganizationPage = () => {
           )}
 
           <div className="flex w-full flex-col gap-4">
+            <OrgAvatarPicker
+              value={avatar}
+              onChange={setAvatar}
+              disabled={isSubmitting}
+            />
+
             <div className="flex flex-col gap-1">
               <FieldLabel>
                 Назва організації <RequiredMark />

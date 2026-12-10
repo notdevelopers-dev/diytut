@@ -27,6 +27,22 @@ class OrgStatusEnum(enum.StrEnum):
     blocked = enum.auto()
 
 
+class OrgAvatarEnum(enum.StrEnum):
+    """Аватарка організації: одна з базових іконок, які малює фронтенд (завантажених файлів
+    немає). truck — іконка організації з макета, її мають організації, що не обирали іншої."""
+
+    truck = enum.auto()
+    heart = enum.auto()
+    home = enum.auto()
+    paw = enum.auto()
+    leaf = enum.auto()
+    book = enum.auto()
+    medical = enum.auto()
+    people = enum.auto()
+    shield = enum.auto()
+    box = enum.auto()
+
+
 class OrgMemberRoleEnum(enum.StrEnum):
     """Ключ вбудованої ролі: такі ролі є в кожній організації (organization_roles.system_key).
 
@@ -100,6 +116,9 @@ class Organization(Base):
         ARRAY(Text), default=list, server_default=text("'{}'")
     )
     status: Mapped[OrgStatusEnum] = mapped_column(default=OrgStatusEnum.pending)
+    avatar: Mapped[OrgAvatarEnum] = mapped_column(
+        default=OrgAvatarEnum.truck, server_default=OrgAvatarEnum.truck.value
+    )
 
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))

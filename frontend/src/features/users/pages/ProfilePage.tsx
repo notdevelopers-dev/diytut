@@ -12,7 +12,6 @@ import {
 import addOrganizationIcon from '@/assets/icons/menu/add-organization.svg'
 import closeIcon from '@/assets/icons/menu/close.svg'
 import logoutIcon from '@/assets/icons/menu/logout.svg'
-import organizationIcon from '@/assets/icons/menu/organization.svg'
 import profileIcon from '@/assets/icons/menu/profile.svg'
 import settingsIcon from '@/assets/icons/menu/settings.svg'
 import { getApiErrorMessage, getApiFieldErrors } from '@/lib/errors'
@@ -34,6 +33,7 @@ import {
   type ProfileMode,
 } from '../profileMode'
 import { UserAvatar } from '@/components/ui/UserAvatar'
+import { OrganizationAvatar } from '@/components/ui/OrganizationAvatar'
 
 /** Дані форми редагування анкети (поля PATCH /api/users/me) */
 interface ProfileForm {
@@ -641,15 +641,10 @@ export const ProfilePage = () => {
 
         <div className="flex w-full flex-col gap-5 px-3 py-4">
           <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
-            <div className="flex size-32 shrink-0 items-center justify-center rounded-full bg-main">
-              <img
-                src={organizationIcon}
-                alt=""
-                width={72}
-                height={72}
-                className="brightness-0 invert"
-              />
-            </div>
+            <OrganizationAvatar
+              avatar={orgData?.avatar ?? org.avatar}
+              size={128}
+            />
             <div className="flex flex-col items-start gap-3">
               <Chip>{orgData?.name ?? org.name}</Chip>
               {orgData?.email && <Chip>{orgData.email}</Chip>}

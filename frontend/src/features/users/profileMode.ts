@@ -119,6 +119,7 @@ export const useActiveOrganization = (): {
         id: Number(user.organization.id),
         name: user.organization.name,
         status: user.organization.status,
+        avatar: user.organization.avatar ?? 'truck',
         role: user.organization.role,
         role_id: user.organization.roleId ?? 0,
         role_name: user.organization.roleName ?? '',
