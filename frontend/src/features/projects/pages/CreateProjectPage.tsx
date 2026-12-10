@@ -4,13 +4,14 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Camera, X } from 'lucide-react'
 import { useToast } from '@/components/feedback/useToast'
-import { ConfirmDialog } from '@/components/ui'
+import { ConfirmDialog, UnsavedChangesDialog } from '@/components/ui'
 import { useAuth } from '@/features/auth/hooks'
 import { CityCombobox } from '@/features/cities/components/CityCombobox'
 import { useCities } from '@/features/cities/hooks'
 import { canManageProjects } from '@/features/organizations/utils'
 import { useActiveOrganization } from '@/features/users/profileMode'
 import { useDebounce } from '@/hooks/useDebounce'
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard'
 import {
   apiErrorField,
   apiErrorText,
@@ -554,6 +555,17 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
     [photo],
   )
 
+  const isDirty =
+    tagInput.trim() !== '' ||
+    photo !== null ||
+    removeCover ||
+    JSON.stringify(values) !== JSON.stringify(baseline)
+  // Перехід з форми з незбереженими змінами — після питання; форми без прав чи під час
+  // завантаження немає, і питати нема про що
+  const { blocker, leave } = useUnsavedChangesGuard(
+    isDirty && canCreate && !isAuthLoading && !isOrgsLoading,
+  )
+
   /** Ключі помилок під полями й текст над кнопками для помилки збереження чи публікації */
   const showSaveError = (error: unknown, prefix = '') => {
     const { fields, general } = parseApiErrors(error)
@@ -628,6 +640,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
         // Далі чернетка редагується за власною адресою: повторне збереження її змінить,
         // а не створить ще одну
         showToast('Чернетку збережено')
+        leave()
         void navigate(`/organization/projects/${project.id}/edit`, {
           replace: true,
         })
@@ -649,6 +662,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
 
       if (isPublishedEdit) {
         showToast('Зміни збережено')
+        leave()
         void navigate(`/projects/${project.id}`)
         return
       }
@@ -662,6 +676,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
       }
 
       showToast('Проєкт опубліковано')
+      leave()
       void navigate(
         isEdit
           ? `/projects/${project.id}`
@@ -676,11 +691,6 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
   const isSubmitting = mutation.isPending
   const submittingMode = mutation.variables?.mode
 
-  const isDirty =
-    tagInput.trim() !== '' ||
-    photo !== null ||
-    removeCover ||
-    JSON.stringify(values) !== JSON.stringify(baseline)
   // Обкладинка у формі: нове фото, інакше збережене, якщо його не прибрано
   const shownCover = photo?.previewUrl ?? (removeCover ? null : coverUrl)
 
@@ -776,6 +786,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
     cancelMutation.mutate(reason, {
       onSuccess: () => {
         showToast('Проєкт скасовано')
+        leave()
         void navigate(`/projects/${editing.id}`)
       },
       onError: (error: unknown) =>
@@ -806,13 +817,8 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
       </button>
     ) : null
 
+  // Про незбережені зміни питає UnsavedChangesDialog
   const handleClose = () => {
-    if (
-      isDirty &&
-      !window.confirm('Закрити форму? Введені дані буде втрачено.')
-    ) {
-      return
-    }
     // Форму відкрито за прямим посиланням: «назад» вивело б із сайту
     const historyIndex = (window.history.state as { idx?: number } | null)?.idx
     if (historyIndex) void navigate(-1)
@@ -1506,6 +1512,12 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
           onClose={() => setIsCancelOpen(false)}
         />
       )}
+
+      <UnsavedChangesDialog blocker={blocker}>
+        {isPublishedEdit
+          ? 'Незбережені зміни буде втрачено.'
+          : 'Незбережені зміни буде втрачено. Щоб повернутися до них пізніше, збережіть чернетку.'}
+      </UnsavedChangesDialog>
     </div>
   )
 }
