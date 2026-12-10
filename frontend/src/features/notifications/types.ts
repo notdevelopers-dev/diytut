@@ -60,10 +60,6 @@ export interface AppNotification {
   created_at: string
 }
 
-/**
- * Кабінет, сповіщення якого показуємо: особисті чи організацій. organizationId: null —
- * кабінети всіх організацій користувача разом.
- */
 /** Порядок сповіщень за часом створення (app.schemas.notifications.NotificationsSort) */
 export type NotificationsSort = 'newest' | 'oldest'
 
@@ -74,6 +70,10 @@ export interface NotificationPage {
   total: number
 }
 
+/**
+ * Кабінет, сповіщення якого показуємо: особисті чи організацій. organizationId: null —
+ * кабінети всіх організацій користувача разом.
+ */
 export type NotificationAudience =
   { kind: 'personal' } | { kind: 'organization'; organizationId: number | null }
 

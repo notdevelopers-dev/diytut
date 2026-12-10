@@ -45,7 +45,7 @@ SearchQuery = Annotated[str | None, Query(max_length=200), AfterValidator(reject
 
 
 def search_filter(
-    search: str | None, *columns: QueryableAttribute[str]
+    search: str | None, *columns: ColumnElement[str] | QueryableAttribute[str]
 ) -> ColumnElement[bool] | None:
     """Умова «запит є частиною хоча б однієї з колонок» без урахування регістру, або None,
     якщо запит порожній. %, _ і \\ у запиті шукаються буквально (escape_like)."""

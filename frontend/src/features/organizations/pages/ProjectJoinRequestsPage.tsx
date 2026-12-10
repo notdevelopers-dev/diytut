@@ -41,9 +41,11 @@ import {
   useProjectJoinRequests,
   useReviewProjectJoinRequest,
 } from '@/features/projects/hooks'
-import { useDebounce } from '@/hooks/useDebounce'
+import { useLastKnown } from '@/hooks/useLastKnown'
+import { useSearchQuery } from '@/hooks/useSearchQuery'
 import { getErrorStatus } from '@/lib/errors'
 import { pluralUk } from '@/lib/plural'
+import { SEARCH_MAX_LENGTH } from '@/lib/search'
 import type { ProjectJoinRequest } from '@/types/project'
 
 type Feedback = { tone: 'success' | 'error'; text: string }
@@ -64,7 +66,7 @@ export const ProjectJoinRequestsPage = () => {
   const [tab, setTab] = useState<RequestsTab>('pending')
   const [search, setSearch] = useState('')
   // Пошук — на бекенді, по всіх заявках і всьому ігнору, а не лише завантажених
-  const query = useDebounce(search.trim(), 300)
+  const query = useSearchQuery(search)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [rejectTarget, setRejectTarget] = useState<{
     request: ProjectJoinRequest
@@ -102,8 +104,12 @@ export const ProjectJoinRequestsPage = () => {
     () => ignoredQuery.data?.pages.flatMap((page) => page.items) ?? [],
     [ignoredQuery.data],
   )
-  // Лічильники статусів — без пошуку, з останньої завантаженої сторінки
-  const counts = requestsQuery.data?.pages.at(-1)?.counts
+  // Лічильники статусів — без пошуку, з останньої завантаженої сторінки. Поки список іншої
+  // вкладки вантажиться чи відкрито «Ігноровані», — останні відомі для цього проєкту
+  const counts = useLastKnown(
+    requestsQuery.data?.pages.at(-1)?.counts,
+    projectId,
+  )
   const tabs = REQUEST_TABS.map((t) => ({
     ...t,
     count: t.id === 'ignored' ? ignoredTotal : counts?.[t.id],
@@ -286,6 +292,7 @@ export const ProjectJoinRequestsPage = () => {
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Ім’я чи текст листа"
                   aria-label="Пошук серед заявок"
+                  maxLength={SEARCH_MAX_LENGTH}
                   className="h-full min-w-0 flex-1 bg-transparent text-sm text-black placeholder:text-muted-strong focus:outline-none"
                 />
               </label>

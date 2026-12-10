@@ -1,7 +1,9 @@
 import { Check } from 'lucide-react'
 import { useState } from 'react'
-import { useDebounce } from '@/hooks/useDebounce'
+import { useLastKnown } from '@/hooks/useLastKnown'
+import { useSearchQuery } from '@/hooks/useSearchQuery'
 import { pluralUk } from '@/lib/plural'
+import { SEARCH_MAX_LENGTH } from '@/lib/search'
 import { useMarkAllRead, useNotifications, useUnreadCount } from '../hooks'
 import { NotificationItem } from '../components/NotificationItem'
 import { UnreadElsewhereLinks } from '../components/UnreadElsewhereLinks'
@@ -21,7 +23,7 @@ const pluralNew = (n: number) =>
 export const NotificationsPage = () => {
   const [tab, setTab] = useState<Tab>('all')
   const [search, setSearch] = useState('')
-  const searchQuery = useDebounce(search.trim(), 300)
+  const searchQuery = useSearchQuery(search)
   const [sort, setSort] = useState<NotificationsSort>('newest')
   // Пошук і порядок — на бекенді, по всіх сповіщеннях кабінету. Кожен список вантажиться
   // й опитується, лише поки відкрита його вкладка
@@ -37,9 +39,6 @@ export const NotificationsPage = () => {
     search: searchQuery,
     sort,
   })
-  // Лічильник «Усі» — без пошуку: той самий список без пошуку лишається в кеші з першого
-  // відкриття сторінки, окремого запиту немає
-  const unfiltered = useNotifications({ enabled: false, sort })
   const {
     items,
     isLoading,
@@ -51,6 +50,15 @@ export const NotificationsPage = () => {
     isFetchingNextPage,
   } = tab === 'unread' ? unread : all
   const { audience } = all
+  // Лічильник «Усі» — без пошуку, тож береться зі списку «Усі», коли пошуку немає (порядок
+  // на кількість не впливає). Під пошуком і на вкладці «Непрочитані» — останній відомий для
+  // цього кабінету: окремого запиту на лічильник немає
+  const allTotal = useLastKnown(
+    searchQuery === '' && !all.isPlaceholderData ? all.total : undefined,
+    audience.kind === 'personal'
+      ? 'personal'
+      : `org-${audience.organizationId}`,
+  )
   const { current, elsewhere } = useUnreadCount()
   // Поки лічильник невідомий (вантажиться чи запит не вдався) — хоча б із завантаженого
   const unreadCount = current ?? all.items.filter((n) => !n.is_read).length
@@ -60,7 +68,7 @@ export const NotificationsPage = () => {
     audience.kind === 'organization' ? 'Сповіщення організації' : 'Сповіщення'
 
   const tabs: { id: Tab; label: string; count: number | undefined }[] = [
-    { id: 'all', label: 'Усі', count: unfiltered.total },
+    { id: 'all', label: 'Усі', count: allTotal },
     { id: 'unread', label: 'Непрочитані', count: unreadCount },
   ]
 
@@ -134,6 +142,7 @@ export const NotificationsPage = () => {
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Пошук у сповіщеннях"
           aria-label="Пошук у сповіщеннях"
+          maxLength={SEARCH_MAX_LENGTH}
           className="h-10 w-full rounded-full border border-main bg-[#DCECFF] px-5 text-sm text-black placeholder:text-[#8B99AA] focus:ring-2 focus:ring-main/40 focus:outline-none sm:flex-1"
         />
         <select

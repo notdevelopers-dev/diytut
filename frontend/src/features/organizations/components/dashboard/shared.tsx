@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import searchIcon from '@/assets/icons/menu/search.svg'
+import { SEARCH_MAX_LENGTH } from '@/lib/search'
 
 /** Жовта смуга з назвою розділу по центру (Figma «Учасники організації») */
 export const SectionTitle = ({ children }: { children: ReactNode }) => (
@@ -45,6 +46,7 @@ export const SearchField = ({
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
       aria-label={placeholder}
+      maxLength={SEARCH_MAX_LENGTH}
       className="h-full min-w-0 flex-1 bg-transparent text-sm font-medium text-black placeholder:text-black focus:outline-none"
     />
   </label>

@@ -52,3 +52,13 @@ class User(Base):
 
     city = relationship("City")
     organizations = relationship("OrganizationMember", back_populates="user")
+
+
+# Пошук людини (учасники, заявки, ігнор): ім'я й прізвище разом у будь-якому порядку
+# («Олег Мороз», «Мороз Олег») чи окремо, і нікнейм. concat_ws пропускає NULL, тож
+# ім'я, ще не заповнене до кінця онбордингу, не ламає збіг за прізвищем.
+USER_SEARCH_COLUMNS = (
+    func.concat_ws(" ", User.first_name, User.last_name),
+    func.concat_ws(" ", User.last_name, User.first_name),
+    User.nickname,
+)

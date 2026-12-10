@@ -6,7 +6,7 @@ import {
   useIncomingJoinRequests,
   useReviewJoinRequest,
 } from '@/features/organizations/hooks'
-import { useDebounce } from '@/hooks/useDebounce'
+import { useSearchQuery } from '@/hooks/useSearchQuery'
 import { getApiErrorMessage } from '@/lib/errors'
 import { pluralUk } from '@/lib/plural'
 import type {
@@ -74,7 +74,7 @@ export const RequestsSection = ({
     DEFAULT_INCOMING_REQUESTS_PARAMS.status,
   )
   const [search, setSearch] = useState('')
-  const searchQuery = useDebounce(search.trim(), 300)
+  const searchQuery = useSearchQuery(search)
   const [sort, setSort] = useState<JoinRequestsSort>(
     DEFAULT_INCOMING_REQUESTS_PARAMS.sort,
   )

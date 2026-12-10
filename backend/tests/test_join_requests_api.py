@@ -611,8 +611,9 @@ def test_page_search(client, make_org, make_user, db) -> None:
     async def rename(session) -> None:
         user = await session.get(User, by_name)
         user.last_name = "Коваль_100%"
+        return user.first_name
 
-    db(rename)
+    first_name = db(rename)
     ids = {}
     for user_id, message in (
         (by_name, None),
@@ -626,6 +627,7 @@ def test_page_search(client, make_org, make_user, db) -> None:
     found = client.get(PAGE_URL, params={"search": " коваль "}).json()
     literal = client.get(PAGE_URL, params={"search": "_100%"}).json()
     nickname = client.get(PAGE_URL, params={"search": nickname_of(db, by_nickname).upper()})
+    full_name = client.get(PAGE_URL, params={"search": f"{first_name} коваль"}).json()
 
     # Без урахування регістру, за прізвищем і текстом заявки; лічильники вкладок — без пошуку
     assert [item["id"] for item in found["items"]] == [ids[by_name], ids[by_message]]
@@ -634,6 +636,8 @@ def test_page_search(client, make_org, make_user, db) -> None:
     # % і _ шукаються буквально
     assert [item["id"] for item in literal["items"]] == [ids[by_name]]
     assert [item["id"] for item in nickname.json()["items"]] == [ids[by_nickname]]
+    # Ім'я й прізвище разом, як їх показує список
+    assert [item["id"] for item in full_name["items"]] == [ids[by_name]]
 
 
 def test_page_pagination(client, make_org, make_user) -> None:

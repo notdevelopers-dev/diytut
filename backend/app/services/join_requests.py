@@ -20,6 +20,7 @@ from app.models import (
     ProjectStatusEnum,
     User,
 )
+from app.models.user import USER_SEARCH_COLUMNS
 from app.notifications import create_notification, delete_organization_notifications
 from app.schemas.join_requests import (
     JoinRequestCounts,
@@ -205,9 +206,7 @@ async def list_organization_requests(
     )
 
     query = base.where(JoinRequest.status.in_(FILTER_STATUSES[status]))
-    matches = search_filter(
-        search, User.first_name, User.last_name, User.nickname, JoinRequest.message
-    )
+    matches = search_filter(search, *USER_SEARCH_COLUMNS, JoinRequest.message)
     if matches is not None:
         query = query.join(User, User.id == JoinRequest.user_id).where(matches)
         total = await db_session.scalar(select(func.count()).select_from(query.subquery()))

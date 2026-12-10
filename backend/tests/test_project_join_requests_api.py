@@ -1076,6 +1076,7 @@ def test_requests_page_search(client, db, make_user, setup) -> None:
     found = client.get(url, params={"search": " коваль "}).json()
     literal = client.get(url, params={"search": "_100%"}).json()
     nickname = client.get(url, params={"search": nickname_of(db, by_nickname).upper()}).json()
+    full_name = client.get(url, params={"search": "марія коваль"}).json()
 
     # Без урахування регістру, за ім'ям, текстом заявки й нікнеймом, лише під статусом
     assert [item["id"] for item in found["items"]] == [ids[by_name], ids[by_message]]
@@ -1084,6 +1085,8 @@ def test_requests_page_search(client, db, make_user, setup) -> None:
     assert found["counts"]["pending"] == 3
     assert [item["id"] for item in literal["items"]] == [ids[by_name]]
     assert [item["id"] for item in nickname["items"]] == [ids[by_nickname]]
+    # Ім'я й прізвище разом, як їх показує список
+    assert [item["id"] for item in full_name["items"]] == [ids[by_name]]
 
 
 @pytest.mark.parametrize("params", [{"status": "unknown"}, {"limit": 101}, {"search": "x" * 201}])
@@ -1121,6 +1124,7 @@ def test_ignored_page_total_and_search(client, db, make_project, make_user, setu
 
     page = client.get(IGNORED_PAGE_URL, params={"limit": 2}).json()
     found = client.get(IGNORED_PAGE_URL, params={"search": "мороз"}).json()
+    full_name = client.get(IGNORED_PAGE_URL, params={"search": "Мороз Олег"}).json()
     nickname = client.get(IGNORED_PAGE_URL, params={"search": nickname_of(db, users[2])}).json()
 
     # Свіжіші спершу; total — усі в ігнорі, а не лише на сторінці
@@ -1128,6 +1132,8 @@ def test_ignored_page_total_and_search(client, db, make_project, make_user, setu
     assert page["total"] == 3
     assert [item["user"]["id"] for item in found["items"]] == [users[1]]
     assert found["total"] == 1
+    # Ім'я й прізвище разом, у будь-якому порядку
+    assert [item["user"]["id"] for item in full_name["items"]] == [users[1]]
     assert [item["user"]["id"] for item in nickname["items"]] == [users[2]]
 
 

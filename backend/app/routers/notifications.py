@@ -52,7 +52,7 @@ async def list_notifications(
 ) -> list[NotificationRead]:
     """Застарілий: масив без total. Лишається для вкладок, відкритих зі старим фронтендом
     до деплою; фронтенд тепер читає /notifications/page."""
-    notifications, _ = await service.list_notifications(
+    notifications = await service.list_notifications(
         db_session, user_id, audience, unread=unread, limit=limit, offset=offset
     )
     return [NotificationRead.model_validate(n) for n in notifications]
@@ -70,7 +70,7 @@ async def list_notifications_page(
     limit: Annotated[int, Query(ge=1, le=MAX_NOTIFICATIONS)] = MAX_NOTIFICATIONS,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> NotificationPage:
-    notifications, total = await service.list_notifications(
+    notifications, total = await service.list_notifications_page(
         db_session,
         user_id,
         audience,

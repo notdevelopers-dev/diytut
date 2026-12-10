@@ -19,6 +19,7 @@ from app.models import (
     OrgStatusEnum,
     User,
 )
+from app.models.user import USER_SEARCH_COLUMNS
 from app.notifications import create_notification, delete_organization_notifications
 from app.services.organization_roles import check_within_actor, lock_member, notify_role_changed
 from app.services.organizations import (
@@ -35,7 +36,7 @@ def _members_query(organization_id: int, search: str | None) -> Select[tuple[Org
         .join(User, User.id == OrganizationMember.user_id)
         .where(OrganizationMember.organization_id == organization_id)
     )
-    matches = search_filter(search, User.first_name, User.last_name, User.nickname)
+    matches = search_filter(search, *USER_SEARCH_COLUMNS)
     if matches is not None:
         query = query.where(matches)
     return query

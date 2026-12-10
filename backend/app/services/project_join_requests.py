@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Literal, NamedTuple
 
-from sqlalchemy import ColumnElement, and_, delete, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,6 +36,7 @@ from app.models import (
 )
 from app.models.experience import ExperienceLevelEnum, level_for_hours, meets_level
 from app.models.project import EVENT_TIMEZONE
+from app.models.user import USER_SEARCH_COLUMNS
 from app.notifications import create_notification
 from app.schemas.join_requests import (
     JoinRequestCreate,
@@ -332,7 +333,7 @@ async def list_ignored_users(
     query = select(OrganizationIgnoredUser).where(
         OrganizationIgnoredUser.organization_id == organization_id
     )
-    matches = search_filter(search, User.first_name, User.last_name, User.nickname)
+    matches = search_filter(search, *USER_SEARCH_COLUMNS)
     if matches is not None:
         query = query.join(User, User.id == OrganizationIgnoredUser.user_id).where(matches)
     total = await db_session.scalar(select(func.count()).select_from(query.subquery()))
@@ -638,10 +639,11 @@ async def list_project_requests(
 
     Давніші спершу, щоб ніхто не чекав вічно.
     """
-    join_requests, _, _, hours = await list_project_requests_page(
-        db_session, user_id, project_id, status=status, search=None, limit=limit, offset=offset
+    project = await _reviewable_project(db_session, user_id, project_id)
+    query = project_requests().where(
+        JoinRequest.project_id == project.id, JoinRequest.status == status
     )
-    return join_requests, hours
+    return await _requests_with_hours(db_session, query, limit=limit, offset=offset)
 
 
 async def list_project_requests_page(
@@ -673,14 +675,21 @@ async def list_project_requests_page(
     )
 
     query = base.where(JoinRequest.status == status)
-    matches = search_filter(
-        search, User.first_name, User.last_name, User.nickname, JoinRequest.message
-    )
+    matches = search_filter(search, *USER_SEARCH_COLUMNS, JoinRequest.message)
     if matches is not None:
         query = query.join(User, User.id == JoinRequest.user_id).where(matches)
         total = await db_session.scalar(select(func.count()).select_from(query.subquery()))
     else:
         total = by_status.get(status, 0)
+    join_requests, hours = await _requests_with_hours(db_session, query, limit=limit, offset=offset)
+    return join_requests, total or 0, counts, hours
+
+
+async def _requests_with_hours(
+    db_session: AsyncSession, query: Select[tuple[JoinRequest]], *, limit: int, offset: int
+) -> tuple[list[JoinRequest], dict[int, Decimal]]:
+    """Сторінка заявок із запиту, давніші спершу, з волонтерами й їхніми підтвердженими
+    годинами."""
     join_requests = list(
         await db_session.scalars(
             query.options(joinedload(JoinRequest.user, innerjoin=True))
@@ -690,7 +699,7 @@ async def list_project_requests_page(
         )
     )
     hours = await get_confirmed_hours(db_session, (r.user_id for r in join_requests))
-    return join_requests, total or 0, counts, hours
+    return join_requests, hours
 
 
 def _participation(
