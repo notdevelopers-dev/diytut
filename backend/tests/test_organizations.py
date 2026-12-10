@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import event, select
+from sqlalchemy import event, select, text
 from sqlalchemy.orm import joinedload
 
 from app import auth
@@ -13,6 +13,7 @@ from app.models import (
     Organization,
     OrganizationMember,
     OrganizationRole,
+    OrgAvatarEnum,
     OrgMemberRoleEnum,
     OrgPermissionEnum,
     OrgStatusEnum,
@@ -141,6 +142,22 @@ def test_optional_fields_can_be_omitted(client: TestClient, form: dict, user_id:
 
 
 @pytest.mark.usefixtures("user_id")
+def test_avatar_defaults_to_the_mockup_icon(client: TestClient, form: dict) -> None:
+    response = create(client, form)
+
+    assert response.status_code == 201
+    assert response.json()["avatar"] == "truck"
+
+
+@pytest.mark.usefixtures("user_id")
+def test_avatar_can_be_chosen_on_create(client: TestClient, form: dict) -> None:
+    response = create(client, form, avatar="paw")
+
+    assert response.status_code == 201
+    assert response.json()["avatar"] == "paw"
+
+
+@pytest.mark.usefixtures("user_id")
 def test_empty_optional_fields_become_null(client: TestClient, form: dict) -> None:
     response = create(client, form, edrpou=" ", description="")
 
@@ -239,6 +256,7 @@ def test_required_field_is_missing(client: TestClient, form: dict, field: str) -
         ("edrpou", "14360571"),
         ("city_id", 0),
         ("city_id", 2**31),
+        ("avatar", "unicorn"),
     ],
 )
 def test_invalid_field_is_rejected(client: TestClient, form: dict, field: str, value) -> None:
@@ -509,6 +527,37 @@ def test_empty_update_changes_nothing(client: TestClient) -> None:
     assert response.json() == before
 
 
+# Заблокована організація не змінює нічого (test_blocked_organization_cannot_be_updated)
+@pytest.mark.parametrize("org_status", [s for s in OrgStatusEnum if s != OrgStatusEnum.blocked])
+def test_avatar_can_be_changed_in_any_status(
+    client: TestClient, db, organization_id: int, org_status: OrgStatusEnum
+) -> None:
+    # Аватарку адміністратор не перевіряє, тож її, на відміну від назви, змінюють будь-коли
+    set_status(db, organization_id, org_status)
+
+    response = update(client, avatar="leaf")
+
+    assert response.status_code == 200
+    assert response.json()["avatar"] == "leaf"
+    assert stored(db, organization_id).avatar == OrgAvatarEnum.leaf
+    assert client.get("/api/auth/me").json()["organization"]["avatar"] == "leaf"
+
+
+def test_avatar_is_shown_in_menu_and_on_public_page(
+    client: TestClient, db, organization_id: int
+) -> None:
+    # Фронтенд малює аватарку з цих відповідей: меню — з організацій користувача, сторінка
+    # організації — з публічного профілю. Без поля там він показав би вантажівку
+    set_status(db, organization_id, OrgStatusEnum.approved)
+    update(client, avatar="book")
+
+    mine = client.get("/api/users/me/organizations").json()
+    public = client.get(f"/api/organizations/{organization_id}").json()
+
+    assert [(o["id"], o["avatar"]) for o in mine] == [(organization_id, "book")]
+    assert public["avatar"] == "book"
+
+
 def test_admin_can_update(client: TestClient, db, make_user, organization_id: int) -> None:
     admin_id = make_user()
     add_member(db, organization_id, admin_id, OrgMemberRoleEnum.admin)
@@ -568,7 +617,7 @@ def test_protected_fields_cannot_be_updated(client: TestClient, field: str, valu
 
 
 @pytest.mark.usefixtures("organization_id")
-@pytest.mark.parametrize("field", ["email", "phone", "city_id"])
+@pytest.mark.parametrize("field", ["email", "phone", "city_id", "avatar"])
 def test_required_field_cannot_be_null(client: TestClient, field: str) -> None:
     response = update(client, **{field: None})
 
@@ -585,6 +634,7 @@ def test_required_field_cannot_be_null(client: TestClient, field: str) -> None:
         ("description", "x" * 2001),
         ("city_id", 0),
         ("city_id", 2**31),
+        ("avatar", "unicorn"),
     ],
 )
 def test_invalid_update_is_rejected(client: TestClient, field: str, value) -> None:
@@ -614,6 +664,7 @@ def test_me_reports_organization_and_role(
         "id": organization_id,
         "name": form["name"],
         "status": "pending",
+        "avatar": "truck",
         "role": "owner",
         "role_name": "Власник",
         # Власник має всі права
@@ -663,7 +714,7 @@ def test_update_locks_rows_until_saved(client: TestClient, organization_id: int)
 def test_update_schema_does_not_accept_null_for_required_fields() -> None:
     properties = app.openapi()["components"]["schemas"]["OrganizationUpdate"]["properties"]
 
-    for field in ("email", "phone", "city_id"):
+    for field in ("email", "phone", "city_id", "avatar"):
         assert "anyOf" not in properties[field], field
     assert {"type": "null"} in properties["description"]["anyOf"]
 
@@ -679,3 +730,11 @@ def test_me_reports_role_of_non_owner(client: TestClient, db, make_user, organiz
     assert organization["id"] == organization_id
     assert organization["role"] == "admin"
     assert organization["status"] == "approved"
+
+
+def test_db_avatar_enum_matches_model(db) -> None:
+    # Autogenerate не помічає нових значень enum: забуте в міграції значення впало б лише на вставці
+    async def values(session) -> list[str]:
+        return await session.scalar(text("SELECT enum_range(NULL::orgavatarenum)::text[]"))
+
+    assert db(values) == [member.value for member in OrgAvatarEnum]

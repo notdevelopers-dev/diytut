@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Check, Plus, Star } from 'lucide-react'
 import { useToast } from '@/components/feedback'
+import { OrganizationAvatar } from '@/components/ui/OrganizationAvatar'
 import { useAuth } from '@/features/auth/hooks'
 import { useCities } from '@/features/cities/hooks'
 import { JoinButton } from '@/features/organizations/components/JoinButton'
@@ -237,6 +238,12 @@ export const OrganizationViewPage = () => {
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-8">
           <div className="flex flex-col gap-3 sm:w-[192px] sm:shrink-0">
+            {/* Аватарка над містом; назва організації — у заголовку вище */}
+            <OrganizationAvatar
+              avatar={organization.avatar}
+              size={96}
+              className="self-center"
+            />
             <p className="rounded-[5px] border border-[#DCECFF] px-2 text-center text-[11px] text-black">
               {cityName ?? 'Місто не вказано'}
             </p>

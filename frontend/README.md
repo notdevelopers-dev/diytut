@@ -26,7 +26,7 @@ React + TypeScript + Vite. Бекенд піднімається за інстр
 - `lint` — Oxlint, разом із правилами, що враховують типи
 - `format` / `format:check` — відформатувати код / лише перевірити форматування
 - `preview` — переглянути зібрану версію локально
-- `check:error-codes` / `check:notification-types` — звірити коди помилок і типи сповіщень із бекендом (CI)
+- `check:error-codes` / `check:notification-types` / `check:org-avatars` — звірити коди помилок, типи сповіщень і аватарки організацій із бекендом (CI)
 
 Перед комітом мають проходити `format:check`, `lint` і `build`.
 

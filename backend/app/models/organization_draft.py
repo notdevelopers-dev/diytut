@@ -5,6 +5,7 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
+from app.models.organization import OrgAvatarEnum
 
 
 class OrganizationDraft(Base):
@@ -40,6 +41,10 @@ class OrganizationDraft(Base):
     website: Mapped[str | None] = mapped_column(Text)
     social_links: Mapped[list[str]] = mapped_column(
         ARRAY(Text), default=list, server_default=text("'{}'")
+    )
+    # Обрана у формі аватарка: подача передає її організації
+    avatar: Mapped[OrgAvatarEnum] = mapped_column(
+        default=OrgAvatarEnum.truck, server_default=OrgAvatarEnum.truck.value
     )
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

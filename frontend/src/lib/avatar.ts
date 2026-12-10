@@ -1,3 +1,5 @@
+import { seededRandom } from '@/lib/seeded-random'
+
 /**
  * Аватар користувача без завантаження файлу (R-02): симетричний візерунок 5×5 на кольоровому
  * тлі, повністю визначений id користувача. Той самий id завжди дає той самий аватар на будь-якому
@@ -30,29 +32,8 @@ export interface GeneratedAvatar {
   cells: readonly (readonly [number, number])[]
 }
 
-/** FNV-1a: 32-бітний хеш рядка; сусідні id (1, 2, 3…) дають зовсім різні значення */
-const hash = (text: string) => {
-  let h = 0x811c9dc5
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i)
-    h = Math.imul(h, 0x01000193)
-  }
-  return h >>> 0
-}
-
-/** mulberry32: детермінований генератор псевдовипадкових чисел у [0, 1) із 32-бітного зерна */
-const random = (seed: number) => {
-  let state = seed
-  return () => {
-    state = (state + 0x6d2b79f5) | 0
-    let t = Math.imul(state ^ (state >>> 15), 1 | state)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
 const generate = (next: () => number): GeneratedAvatar => {
-  const colors = PALETTE[Math.floor(next() * PALETTE.length)] ?? PALETTE[0]
+  const colors = PALETTE[Math.floor(next() * PALETTE.length)]
   const half = Math.ceil(AVATAR_GRID / 2)
   // Ліва половина з середнім стовпцем; права — її дзеркало, тож візерунок симетричний
   const cells: [number, number][] = []
@@ -72,7 +53,7 @@ const generate = (next: () => number): GeneratedAvatar => {
  * генерується наново з того самого генератора, тож результат однаково стабільний.
  */
 export const generateAvatar = (userId: number | string): GeneratedAvatar => {
-  const next = random(hash(`diytut-avatar:${userId}`))
+  const next = seededRandom(`diytut-avatar:${userId}`)
   let avatar = generate(next)
   for (
     let attempt = 0;

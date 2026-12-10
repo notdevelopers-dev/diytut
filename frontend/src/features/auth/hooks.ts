@@ -39,6 +39,7 @@ const toUser = (me: MeResponse): User => {
           name: me.organization.name,
           role: me.organization.role,
           status: me.organization.status,
+          avatar: me.organization.avatar,
           roleId: me.organization.role_id,
           roleName: me.organization.role_name,
           permissions: me.organization.permissions,

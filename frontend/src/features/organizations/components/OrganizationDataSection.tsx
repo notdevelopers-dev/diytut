@@ -3,6 +3,7 @@ import { CityCombobox } from '@/features/cities/components/CityCombobox'
 import { useCities } from '@/features/cities/hooks'
 import { FormField } from '@/features/organizations/components/OrganizationFormControls'
 import { OrganizationLinksSection } from '@/features/organizations/components/OrganizationLinksSection'
+import { OrgAvatarPicker } from '@/features/organizations/components/OrgAvatarPicker'
 import {
   ORGANIZATION_FIELD_IDS,
   fieldDescribedBy,
@@ -88,6 +89,14 @@ export const OrganizationDataSection = ({
         </h2>
         <p className="text-sm text-muted-strong">{subtitle}</p>
       </div>
+
+      {/* Аватарку адміністратор не перевіряє: її змінюють у будь-якому статусі */}
+      <OrgAvatarPicker
+        id={ORGANIZATION_FIELD_IDS.avatar}
+        value={values.avatar}
+        onChange={(avatar) => setField('avatar', 'avatar', avatar)}
+        error={errorOf('avatar')}
+      />
 
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField

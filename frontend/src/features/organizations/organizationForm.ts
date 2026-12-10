@@ -6,6 +6,7 @@
  */
 import { KYIV_TIME_ZONE } from '@/lib/kyiv-time'
 import { PHONE_PREFIX, isValidPhone } from '@/lib/phone'
+import type { OrgAvatar } from '@/types/organization'
 import type {
   MyOrganization,
   OrganizationDraft,
@@ -25,6 +26,7 @@ export interface OrganizationFormValues {
   description: string
   website: string
   socialLinks: string[]
+  avatar: OrgAvatar
 }
 
 /** Поля форми під тими самими назвами, що й у запиті: так помилки бекенду лягають на поля */
@@ -37,9 +39,11 @@ export type OrganizationFormField =
   | 'description'
   | 'website'
   | 'social_links'
+  | 'avatar'
 
 /** Порядок полів у формі: фокус після невдалої спроби йде на перше поле з помилкою */
 export const ORGANIZATION_FORM_FIELDS: readonly OrganizationFormField[] = [
+  'avatar',
   'name',
   'city_id',
   'email',
@@ -71,6 +75,8 @@ export const EMPTY_ORGANIZATION_FORM: OrganizationFormValues = {
   description: '',
   website: '',
   socialLinks: [],
+  // Іконка організації з макета, як і на бекенді без вибору
+  avatar: 'truck',
 }
 
 export const draftToFormValues = (
@@ -84,6 +90,7 @@ export const draftToFormValues = (
   description: draft.description ?? '',
   website: draft.website ?? '',
   socialLinks: draft.social_links,
+  avatar: draft.avatar,
 })
 
 /** Дані наявної організації у формі редагування */
@@ -98,6 +105,7 @@ export const organizationToFormValues = (
   description: organization.description ?? '',
   website: organization.website ?? '',
   socialLinks: organization.social_links,
+  avatar: organization.avatar,
 })
 
 const textOrNull = (value: string) => value.trim() || null
@@ -114,6 +122,7 @@ export const toDraftPayload = (
   edrpou: textOrNull(values.edrpou),
   website: textOrNull(values.website),
   social_links: cleanLinks(values.socialLinks),
+  avatar: values.avatar,
 })
 
 /** Тіло POST /organizations; викликати лише після перевірки в режимі 'submit' */
@@ -128,6 +137,7 @@ export const toOrganizationPayload = (
   edrpou: textOrNull(values.edrpou),
   website: textOrNull(values.website),
   social_links: cleanLinks(values.socialLinks),
+  avatar: values.avatar,
 })
 
 /**
@@ -149,6 +159,8 @@ export const toOrganizationUpdatePayload = (
   description: textOrNull(values.description),
   website: textOrNull(values.website),
   social_links: cleanLinks(values.socialLinks),
+  // Аватарку адміністратор не перевіряє: її можна змінити в будь-якому статусі
+  avatar: values.avatar,
 })
 
 /**

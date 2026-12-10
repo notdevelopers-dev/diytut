@@ -84,6 +84,8 @@ def full(city_id: int) -> dict:
         "edrpou": "21133352",
         "website": "https://svitlo.org.ua",
         "social_links": ["https://facebook.com/svitlo"],
+        # Не типова вантажівка: так видно, що подача передає обрану аватарку
+        "avatar": "paw",
     }
 
 
@@ -122,6 +124,8 @@ def test_draft_needs_only_a_name(client: TestClient) -> None:
     for field in ("email", "phone", "city_id", "description", "edrpou", "website"):
         assert draft[field] is None
     assert draft["social_links"] == []
+    # Аватарка є завжди: без вибору — іконка з макета, як в організації
+    assert draft["avatar"] == "truck"
     assert draft["created_at"] and draft["updated_at"]
     assert client.get(DRAFTS).json() == {"items": [draft], "total": 1}
     assert client.get(f"{DRAFTS}/{draft['id']}").json() == draft
@@ -156,6 +160,7 @@ def test_filled_fields_are_normalized_and_empty_ones_become_null(client: TestCli
         ("edrpou", "14360571", "invalid_edrpou_checksum"),
         ("website", "ftp://svitlo.org.ua", "url_scheme_not_allowed"),
         ("city_id", 999_999_999, "city_not_found"),
+        ("avatar", "unicorn", "enum"),
     ],
 )
 def test_filled_fields_are_checked_at_once(
@@ -207,12 +212,15 @@ def test_drafts_are_listed_recently_changed_first(client: TestClient) -> None:
 def test_update_changes_only_given_fields(client: TestClient, city_id: int) -> None:
     draft = create_draft(client, name="Світло", email="info@svitlo.org.ua")
 
-    response = client.patch(f"{DRAFTS}/{draft['id']}", json={"city_id": city_id, "phone": ""})
+    response = client.patch(
+        f"{DRAFTS}/{draft['id']}", json={"city_id": city_id, "phone": "", "avatar": "leaf"}
+    )
 
     assert response.status_code == 200
     body = response.json()
     assert body["name"] == "Світло"
     assert body["email"] == "info@svitlo.org.ua"
+    assert body["avatar"] == "leaf"
     assert body["city_id"] == city_id
     assert body["phone"] is None
 
@@ -223,7 +231,7 @@ def test_null_clears_a_field_but_not_the_name(client: TestClient) -> None:
     path = f"{DRAFTS}/{draft['id']}"
 
     assert client.patch(path, json={"email": None}).json()["email"] is None
-    for field in ("name", "social_links"):
+    for field in ("name", "social_links", "avatar"):
         response = client.patch(path, json={field: None})
         assert response.status_code == 422
         assert error_fields(response) == {field: "null_not_allowed"}

@@ -61,6 +61,7 @@ export const ORGANIZATION_FIELD_LABELS: Partial<Record<string, string>> = {
   edrpou: 'Код ЄДРПОУ',
   website: 'Сайт',
   social_links: 'Соцмережі',
+  avatar: 'Аватарка',
 }
 
 /** Пошта підтримки для питань щодо перевірки (як SUPPORT_EMAIL бекенду) */

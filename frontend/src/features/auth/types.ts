@@ -1,5 +1,5 @@
 ﻿import type { OrgRole, OrgStatus } from '@/types/common'
-import type { OrgPermission } from '@/types/organization'
+import type { OrgAvatar, OrgPermission } from '@/types/organization'
 
 export type Role = 'volunteer' | 'organization' | 'admin'
 
@@ -15,6 +15,7 @@ export interface OrganizationData {
   /** Роль користувача в організації (як її повертає бекенд) */
   role?: OrgRole | null
   status?: OrgStatus
+  avatar?: OrgAvatar
   /** Роль і права в організації з /auth/me; перевіряйте доступ за permissions */
   roleId?: number
   roleName?: string

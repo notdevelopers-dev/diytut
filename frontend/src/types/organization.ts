@@ -16,6 +16,8 @@ export interface OrganizationListItem {
 /** GET /api/organizations/:id (app.schemas.organizations.OrganizationDetailRead) */
 export interface OrganizationDetail extends OrganizationListItem {
   edrpou: string | null
+  /** Є на сторінці організації, але не в каталозі: там аватарки не показуються */
+  avatar: OrgAvatar
   /** Опубліковані проєкти організації */
   projects: Project[]
   /** Середня оцінка відгуків волонтерів про її проєкти; `null`, якщо відгуків немає */
@@ -112,6 +114,7 @@ export interface OrganizationMembership {
   id: number
   name: string
   status: OrgStatus
+  avatar: OrgAvatar
   /** Ключ вбудованої ролі; null — власна роль організації. Для підпису — role_name */
   role: OrgRole | null
   role_id: number
@@ -121,6 +124,38 @@ export interface OrganizationMembership {
    * ними, а не за `role`: права адміністратора можна змінити
    */
   permissions: OrgPermission[]
+}
+
+/**
+ * Аватарка організації (app.models.organization.OrgAvatarEnum): одна з базових іконок, у
+ * порядку вибору у формі. truck — іконка організації з макета, її мають ті, хто не обирав іншої
+ */
+export const ORG_AVATARS = [
+  'truck',
+  'heart',
+  'home',
+  'paw',
+  'leaf',
+  'book',
+  'medical',
+  'people',
+  'shield',
+  'box',
+] as const
+export type OrgAvatar = (typeof ORG_AVATARS)[number]
+
+/** Назва іконки для читачів екрана й підказок у виборі аватарки */
+export const ORG_AVATAR_LABELS: Record<OrgAvatar, string> = {
+  truck: 'Вантажівка',
+  heart: 'Серце',
+  home: 'Дім',
+  paw: 'Лапа',
+  leaf: 'Листок',
+  book: 'Книга',
+  medical: 'Хрест',
+  people: 'Люди',
+  shield: 'Щит',
+  box: 'Коробка',
 }
 
 /** Право учасника в організації (app.models.organization.OrgPermissionEnum) */

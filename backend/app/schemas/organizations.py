@@ -20,6 +20,7 @@ from app.models import (
     Organization,
     OrganizationMember,
     OrganizationRole,
+    OrgAvatarEnum,
     OrgMemberRoleEnum,
     OrgPermissionEnum,
     OrgStatusEnum,
@@ -144,10 +145,12 @@ class OrganizationCreate(BaseModel):
     edrpou: Annotated[Edrpou | None, BeforeValidator(_empty_to_none)] = None
     website: Annotated[Url | None, BeforeValidator(_empty_to_none)] = None
     social_links: SocialLinks = []
+    # Одна з базових іконок; без вибору — іконка організації з макета
+    avatar: OrgAvatarEnum = OrgAvatarEnum.truck
 
 
 # Поля, які в оновленні можна пропустити, але не можна передати як null
-_NOT_NULL_ON_UPDATE = ("name", "email", "phone", "city_id", "social_links")
+_NOT_NULL_ON_UPDATE = ("name", "email", "phone", "city_id", "social_links", "avatar")
 
 # Поля, які перевіряє адміністратор: змінювати їх можна лише після відхилення (задача 509)
 REVIEWED_FIELDS = ("name", "edrpou")
@@ -197,6 +200,8 @@ class OrganizationUpdate(BaseModel):
     website: Annotated[Url | None, BeforeValidator(_empty_to_none)] = None
     # Замінює весь список; [] прибирає всі посилання
     social_links: SocialLinks | None = None
+    # Аватарку можна змінити в будь-якому статусі: адміністратор її не перевіряє
+    avatar: OrgAvatarEnum | None = None
 
     _not_null = field_validator(*_NOT_NULL_ON_UPDATE)(_reject_null)
 
@@ -219,10 +224,11 @@ class OrganizationDraftCreate(BaseModel):
     edrpou: Annotated[Edrpou | None, BeforeValidator(_empty_to_none)] = None
     website: Annotated[Url | None, BeforeValidator(_empty_to_none)] = None
     social_links: SocialLinks = []
+    avatar: OrgAvatarEnum = OrgAvatarEnum.truck
 
 
-# У чернетці null нічого не очищує лише в назви й списку посилань
-_DRAFT_NOT_NULL_ON_UPDATE = ("name", "social_links")
+# У чернетці null нічого не очищує лише в назви, списку посилань і аватарки (вона завжди є)
+_DRAFT_NOT_NULL_ON_UPDATE = ("name", "social_links", "avatar")
 
 
 class OrganizationDraftUpdate(BaseModel):
@@ -241,6 +247,7 @@ class OrganizationDraftUpdate(BaseModel):
     edrpou: Annotated[Edrpou | None, BeforeValidator(_empty_to_none)] = None
     website: Annotated[Url | None, BeforeValidator(_empty_to_none)] = None
     social_links: SocialLinks | None = None
+    avatar: OrgAvatarEnum | None = None
 
     _not_null = field_validator(*_DRAFT_NOT_NULL_ON_UPDATE)(_reject_null)
 
@@ -257,6 +264,7 @@ class OrganizationDraftRead(BaseModel):
     edrpou: str | None
     website: str | None
     social_links: list[str]
+    avatar: OrgAvatarEnum
     created_at: datetime
     # Коли чернетку востаннє зберегли: форма показує це в «Етапах перевірки»
     updated_at: datetime
@@ -279,6 +287,7 @@ class OrganizationRead(BaseModel):
     edrpou: str | None
     website: str | None
     social_links: list[str]
+    avatar: OrgAvatarEnum
     status: OrgStatusEnum
     created_at: datetime
 
@@ -339,6 +348,8 @@ class OrganizationMembership(MemberRoleFields):
     id: int
     name: str
     status: OrgStatusEnum
+    # Аватарка в меню й шапці, щоб організації користувача різнилися без окремих запитів
+    avatar: OrgAvatarEnum
 
     @classmethod
     def from_membership(cls, membership: OrganizationMember) -> OrganizationMembership:
@@ -347,6 +358,7 @@ class OrganizationMembership(MemberRoleFields):
             id=organization.id,
             name=organization.name,
             status=organization.status,
+            avatar=organization.avatar,
             **MemberRoleFields.of(membership.role),
         )
 
