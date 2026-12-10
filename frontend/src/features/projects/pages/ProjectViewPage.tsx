@@ -271,12 +271,15 @@ export const ProjectViewPage = () => {
         </div>
 
         {/* Обкладинка 2:1, як на картці й у рамці під час завантаження, тож фото видно
-            повністю. На десктопі вона заввишки з ряд (висоту задають бічні колонки) і стоїть
-            по центру: верх і низ на одному рівні з назвою й блоком часу та місця */}
-        <div className="relative md:min-h-[180px] md:self-stretch">
+            повністю. На десктопі комірка розтягується на висоту ряду (її задають бічні
+            колонки), а обкладинка в ній — найбільша рамка 2:1, що вміщується і за шириною,
+            і за висотою (100cqw і 200cqh комірки-контейнера), по центру. Розтягнути її на
+            всю висоту ряду не можна: у вузькій колонці пропорції зламалися б і object-cover
+            зрізав би краї кадру */}
+        <div className="md:flex md:min-h-[180px] md:items-center md:justify-center md:self-stretch md:[container-type:size]">
           <ProjectCover
             url={project.cover_url}
-            className="aspect-[2/1] md:absolute md:inset-y-0 md:left-1/2 md:h-full md:max-w-full md:-translate-x-1/2"
+            className="aspect-[2/1] md:w-[min(100cqw,200cqh)]"
             iconSize={75}
           />
         </div>
