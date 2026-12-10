@@ -57,6 +57,7 @@ export const ORGANIZATION_FIELD_IDS: Record<
   edrpou: 'organization-edrpou',
   description: 'organization-description',
   website: WEBSITE_FIELD_ID,
+  avatar: 'organization-avatar',
 }
 
 /** id поля з помилкою; для соцмереж — поле посилання з номером linkIndex */

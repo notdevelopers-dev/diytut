@@ -77,6 +77,8 @@ jobs:
       - run: npm run lint
       # Типи сповіщень фронтенду збігаються з NotificationTypeEnum бекенду
       - run: npm run check:notification-types
+      # Аватарки організацій фронтенду збігаються з OrgAvatarEnum бекенду
+      - run: npm run check:org-avatars
       # Коди помилок фронтенду збігаються з ErrorCode бекенду
       - run: npm run check:error-codes
       # Пошта підтримки й строк перевірки збігаються з app/notifications.py

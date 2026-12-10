@@ -303,8 +303,8 @@ export const ProjectViewPage = () => {
             часу й місця праворуч тягнеться до неї */}
         <ProjectCover
           url={project.cover_url}
+          projectId={project.id}
           className="aspect-[2/1] w-full"
-          iconSize={75}
         />
 
         {/* Час і місце: замок для всіх, крім учасників (R-22), і кнопка участі */}

@@ -15,6 +15,7 @@ import type {
   OrganizationJoinRequestsFilter,
   JoinRequestsSort,
   OrganizationRole,
+  OrgAvatar,
   OrgPermission,
   OrganizationMembership,
 } from '@/types/organization'
@@ -56,6 +57,7 @@ export interface OrganizationPayload {
   /** Сайт і соцмережі допомагають адміністратору перевірити організацію (до 5 посилань) */
   website: string | null
   social_links: string[]
+  avatar: OrgAvatar
 }
 
 /**
@@ -71,6 +73,8 @@ export interface OrganizationUpdatePayload {
   description: string | null
   website: string | null
   social_links: string[]
+  /** Аватарку адміністратор не перевіряє: її можна змінити в будь-якому статусі */
+  avatar: OrgAvatar
 }
 
 /** Профіль власної організації з GET /organizations/me */
@@ -84,6 +88,7 @@ export interface MyOrganization {
   edrpou: string | null
   website: string | null
   social_links: string[]
+  avatar: OrgAvatar
   status: string
   role: string
   /** Причина блокування адміністратором; `null`, якщо не заблоковано */
@@ -130,6 +135,7 @@ export interface OrganizationDraft {
   edrpou: string | null
   website: string | null
   social_links: string[]
+  avatar: OrgAvatar
   created_at: string
   updated_at: string
 }
@@ -147,6 +153,8 @@ export interface OrganizationDraftPayload {
   edrpou: string | null
   website: string | null
   social_links: string[]
+  /** Обрана аватарка; подача передає її організації */
+  avatar: OrgAvatar
 }
 
 export const ORGANIZATION_DRAFTS_PAGE_SIZE = 20

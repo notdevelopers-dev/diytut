@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { SiteFooter } from '@/app/layouts/SiteFooter'
 import { Menu, X } from 'lucide-react'
 import clockIcon from '@/assets/icons/clock.svg'
 import addOrganizationIcon from '@/assets/icons/menu/add-organization.svg'
 import logoutIcon from '@/assets/icons/menu/logout.svg'
-import organizationIcon from '@/assets/icons/menu/organization.svg'
 import profileIcon from '@/assets/icons/menu/profile.svg'
 import settingsIcon from '@/assets/icons/menu/settings.svg'
 import { HeaderSearch } from '@/app/layouts/HeaderSearch'
@@ -31,6 +30,16 @@ import {
   useProfileMode,
 } from '@/features/users/profileMode'
 import { UserAvatar } from '@/components/ui/UserAvatar'
+import {
+  OrgAvatarIcon,
+  OrganizationAvatar,
+} from '@/components/ui/OrganizationAvatar'
+import type { OrgAvatar } from '@/types/organization'
+
+/** Аватарка організації в пункті меню: синя іконка, як решта іконок меню */
+const orgMenuIcon = (avatar: OrgAvatar) => (
+  <OrgAvatarIcon avatar={avatar} size={22} className="text-main" />
+)
 
 /** Пункт меню: широка кнопка з іконкою в блакитному квадратику й стрілкою праворуч */
 const MenuItem = ({
@@ -42,7 +51,8 @@ const MenuItem = ({
   note,
   title,
 }: {
-  icon: string
+  /** Рядок — адреса картинки; елемент — готова іконка (напр. аватарка організації) */
+  icon: string | ReactElement
   label: string
   onClick?: () => void
   isActive?: boolean
@@ -63,7 +73,11 @@ const MenuItem = ({
     } ${disabled ? 'cursor-not-allowed opacity-50 hover:border-transparent hover:bg-transparent' : 'cursor-pointer'}`}
   >
     <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-main-light">
-      <img src={icon} alt="" width={22} height={22} />
+      {typeof icon === 'string' ? (
+        <img src={icon} alt="" width={22} height={22} />
+      ) : (
+        icon
+      )}
     </span>
     <span className="flex flex-1 flex-col">
       <span className="font-medium">{label}</span>
@@ -299,15 +313,10 @@ export const RootLayout = () => {
                 >
                   {/* У режимі організації — її іконка, як у картці меню, а не особистий аватар */}
                   {isOrgMode ? (
-                    <span className="flex size-10 items-center justify-center rounded-full bg-main">
-                      <img
-                        src={organizationIcon}
-                        alt=""
-                        width={22}
-                        height={22}
-                        className="brightness-0 invert"
-                      />
-                    </span>
+                    <OrganizationAvatar
+                      avatar={org?.avatar ?? 'truck'}
+                      size={40}
+                    />
                   ) : (
                     <UserAvatar
                       userId={user?.id}
@@ -387,15 +396,7 @@ export const RootLayout = () => {
               <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 py-6">
                 {/* Картка організації */}
                 <div className="flex items-center gap-4 rounded-2xl border border-main-light bg-white p-4">
-                  <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-main">
-                    <img
-                      src={organizationIcon}
-                      alt=""
-                      width={30}
-                      height={30}
-                      className="brightness-0 invert"
-                    />
-                  </span>
+                  <OrganizationAvatar avatar={org.avatar} size={56} />
                   <div className="flex min-w-0 flex-col gap-1">
                     <span className="truncate text-lg font-semibold text-black">
                       {org.name}
@@ -413,7 +414,7 @@ export const RootLayout = () => {
 
                 <MenuSection title="Профіль">
                   <MenuItem
-                    icon={organizationIcon}
+                    icon={orgMenuIcon(org.avatar)}
                     label="Профіль організації"
                     isActive={location.pathname === '/profile'}
                     onClick={() => goTo('/profile')}
@@ -433,7 +434,7 @@ export const RootLayout = () => {
                   {otherOrganizations.map((o) => (
                     <MenuItem
                       key={o.id}
-                      icon={organizationIcon}
+                      icon={orgMenuIcon(o.avatar)}
                       label={o.name}
                       note={`Переключитися · ${getMembershipRoleLabel(o)}`}
                       onClick={() => openOrganization(o.id)}
@@ -524,7 +525,7 @@ export const RootLayout = () => {
                     organizations.map((o) => (
                       <MenuItem
                         key={o.id}
-                        icon={organizationIcon}
+                        icon={orgMenuIcon(o.avatar)}
                         label={
                           organizations.length > 1
                             ? o.name
@@ -540,7 +541,7 @@ export const RootLayout = () => {
                     ))
                   ) : (
                     <MenuItem
-                      icon={organizationIcon}
+                      icon={orgMenuIcon('truck')}
                       label="Переключити на організацію"
                       note="Спершу додайте організацію"
                       disabled
