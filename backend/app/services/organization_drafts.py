@@ -5,20 +5,37 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import errors
-from app.models import Organization, OrganizationDraft
+from app.models import Organization, OrganizationDraft, User
 from app.schemas.organizations import (
     OrganizationCreate,
     OrganizationDraftCreate,
     OrganizationDraftUpdate,
 )
 from app.services.cities import ensure_city_exists
-from app.services.organizations import create_organization, ensure_can_create_organization
+from app.services.organizations import create_organization
+
+# Скільки чернеток може бути в одного користувача: стільки ж показує профіль одним запитом,
+# і таблицю не заповнити скриптом
+MAX_ORGANIZATION_DRAFTS = 20
 
 
 async def create_draft(
     db_session: AsyncSession, user_id: int, data: OrganizationDraftCreate
 ) -> OrganizationDraft:
-    await ensure_can_create_organization(db_session, user_id)
+    # Рядок користувача блокується до кінця транзакції: паралельні запити не перевищать
+    # ліміт. Токен сесії переживає видалення акаунта — тоді рядка немає, і це 401
+    locked_user = await db_session.scalar(
+        select(User.id).where(User.id == user_id).with_for_update()
+    )
+    if locked_user is None:
+        raise errors.not_authenticated()
+    drafts = await db_session.scalar(
+        select(func.count())
+        .select_from(OrganizationDraft)
+        .where(OrganizationDraft.created_by == user_id)
+    )
+    if (drafts or 0) >= MAX_ORGANIZATION_DRAFTS:
+        raise errors.too_many_organization_drafts(MAX_ORGANIZATION_DRAFTS)
     if data.city_id is not None:
         await ensure_city_exists(db_session, data.city_id)
     draft = OrganizationDraft(**data.model_dump(), created_by=user_id)

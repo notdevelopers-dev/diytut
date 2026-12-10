@@ -43,6 +43,7 @@ class ErrorCode(StrEnum):
     NOT_ORGANIZATION_MEMBER = "not_organization_member"
     ORGANIZATION_NOT_FOUND = "organization_not_found"
     ORGANIZATION_DRAFT_NOT_FOUND = "organization_draft_not_found"
+    TOO_MANY_ORGANIZATION_DRAFTS = "too_many_organization_drafts"
     EDRPOU_TAKEN = "edrpou_taken"
     INVALID_EMAIL = "invalid_email"
     INVALID_EDRPOU = "invalid_edrpou"
@@ -337,6 +338,15 @@ def organization_draft_not_found() -> HTTPException:
         status.HTTP_404_NOT_FOUND,
         ErrorCode.ORGANIZATION_DRAFT_NOT_FOUND,
         "Organization draft not found",
+    )
+
+
+def too_many_organization_drafts(limit: int) -> HTTPException:
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.TOO_MANY_ORGANIZATION_DRAFTS,
+        f"User cannot have more than {limit} organization drafts",
+        ctx={"limit": limit},
     )
 
 

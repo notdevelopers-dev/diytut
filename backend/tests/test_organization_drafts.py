@@ -15,6 +15,7 @@ from app.models import (
     RoleEnum,
     User,
 )
+from app.services.organization_drafts import MAX_ORGANIZATION_DRAFTS
 from tests.conftest import error_type
 
 DRAFTS = "/api/organizations/drafts"
@@ -264,6 +265,27 @@ def test_drafts_of_others_do_not_exist(client: TestClient, make_user, full: dict
         assert response.status_code == 404
         assert error_type(response) == "organization_draft_not_found"
     assert client.get(DRAFTS).json() == {"items": [], "total": 0}
+
+
+def test_drafts_are_limited_per_user(client: TestClient, make_user) -> None:
+    sign_in(client, make_user())
+    drafts = [create_draft(client, name=f"Чернетка {n}") for n in range(MAX_ORGANIZATION_DRAFTS)]
+
+    response = client.post(DRAFTS, json={"name": "Зайва"})
+    assert response.status_code == 409
+    assert error_type(response) == "too_many_organization_drafts"
+    assert response.json()["detail"][0]["ctx"] == {"limit": MAX_ORGANIZATION_DRAFTS}
+    # Увесь ліміт видно одним запитом списку з типовим розміром сторінки
+    assert client.get(DRAFTS).json()["total"] == MAX_ORGANIZATION_DRAFTS
+    assert len(client.get(DRAFTS).json()["items"]) == MAX_ORGANIZATION_DRAFTS
+
+    # Видалена чи подана чернетка звільняє місце
+    assert client.delete(f"{DRAFTS}/{drafts[0]['id']}").status_code == 204
+    create_draft(client, name="Нова")
+
+    # Ліміт — свій у кожного користувача
+    sign_in(client, make_user())
+    create_draft(client, name="Чужа")
 
 
 @pytest.mark.usefixtures("user_id")
