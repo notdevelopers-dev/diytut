@@ -178,6 +178,13 @@ export const ProjectViewPage = () => {
       data-testid="project-view-page"
       className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-3 py-4 sm:px-4 sm:py-6"
     >
+      {/* Назва над усією сторінкою, на всю ширину */}
+      <h1
+        id="project-title"
+        className="text-2xl font-semibold break-words text-black sm:text-[28px] sm:leading-9"
+      >
+        {project.title}
+      </h1>
       {statusNote && (
         <p
           data-testid="project-status-note"
@@ -225,16 +232,12 @@ export const ProjectViewPage = () => {
 
       <section
         aria-labelledby="project-title"
-        className="grid gap-4 md:grid-cols-[213px_minmax(0,1fr)_223px] md:items-start"
+        className="grid gap-4 md:grid-cols-[213px_minmax(0,1fr)_223px] md:grid-rows-[auto_1fr] md:items-start"
       >
-        {/* Ліва колонка: назва, організація, дата, тривалість, вимоги й сфери */}
-        <div className="flex min-w-0 flex-col gap-2">
-          <h1
-            id="project-title"
-            className="rounded-[5px] bg-[#DCECFF] px-3 py-1 text-center text-xl font-normal break-words text-black"
-          >
-            {project.title}
-          </h1>
+        {/* Ліва колонка: організація, дата, умови участі й сфери. На десктопі займає
+            обидва ряди сітки, тож її висота не розтягує ряд обкладинки й блоку часу та
+            місця: другий ряд (1fr) забирає решту */}
+        <div className="flex min-w-0 flex-col gap-2 md:row-span-2">
           <Link
             to={`/organizations/${project.organization_id}`}
             title="Сторінка організації"
@@ -250,39 +253,59 @@ export const ProjectViewPage = () => {
               <span className="min-w-0 flex-1 text-center">{days}</span>
             </p>
           )}
-          {workHours && (
-            <p className="flex items-center justify-between gap-2 text-[10px] text-black">
-              Тривалість роботи
-              <span className={`${boxClass} px-3`}>{workHours}</span>
-            </p>
-          )}
-          <ul className="flex flex-wrap gap-2" aria-label="Вимоги">
-            {project.is_adult_only && (
-              <li className="rounded-[5px] border border-[#E14848] px-7 text-base leading-[19px] text-black">
-                18+
-              </li>
+          {/* Тривалість, рівень і вікове обмеження одним блоком: назва ліворуч, значення
+              праворуч, як у картці проєкту */}
+          <dl
+            aria-label="Умови участі"
+            className={`${boxClass} divide-y divide-[#DCECFF] bg-[#F7FBFF] px-2.5 text-xs text-black`}
+          >
+            {workHours && (
+              <div className="flex items-center justify-between gap-2 py-1.5">
+                <dt className="text-[#5F6F82]">Тривалість</dt>
+                <dd className="font-medium">{workHours}</dd>
+              </div>
             )}
-            <li
-              className={`${boxClass} px-3 text-xs leading-[19px] text-black`}
-            >
-              Рівень: {EXPERIENCE_LABELS[project.experience_level]}
-            </li>
-          </ul>
+            <div className="flex items-center justify-between gap-2 py-1.5">
+              <dt className="text-[#5F6F82]">Рівень</dt>
+              <dd className="font-medium">
+                {EXPERIENCE_LABELS[project.experience_level]}
+              </dd>
+            </div>
+            {project.is_adult_only && (
+              <div className="flex items-center justify-between gap-2 py-1.5">
+                <dt className="text-[#5F6F82]">Вік</dt>
+                <dd className="rounded-[5px] border border-[#E14848] px-2 font-medium leading-[18px]">
+                  18+
+                </dd>
+              </div>
+            )}
+          </dl>
+          {/* Сфери — під умовами, у лівій колонці */}
+          {project.categories.length > 0 && (
+            <ul className="flex flex-wrap gap-1.5" aria-label="Сфери">
+              {project.categories.map((category) => (
+                <li key={category}>
+                  <Link
+                    to={projectsCatalogUrl({ category })}
+                    title="Показати проєкти цієї сфери"
+                    className={`${boxClass} block bg-white px-3 py-0.5 text-xs font-medium text-black no-underline hover:border-main`}
+                  >
+                    {categoryNames.get(category) ?? category}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
-        {/* Обкладинка 2:1, як на картці й у рамці під час завантаження, тож фото видно
-            повністю. На десктопі комірка розтягується на висоту ряду (її задають бічні
-            колонки), а обкладинка в ній — найбільша рамка 2:1, що вміщується і за шириною,
-            і за висотою (100cqw і 200cqh комірки-контейнера), по центру. Розтягнути її на
-            всю висоту ряду не можна: у вузькій колонці пропорції зламалися б і object-cover
-            зрізав би краї кадру */}
-        <div className="md:flex md:min-h-[180px] md:items-center md:justify-center md:self-stretch md:[container-type:size]">
-          <ProjectCover
-            url={project.cover_url}
-            className="aspect-[2/1] md:w-[min(100cqw,200cqh)]"
-            iconSize={75}
-          />
-        </div>
+        {/* Обкладинка рівно 2:1 на всю ширину колонки, як на картці й у рамці під час
+            завантаження, тож фото видно повністю. Вона задає висоту першого ряду, а блок
+            часу й місця праворуч тягнеться до неї */}
+        <ProjectCover
+          url={project.cover_url}
+          className="aspect-[2/1] w-full"
+          iconSize={75}
+        />
 
         {/* Час і місце: замок для всіх, крім учасників (R-22), і кнопка участі */}
         <aside
@@ -335,23 +358,6 @@ export const ProjectViewPage = () => {
           )}
           {joinAction && <div className="w-full">{joinAction}</div>}
         </aside>
-
-        {/* Сфери під фото, як у макеті */}
-        {project.categories.length > 0 && (
-          <ul className="flex flex-wrap gap-2 md:col-span-2" aria-label="Сфери">
-            {project.categories.map((category) => (
-              <li key={category}>
-                <Link
-                  to={projectsCatalogUrl({ category })}
-                  title="Показати проєкти цієї сфери"
-                  className={`${boxClass} block px-6 py-1 text-xs font-medium text-black no-underline hover:bg-white`}
-                >
-                  {categoryNames.get(category) ?? category}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
       </section>
 
       <hr className="-mx-3 border-0 border-t-2 border-[#DCECFF] sm:-mx-4" />
@@ -397,20 +403,20 @@ export const ProjectViewPage = () => {
       {organization && (
         <section
           aria-label="Контакти"
-          className="-mx-3 -mb-4 flex flex-col gap-2 border-t-2 border-info bg-[#DCECFF] px-3 py-3 sm:-mx-4 sm:-mb-6 sm:flex-row sm:items-center sm:gap-3 sm:px-[51px]"
+          className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3"
         >
-          <p className="rounded-[5px] border border-main px-4 text-center text-xs leading-[20px] text-black sm:w-[163px]">
-            Контакти
-          </p>
+          <h2 className="text-sm font-medium text-black sm:mr-2">
+            Контакти організації
+          </h2>
           <a
             href={`mailto:${organization.email}`}
-            className="truncate rounded-[5px] border border-main px-4 text-xs leading-[20px] font-medium text-[#5F6F82] no-underline hover:text-black sm:w-[275px]"
+            className="truncate rounded-[5px] border border-[#DCECFF] bg-[#F7FBFF] px-3 text-xs leading-[24px] font-medium text-[#5F6F82] no-underline hover:border-main hover:text-black"
           >
             {organization.email}
           </a>
           <a
             href={`tel:${organization.phone}`}
-            className="truncate rounded-[5px] border border-main px-4 text-xs leading-[20px] font-medium text-[#5F6F82] no-underline hover:text-black sm:w-[147px]"
+            className="truncate rounded-[5px] border border-[#DCECFF] bg-[#F7FBFF] px-3 text-xs leading-[24px] font-medium text-[#5F6F82] no-underline hover:border-main hover:text-black"
           >
             {organization.phone}
           </a>
