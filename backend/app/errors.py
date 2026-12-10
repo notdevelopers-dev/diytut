@@ -174,6 +174,9 @@ class ErrorCode(StrEnum):
     INVITATION_ALREADY_ANSWERED = "invitation_already_answered"
     INVITATION_PENDING = "invitation_pending"
 
+    # Передача власності
+    OWNERSHIP_TRANSFER_TO_SELF = "ownership_transfer_to_self"
+
 
 def api_error(
     status_code: int,
@@ -368,7 +371,7 @@ def not_organization_owner() -> HTTPException:
     return api_error(
         status.HTTP_403_FORBIDDEN,
         ErrorCode.NOT_ORGANIZATION_OWNER,
-        "Only the organization owner can resubmit or delete it",
+        "Only the organization owner can do this",
     )
 
 
@@ -1122,4 +1125,13 @@ def invitation_pending() -> HTTPException:
         status.HTTP_409_CONFLICT,
         ErrorCode.INVITATION_PENDING,
         "You already have a pending invitation to this organization",
+    )
+
+
+def ownership_transfer_to_self() -> HTTPException:
+    return field_error(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "user_id",
+        ErrorCode.OWNERSHIP_TRANSFER_TO_SELF,
+        "You already own this organization",
     )

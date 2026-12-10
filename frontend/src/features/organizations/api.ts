@@ -362,6 +362,16 @@ export const assignMemberRole = async (
   })
 }
 
+/** Передати власність учаснику (лише власник); сам власник стає адміністратором */
+export const transferOrganizationOwnership = async (
+  organizationId: number,
+  userId: number,
+): Promise<void> => {
+  await apiClient.post(`/organizations/${organizationId}/transfer-ownership`, {
+    user_id: userId,
+  })
+}
+
 /** Видалити учасника з організації (право manage_members; власника — не можна) */
 export const removeOrganizationMember = async (
   organizationId: number,

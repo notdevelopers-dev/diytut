@@ -136,6 +136,7 @@ export const API_ERROR_CODES = [
   'invitation_not_found',
   'invitation_already_answered',
   'invitation_pending',
+  'ownership_transfer_to_self',
 ] as const
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]

@@ -101,8 +101,7 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
   url_scheme_not_allowed: 'Посилання має починатися з http:// або https://',
   not_organization_editor:
     'Редагувати організацію можуть лише учасники з правом змінювати її профіль',
-  not_organization_owner:
-    'Подати заявку знову чи видалити організацію може лише її власник',
+  not_organization_owner: 'Це може зробити лише власник організації',
   organization_blocked: 'Організацію заблоковано',
   organization_not_approved:
     'Організацію ще не підтверджено: опублікувати проєкт можна буде після підтвердження',
@@ -303,6 +302,9 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
     'На запрошення вже відповіли або його відкликали. Оновіть сторінку',
   invitation_pending:
     'Організація вже запросила вас: прийміть запрошення на її сторінці',
+
+  // Передача власності
+  ownership_transfer_to_self: 'Ви вже власник цієї організації',
 }
 
 /**

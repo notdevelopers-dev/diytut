@@ -30,6 +30,7 @@ import {
   fetchOrganizationRoles,
   leaveOrganization,
   removeOrganizationMember,
+  transferOrganizationOwnership,
   updateOrganizationRole,
   createOrganization,
   fetchIncomingJoinRequests,
@@ -346,6 +347,12 @@ export const useAssignMemberRole = (organizationId: number) =>
 export const useRemoveOrganizationMember = (organizationId: number) =>
   useOrganizationMutation((userId: number) =>
     removeOrganizationMember(organizationId, userId),
+  )
+
+/** Передати власність: змінюються ролі двох учасників і права поточного користувача */
+export const useTransferOwnership = (organizationId: number) =>
+  useOrganizationMutation((userId: number) =>
+    transferOrganizationOwnership(organizationId, userId),
   )
 
 /**
