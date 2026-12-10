@@ -156,7 +156,7 @@ npm run typecheck
 
 - `src/app/`: the application shell.
   - `providers.tsx`: ErrorBoundary → QueryClientProvider → ToastProvider.
-  - `router.tsx`: every route in one place. Standalone pages (login, registration, org edit) sit outside `RootLayout`. `ProtectedRoute` and `AdminRoute` guard routes.
+  - `router.tsx`: every route in one place. Standalone pages (login, registration) sit outside `RootLayout`. `ProtectedRoute` and `AdminRoute` guard routes.
 - `src/features/<feature>/`:
   - `api.ts`: plain axios calls
   - `hooks.ts`: React Query hooks and query keys

@@ -1,14 +1,17 @@
 /**
- * Форма створення організації: значення, тіла запитів і перевірка, як на бекенді. Одна
- * перевірка на два випадки: чернетці потрібна лише назва, а подачі — усі обов'язкові поля.
- * Формат заповненого перевіряється однаково (бекенд теж перевіряє його вже в чернетці)
+ * Форма організації (створення й редагування): значення, тіла запитів і перевірка, як на
+ * бекенді. Одна перевірка на кілька випадків: чернетці потрібна лише назва, подачі — усі
+ * обов'язкові поля, редагуванню — те саме, крім опису. Формат заповненого перевіряється
+ * однаково (бекенд теж перевіряє його вже в чернетці)
  */
 import { KYIV_TIME_ZONE } from '@/lib/kyiv-time'
 import { PHONE_PREFIX, isValidPhone } from '@/lib/phone'
 import type {
+  MyOrganization,
   OrganizationDraft,
   OrganizationDraftPayload,
   OrganizationPayload,
+  OrganizationUpdatePayload,
 } from './api'
 import { cleanLinks, getUrlError } from './links'
 
@@ -83,6 +86,20 @@ export const draftToFormValues = (
   socialLinks: draft.social_links,
 })
 
+/** Дані наявної організації у формі редагування */
+export const organizationToFormValues = (
+  organization: MyOrganization,
+): OrganizationFormValues => ({
+  name: organization.name,
+  email: organization.email,
+  phone: organization.phone,
+  cityId: organization.city_id,
+  edrpou: organization.edrpou ?? '',
+  description: organization.description ?? '',
+  website: organization.website ?? '',
+  socialLinks: organization.social_links,
+})
+
 const textOrNull = (value: string) => value.trim() || null
 
 /** Тіло збереження чернетки: незаповнене — null */
@@ -114,32 +131,56 @@ export const toOrganizationPayload = (
 })
 
 /**
+ * Тіло PATCH /organizations/me; викликати лише після перевірки в режимі 'edit'. Назву й
+ * ЄДРПОУ перевіряє адміністратор: їх надсилаємо лише в відхиленої організації
+ * (`withReviewedFields`), інакше бекенд відповість field_locked. Порожні опис і сайт
+ * бекенд зберігає як null, тобто їх можна прибрати
+ */
+export const toOrganizationUpdatePayload = (
+  values: OrganizationFormValues,
+  withReviewedFields: boolean,
+): OrganizationUpdatePayload => ({
+  ...(withReviewedFields
+    ? { name: values.name.trim(), edrpou: textOrNull(values.edrpou) }
+    : {}),
+  email: values.email.trim().toLowerCase(),
+  phone: values.phone,
+  city_id: Number(values.cityId),
+  description: textOrNull(values.description),
+  website: textOrNull(values.website),
+  social_links: cleanLinks(values.socialLinks),
+})
+
+/**
  * Чи змінилися дані відносно збережених: порівнюємо тіла запиту, тож пробіли по краях чи
  * порожній рядок посилання змінами не вважаються
  */
 export const formSnapshot = (values: OrganizationFormValues) =>
   JSON.stringify(toDraftPayload(values))
 
-/** Дія з формою: зберегти чернетку чи надіслати заявку */
+/** Дія з формою створення: зберегти чернетку чи надіслати заявку */
 export type OrganizationFormAction = 'draft' | 'submit'
+
+/** Що перевіряти: дія створення, збереження змін ('edit') чи лише формат ('format') */
+export type OrganizationValidationMode = OrganizationFormAction | 'edit'
 
 /**
  * Помилки форми. 'format' — лише формат заповненого (до першої спроби), 'draft' — ще й
- * назва, 'submit' — ще місто, пошта, телефон і опис (опис бекенд не вимагає, але без нього
- * адміністратору нема що перевіряти). Помилки
- * окремих соцмереж показує сам список посилань (firstInvalidLinkIndex)
+ * назва, 'edit' — ще місто, пошта й телефон, 'submit' — ще й опис (опис бекенд не вимагає,
+ * але без нього адміністратору нема що перевіряти; у наявної організації його може не
+ * бути). Помилки окремих соцмереж показує сам список посилань (firstInvalidLinkIndex)
  */
 export const validateOrganizationForm = (
   values: OrganizationFormValues,
-  mode: OrganizationFormAction | 'format',
+  mode: OrganizationValidationMode | 'format',
 ): OrganizationFormErrors => {
   const errors: OrganizationFormErrors = {}
-  const required = mode === 'submit'
+  const required = mode === 'submit' || mode === 'edit'
 
   const name = values.name.trim()
   if (!name) {
     if (mode === 'draft') errors.name = 'Вкажіть назву, щоб зберегти чернетку'
-    if (mode === 'submit') errors.name = 'Вкажіть назву організації'
+    if (required) errors.name = 'Вкажіть назву організації'
   } else if (name.length < MIN_ORGANIZATION_NAME_LENGTH) {
     errors.name = `Назва має містити щонайменше ${MIN_ORGANIZATION_NAME_LENGTH} символи`
   }
@@ -165,7 +206,7 @@ export const validateOrganizationForm = (
   if (values.edrpou && values.edrpou.length !== EDRPOU_LENGTH)
     errors.edrpou = `Код ЄДРПОУ має складатися з ${EDRPOU_LENGTH} цифр`
 
-  if (required && !values.description.trim())
+  if (mode === 'submit' && !values.description.trim())
     errors.description = 'Опишіть, чим займається організація'
 
   const websiteError = getUrlError(values.website)

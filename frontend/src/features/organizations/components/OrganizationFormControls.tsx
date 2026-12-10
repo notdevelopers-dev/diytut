@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { pageColumnsClass } from '@/components/ui'
 import { fieldErrorId, fieldHintId } from './organizationFormStyles'
 
 /**
@@ -60,4 +61,17 @@ export const FormField = ({
 
 export const OptionalMark = () => (
   <span className="text-xs text-muted-strong">Необов’язково</span>
+)
+
+/** Заготовка сторінки форми, поки вантажаться дані організації чи чернетки */
+export const OrganizationFormSkeleton = () => (
+  <div className={pageColumnsClass} aria-busy="true">
+    <div className="flex h-[640px] animate-pulse flex-col gap-4 rounded-xl border border-main-light bg-white p-6">
+      <div className="h-6 w-48 rounded bg-main-light" />
+      <div className="h-11 rounded-lg bg-main-faint" />
+      <div className="h-11 rounded-lg bg-main-faint" />
+      <div className="h-11 rounded-lg bg-main-faint" />
+    </div>
+    <div className="h-48 animate-pulse rounded-xl border border-main-light bg-white" />
+  </div>
 )

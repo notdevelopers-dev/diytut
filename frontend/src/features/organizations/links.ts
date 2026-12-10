@@ -29,7 +29,3 @@ export const getUrlError = (raw: string): string | null => {
 export const cleanLinks = (links: string[]) => [
   ...new Set(links.map((link) => link.trim()).filter(Boolean)),
 ]
-
-/** Чи є в посиланнях помилки попередньої перевірки */
-export const hasLinkErrors = (website: string, links: string[]) =>
-  Boolean(getUrlError(website)) || links.some((link) => getUrlError(link))

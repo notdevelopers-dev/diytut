@@ -1,13 +1,9 @@
 import { useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { RetryNotice } from '@/components/feedback'
-import {
-  Breadcrumbs,
-  PageHeader,
-  pageColumnsClass,
-  pageContainerClass,
-} from '@/components/ui'
+import { Breadcrumbs, PageHeader, pageContainerClass } from '@/components/ui'
 import { OrganizationCreateForm } from '@/features/organizations/components/OrganizationCreateForm'
+import { OrganizationFormSkeleton } from '@/features/organizations/components/OrganizationFormControls'
 import { formButtonClass } from '@/features/organizations/components/organizationFormStyles'
 import { useOrganizationDraft } from '@/features/organizations/hooks'
 import { keptFormKey } from '@/features/organizations/useOrganizationCreateForm'
@@ -32,18 +28,6 @@ const Header = ({ draftName }: { draftName?: string }) => (
       Створення організації
     </h1>
   </PageHeader>
-)
-
-const FormSkeleton = () => (
-  <div className={pageColumnsClass} aria-busy="true">
-    <div className="flex h-[640px] animate-pulse flex-col gap-4 rounded-xl border border-main-light bg-white p-6">
-      <div className="h-6 w-48 rounded bg-main-light" />
-      <div className="h-11 rounded-lg bg-main-faint" />
-      <div className="h-11 rounded-lg bg-main-faint" />
-      <div className="h-11 rounded-lg bg-main-faint" />
-    </div>
-    <div className="h-48 animate-pulse rounded-xl border border-main-light bg-white" />
-  </div>
 )
 
 /** Чернетки нема: її подали на перевірку чи видалили (зокрема в іншій вкладці) */
@@ -114,7 +98,7 @@ export const CreateOrganizationPage = () => {
       />
     )
   } else {
-    content = <FormSkeleton />
+    content = <OrganizationFormSkeleton />
   }
 
   return (
