@@ -225,10 +225,12 @@ export const ProjectViewPage = () => {
 
       <section
         aria-labelledby="project-title"
-        className="grid gap-4 md:grid-cols-[213px_minmax(0,1fr)_223px] md:items-start"
+        className="grid gap-4 md:grid-cols-[213px_minmax(0,1fr)_223px] md:grid-rows-[auto_1fr] md:items-start"
       >
-        {/* Ліва колонка: назва, організація, дата, умови участі й сфери */}
-        <div className="flex min-w-0 flex-col gap-2">
+        {/* Ліва колонка: назва, організація, дата, умови участі й сфери. На десктопі займає
+            обидва ряди сітки, тож її висота не розтягує ряд обкладинки й блоку часу та
+            місця: другий ряд (1fr) забирає решту */}
+        <div className="flex min-w-0 flex-col gap-2 md:row-span-2">
           <h1
             id="project-title"
             className="rounded-[5px] bg-[#DCECFF] px-3 py-1 text-center text-xl font-normal break-words text-black"
@@ -295,18 +297,14 @@ export const ProjectViewPage = () => {
           )}
         </div>
 
-        {/* Обкладинка рівно 2:1, як на картці й у рамці під час завантаження, тож фото
-            видно повністю. На десктопі комірка заввишки з ряд (висоту задають бічні
-            колонки), а обкладинка — найбільша 2:1, що в неї вміщається: за невисокого
-            ряду вона заввишки з нього й по центру, за високого — на всю ширину колонки,
-            верхом на рівні назви. Розмір — з одиниць контейнера (cqw, cqh) */}
-        <div className="relative md:min-h-[180px] md:self-stretch md:[container-type:size]">
-          <ProjectCover
-            url={project.cover_url}
-            className="aspect-[2/1] w-full md:absolute md:top-0 md:left-1/2 md:w-[min(100cqw,200cqh)] md:-translate-x-1/2"
-            iconSize={75}
-          />
-        </div>
+        {/* Обкладинка рівно 2:1 на всю ширину колонки, як на картці й у рамці під час
+            завантаження, тож фото видно повністю. Вона задає висоту першого ряду, а блок
+            часу й місця праворуч тягнеться до неї */}
+        <ProjectCover
+          url={project.cover_url}
+          className="aspect-[2/1] w-full"
+          iconSize={75}
+        />
 
         {/* Час і місце: замок для всіх, крім учасників (R-22), і кнопка участі */}
         <aside
