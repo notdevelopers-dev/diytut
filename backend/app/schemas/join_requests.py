@@ -236,6 +236,10 @@ class MyProjectRead(BaseModel):
     project: MyProject
     # None, доки організатор не підтвердив участь
     hours: Decimal | None
+    # Підтверджена участь: за нею волонтер залишає відгук про проєкт; None, як і hours
+    attendance_id: int | None
+    # Чи залишив волонтер відгук про проєкт за цю участь: фронтенд ховає кнопку відгуку
+    has_project_feedback: bool
 
 
 class IgnoredUserRead(BaseModel):

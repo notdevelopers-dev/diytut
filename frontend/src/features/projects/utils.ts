@@ -1,7 +1,11 @@
 import { getApiErrorMessage } from '@/lib/errors'
 import { CANCEL_CLOSED_TEXT } from '@/features/projects/cancelWindow'
 import { KYIV_TIME_ZONE } from '@/lib/kyiv-time'
-import type { ExperienceLevel, ProjectCategory } from '@/types/project'
+import type {
+  ExperienceLevel,
+  ProjectCategory,
+  ProjectDetail,
+} from '@/types/project'
 
 /** Назви рівнів досвіду з документа скоупу (R-27) */
 export const EXPERIENCE_LABELS: Record<ExperienceLevel, string> = {
@@ -147,3 +151,32 @@ export const formatWorkHours = (hours: string | null) => {
   if (last >= 2 && last <= 4) return `${text} години`
   return `${text} годин`
 }
+
+/**
+ * Рядок про подію для шапки сторінки: дні, час, місце й години за участь,
+ * напр. «12 грудня · 10:00–14:00 · Київ, Голосіївський парк · 4 год за участь»
+ */
+export const formatEventMeta = (
+  project: Pick<
+    ProjectDetail,
+    | 'starts_on'
+    | 'ends_on'
+    | 'starts_at'
+    | 'ends_at'
+    | 'is_online'
+    | 'address'
+    | 'volunteer_hours'
+  >,
+  cityName: string | null | undefined,
+) =>
+  [
+    formatEventDays(project.starts_on, project.ends_on),
+    formatEventTime(project.starts_at, project.ends_at),
+    project.is_online
+      ? 'Онлайн'
+      : [cityName, project.address].filter(Boolean).join(', '),
+    formatWorkHours(project.volunteer_hours) &&
+      `${formatWorkHours(project.volunteer_hours)} за участь`,
+  ]
+    .filter(Boolean)
+    .join(' · ')

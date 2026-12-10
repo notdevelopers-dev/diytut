@@ -51,8 +51,16 @@ export const OrganizationViewPage = () => {
   const canHaveRequests = isAuthenticated && isProfileComplete
   const { data: memberships, isLoading: isMembershipsLoading } =
     useMyOrganizations(canHaveRequests)
+  const isMember = Boolean(memberships?.some((m) => m.id === organizationId))
+  // Учасникові статус заявки не потрібен: без заявки бекенд відповідає 404
   const { data: joinRequest, isLoading: isJoinRequestLoading } =
-    useMyJoinRequest(organizationId, canHaveRequests && Boolean(organization))
+    useMyJoinRequest(
+      organizationId,
+      canHaveRequests &&
+        Boolean(organization) &&
+        memberships !== undefined &&
+        !isMember,
+    )
   const createJoinRequest = useCreateJoinRequest(organizationId)
   const projectJoinStatuses = useMyProjectRequestStatuses(
     organization?.projects.map((project) => project.id) ?? [],
@@ -76,7 +84,7 @@ export const OrganizationViewPage = () => {
   const joinState: JoinState = (() => {
     // Кеш попереднього користувача не показуємо тому, хто вийшов
     if (!canHaveRequests) return 'default'
-    if (memberships?.some((m) => m.id === organizationId)) return 'member'
+    if (isMember) return 'member'
     switch (joinRequest?.status) {
       case 'pending':
         return 'pending'

@@ -1,10 +1,17 @@
 import { useEffect, useEffectEvent, useId, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import {
+  dialogActionsClass,
+  dialogButtonClass,
+  dialogOverlayClass,
+  dialogPanelClass,
+  dialogTitleClass,
+} from './dialogStyles'
 
 /**
  * Підтвердження дії у стилі сайту замість системного window.confirm: біла картка
- * в блакитній рамці, кнопки «Скасувати» й дії. Закривається Escape, кліком поза
+ * з тінню, кнопки «Скасувати» й дії. Закривається Escape, кліком поза
  * вікном і «Скасувати» (поки дія не виконується).
  *
  * Вікно рендериться в body: інакше воно успадковує стилі місця, звідки його відкрили
@@ -28,7 +35,7 @@ export const ConfirmDialog = ({
   /** Текст кнопки дії, поки запит виконується */
   pendingLabel?: string
   cancelLabel?: string
-  /** danger — червона кнопка (відхилити, скасувати участь), primary — блакитна */
+  /** danger — темно-червона кнопка (відхилити, скасувати участь), primary — блакитна */
   tone?: 'danger' | 'primary'
   isPending?: boolean
   onConfirm: () => void
@@ -65,7 +72,7 @@ export const ConfirmDialog = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4 backdrop-blur-xs"
+      className={dialogOverlayClass}
       onClick={(e) => {
         if (e.target === e.currentTarget && !isPending) onCancel()
       }}
@@ -75,12 +82,12 @@ export const ConfirmDialog = ({
         aria-modal="true"
         aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-text`}
-        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-[460px] flex-col gap-4 overflow-y-auto rounded-[5px] border border-main bg-white p-5 text-left shadow-xl"
+        className={`${dialogPanelClass} max-w-[480px] text-left`}
       >
-        <h2 id={`${id}-title`} className="text-xl font-normal text-black">
+        <h2 id={`${id}-title`} className={dialogTitleClass}>
           {title}
         </h2>
-        <div id={`${id}-text`} className="text-sm text-black">
+        <div id={`${id}-text`} className="text-sm leading-relaxed text-black">
           {children}
         </div>
         {/*
@@ -89,13 +96,13 @@ export const ConfirmDialog = ({
           Підписи не переносяться: кнопка має сталу висоту, і другий рядок обрізався б.
           Якщо обидві не влазять в один рядок, дія переходить вище, як на телефоні
         */}
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap-reverse sm:justify-end">
+        <div className={dialogActionsClass}>
           <button
             ref={cancelRef}
             type="button"
             onClick={isPending ? undefined : onCancel}
             aria-disabled={isPending}
-            className="h-8 cursor-pointer rounded-[5px] border border-main bg-white px-4 text-sm whitespace-nowrap text-black hover:bg-[#F3F8FF] aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+            className={dialogButtonClass.cancel}
           >
             {cancelLabel}
           </button>
@@ -103,9 +110,7 @@ export const ConfirmDialog = ({
             type="button"
             onClick={isPending ? undefined : onConfirm}
             aria-disabled={isPending}
-            className={`h-8 cursor-pointer rounded-[5px] px-4 text-sm whitespace-nowrap hover:brightness-95 aria-disabled:cursor-wait aria-disabled:opacity-60 ${
-              tone === 'danger' ? 'bg-danger text-white' : 'bg-main text-black'
-            }`}
+            className={dialogButtonClass[tone]}
           >
             {isPending && pendingLabel ? pendingLabel : confirmLabel}
           </button>

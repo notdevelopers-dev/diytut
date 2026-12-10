@@ -2,6 +2,13 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
 import { Star } from 'lucide-react'
 import { useToast } from '@/components/feedback'
+import {
+  dialogActionsClass,
+  dialogButtonClass,
+  dialogOverlayClass,
+  dialogPanelClass,
+  dialogTitleClass,
+} from '@/components/ui'
 import { getApiErrorMessage, hasApiError } from '@/lib/errors'
 import type { ApiErrorMessages } from '@/lib/errors'
 import {
@@ -139,7 +146,7 @@ export const ProjectReviewForm = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4 backdrop-blur-xs"
+      className={dialogOverlayClass}
       onClick={(e) => {
         if (e.target === e.currentTarget && !create.isPending) onClose()
       }}
@@ -155,17 +162,21 @@ export const ProjectReviewForm = ({
           e.preventDefault()
           submit()
         }}
-        className="flex w-full max-w-[460px] flex-col gap-4 rounded-[5px] border border-main bg-white p-5 shadow-xl"
+        className={`${dialogPanelClass} max-w-[480px]`}
       >
-        <div>
-          <h2 id={`${id}-title`} className="text-xl font-normal text-black">
+        <div className="flex flex-col gap-0.5">
+          <h2 id={`${id}-title`} className={dialogTitleClass}>
             Відгук про проєкт
           </h2>
-          <p className="text-sm break-words text-[#5F6F82]">{projectTitle}</p>
+          <p className="text-sm break-words text-muted-strong">
+            {projectTitle}
+          </p>
         </div>
 
         <fieldset className="flex flex-col gap-1">
-          <legend className="mb-1 text-sm text-black">Ваша оцінка</legend>
+          <legend className="mb-1 text-sm font-medium text-black">
+            Ваша оцінка
+          </legend>
           <div
             className="flex items-center gap-1"
             onMouseLeave={() => setHovered(0)}
@@ -183,7 +194,7 @@ export const ProjectReviewForm = ({
                   setShowRatingError(false)
                 }}
                 onMouseEnter={() => setHovered(value)}
-                className="cursor-pointer rounded-[5px] p-0.5 focus-visible:outline-2 focus-visible:outline-main"
+                className="cursor-pointer rounded-md p-0.5 focus-visible:ring-2 focus-visible:ring-main focus-visible:outline-none"
               >
                 <Star
                   aria-hidden="true"
@@ -192,24 +203,24 @@ export const ProjectReviewForm = ({
                   strokeWidth={1.5}
                   className={
                     value <= shown
-                      ? 'fill-[#F8B26C] text-[#F8B26C]'
-                      : 'fill-white text-[#C2D4EA]'
+                      ? 'fill-peach text-peach'
+                      : 'fill-white text-main-dim'
                   }
                 />
               </button>
             ))}
-            <span className="ml-2 text-sm text-[#5F6F82]">
+            <span className="ml-2 text-sm text-muted-strong">
               {RATING_HINTS[shown]}
             </span>
           </div>
           {showRatingError && (
-            <p role="alert" className="text-xs text-[#E14848]">
+            <p role="alert" className="text-xs font-medium text-danger-strong">
               Оберіть оцінку від 1 до 5
             </p>
           )}
         </fieldset>
 
-        <label className="flex flex-col gap-1 text-sm text-black">
+        <label className="flex flex-col gap-1 text-sm font-medium text-black">
           Коментар (необов’язково)
           <textarea
             value={comment}
@@ -217,26 +228,26 @@ export const ProjectReviewForm = ({
             maxLength={FEEDBACK_COMMENT_MAX}
             rows={4}
             placeholder="Що сподобалося, що варто покращити?"
-            className="resize-y rounded-[5px] border border-[#DCECFF] bg-[#F7FBFF] px-3 py-2 text-sm text-black focus:ring-2 focus:ring-main/40 focus:outline-none"
+            className="resize-y rounded-lg border border-main-border bg-white px-3 py-2 text-sm font-normal text-black placeholder:text-muted-strong focus:border-main focus:ring-2 focus:ring-main/30 focus:outline-none"
           />
-          <span className="self-end text-xs text-[#8B99AA]">
+          <span className="self-end text-xs font-normal text-muted-strong">
             {comment.length}/{FEEDBACK_COMMENT_MAX}
           </span>
         </label>
 
         {create.isError &&
           !hasApiError(create.error, 'feedback_already_exists') && (
-            <p role="alert" className="text-sm text-[#E14848]">
+            <p role="alert" className="text-sm font-medium text-danger-strong">
               {feedbackErrorText(create.error)}
             </p>
           )}
 
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <div className={dialogActionsClass}>
           <button
             type="button"
             onClick={onClose}
             disabled={create.isPending}
-            className="h-8 cursor-pointer rounded-[5px] border border-main bg-white px-4 text-sm text-black hover:bg-[#F3F8FF] disabled:cursor-not-allowed disabled:opacity-60"
+            className={dialogButtonClass.cancel}
           >
             Скасувати
           </button>
@@ -244,7 +255,7 @@ export const ProjectReviewForm = ({
             type="submit"
             data-testid="review-submit"
             disabled={create.isPending}
-            className="h-8 cursor-pointer rounded-[5px] bg-main px-4 text-sm text-black hover:bg-main-hover disabled:cursor-wait disabled:opacity-60"
+            className={dialogButtonClass.primary}
           >
             {create.isPending ? 'Надсилання…' : 'Надіслати відгук'}
           </button>

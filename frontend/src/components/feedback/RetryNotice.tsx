@@ -1,3 +1,4 @@
+import { CircleAlert } from 'lucide-react'
 interface RetryNoticeProps {
   message: string
   onRetry: () => void
@@ -19,18 +20,26 @@ export const RetryNotice = ({
 }: RetryNoticeProps) => (
   <div
     role="alert"
-    className={`flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm text-red-700 ${
+    className={`flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm ${
       variant === 'block'
-        ? 'rounded-[5px] border border-red-200 bg-red-50 p-3'
-        : 'py-1'
+        ? 'rounded-xl border border-danger/40 bg-white px-4 py-3 text-black'
+        : 'py-1 text-danger-strong'
     }`}
   >
-    <span>{message}</span>
+    <span className="flex items-center gap-2">
+      {variant === 'block' && (
+        <CircleAlert
+          aria-hidden="true"
+          className="size-4 shrink-0 text-danger-strong"
+        />
+      )}
+      {message}
+    </span>
     <button
       type="button"
       onClick={onRetry}
       disabled={isRetrying}
-      className="cursor-pointer rounded-[5px] border border-red-300 bg-white px-3 py-0.5 text-sm text-red-700 hover:bg-red-100 disabled:cursor-wait disabled:opacity-60"
+      className="h-8 cursor-pointer rounded-full border border-main-border bg-white px-4 text-sm font-medium text-black transition-colors hover:bg-main-faint disabled:cursor-wait disabled:opacity-60"
     >
       {isRetrying ? 'Завантаження…' : 'Спробувати ще'}
     </button>
