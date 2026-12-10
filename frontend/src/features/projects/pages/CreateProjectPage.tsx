@@ -509,6 +509,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
   const suggestionsId = useId()
   const tagInputId = useId()
   const photoInputId = useId()
+  const publishHintId = useId()
 
   const canCreate = canManageProjects(organization)
   // Скасувати опублікований проєкт — окреме право (бекенд: cancel_projects)
@@ -519,6 +520,12 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
   const canPublish = organization?.status === 'approved'
   // Відхилена організація підтвердження сама не дочекається: її треба подати знову
   const isOrgRejected = organization?.status === 'rejected'
+  // Подати заявку знову може лише власник, на сторінці редагування організації. Параметр
+  // organization_id робить її активною: чернетка може належати не активній організації
+  const resubmitPath =
+    isOrgRejected && organization?.role === 'owner'
+      ? `/organization/edit?organization_id=${organization.id}`
+      : null
   // Фото бекенд приймає теж лише від підтверджених організацій
   const canUploadPhoto = canPublish
 
@@ -1009,12 +1016,36 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
         </p>
       )}
 
+      {/* Повне пояснення — тут, а під кнопками лише коротка причина, без повтору */}
       {!isPublishedEdit && !canPublish && (
-        <p className="mb-6 rounded-lg border border-info bg-cream p-3 text-sm">
-          {isOrgRejected
-            ? 'Заявку організації відхилено. Щоб публікувати проєкти, власник має виправити дані на сторінці редагування організації й подати заявку знову. Поки що можна зберігати чернетки.'
-            : 'Організацію ще не підтверджено: можна зберігати чернетки, а публікація стане доступною після підтвердження.'}
-        </p>
+        <div className="mb-6 rounded-lg border border-info bg-cream p-3 text-sm">
+          {!isOrgRejected ? (
+            <p>
+              Організацію ще не підтверджено: можна зберігати чернетки, а
+              публікація стане доступною після підтвердження.
+            </p>
+          ) : resubmitPath ? (
+            <>
+              <p>
+                Заявку організації відхилено. Щоб публікувати проєкти, виправте
+                дані організації й подайте заявку знову. Поки що можна зберігати
+                чернетки.
+              </p>
+              <Link
+                to={resubmitPath}
+                className="mt-2 inline-block font-medium text-black underline hover:no-underline"
+              >
+                Виправити дані й подати знову ›
+              </Link>
+            </>
+          ) : (
+            <p>
+              Заявку організації відхилено. Щоб публікувати проєкти, власник має
+              виправити дані організації й подати заявку знову. Поки що можна
+              зберігати чернетки.
+            </p>
+          )}
+        </div>
       )}
 
       <form noValidate onSubmit={handleSubmit}>
@@ -1445,7 +1476,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
               <button
                 type="submit"
                 disabled={!canPublish}
-                aria-describedby={canPublish ? undefined : 'publish-hint'}
+                aria-describedby={canPublish ? undefined : publishHintId}
                 className="rounded-xl bg-main px-6 py-3 text-sm font-medium shadow-md transition hover:bg-main-hover disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isSubmitting && submittingMode === 'published'
@@ -1463,15 +1494,18 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
                     ? 'Зберегти чернетку'
                     : 'Зберегти як чернетку'}
               </button>
-              {/* Не підказка при наведенні: на телефоні її не видно */}
+              {/*
+                Не підказка при наведенні: на телефоні її не видно. Лише причина: що робити,
+                пояснює плашка над формою
+              */}
               {!canPublish && (
                 <p
-                  id="publish-hint"
+                  id={publishHintId}
                   className="w-full text-sm text-muted-strong"
                 >
                   {isOrgRejected
-                    ? 'Опублікувати проєкт можна буде, коли заявку організації подадуть знову й її підтвердять. Поки що збережіть його як чернетку.'
-                    : 'Опублікувати проєкт можна буде після підтвердження організації. Поки що збережіть його як чернетку.'}
+                    ? 'Публікація недоступна: заявку організації відхилено.'
+                    : 'Публікація недоступна: організацію ще не підтверджено.'}
                 </p>
               )}
             </div>
