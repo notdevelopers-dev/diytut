@@ -1,16 +1,19 @@
-# Fonts
+# Шрифти
 
-Typeface **e-Ukraine** (Ministry of Digital Transformation of Ukraine), used in the design:
+Шрифт **«є-Україна»** (Міністерство цифрової трансформації України), як у макеті:
 
-- `e-Ukraine-Regular.otf`, `e-Ukraine-Medium.otf` — body text and labels
-- `e-UkraineHead-Regular.otf` — headings
-- `e-UkraineHead-LOGO.otf` — the ДійТут logo
+- `e-Ukraine-Regular.otf`, `e-Ukraine-Medium.otf` — основний текст і підписи
+- `e-UkraineHead-Regular.otf` — заголовки
+- `e-UkraineHead-LOGO.otf` — логотип ДійТут
 
-Source: the official archives `e-Ukraine.zip` and `e-Ukraine-Head.zip` from
-https://thedigital.gov.ua/fonts. The font is published under CC BY 4.0
-(attribution: the Ministry and the Committee for Digital Transformation of Ukraine).
-The archives do not include a license file, so the license is taken from that
-site's statement and from the typeface's public mirror.
+Жирного накреслення тут немає: `font-bold` і `font-semibold` малюються файлом Medium
+(див. коментар до `@font-face`).
 
-The `@font-face` rules are in `src/styles/globals.css`; `index.html` preloads all four
-files so text does not render in a system font first and then switch.
+Джерело: офіційні архіви `e-Ukraine.zip` і `e-Ukraine-Head.zip` з
+https://thedigital.gov.ua/fonts. Шрифт поширюється за ліцензією CC BY 4.0
+(атрибуція: Міністерство та Комітет з питань цифрової трансформації України).
+В архівах немає файлу ліцензії, тож ліцензію взято із заяви на цьому сайті та з
+публічного дзеркала шрифту.
+
+Правила `@font-face` — у `src/styles/globals.css`. `index.html` завантажує всі чотири файли
+заздалегідь, щоб текст не малювався спершу системним шрифтом, а потім не перемикався.

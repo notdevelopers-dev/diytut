@@ -104,7 +104,7 @@ export const JoinRequestCard = ({
       </div>
       {isMessageOpen && request.message && (
         <div className="bg-white px-3 py-3 text-sm whitespace-pre-wrap text-black">
-          <span className="font-semibold">Мотивація: </span>
+          <span className="text-muted-strong">Мотивація: </span>
           {request.message}
         </div>
       )}

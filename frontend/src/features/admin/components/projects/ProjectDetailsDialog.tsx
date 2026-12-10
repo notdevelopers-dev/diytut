@@ -115,7 +115,7 @@ export const ProjectDetailsDialog = ({
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
         {rows.map((row) => (
           <React.Fragment key={row.label}>
-            <dt className="font-bold">{row.label}:</dt>
+            <dt className="text-muted-strong">{row.label}:</dt>
             <dd className="min-w-0 break-words whitespace-pre-line">
               {row.value}
             </dd>
@@ -124,7 +124,7 @@ export const ProjectDetailsDialog = ({
       </dl>
 
       <div>
-        <div className="mb-1 text-sm font-bold">Опис</div>
+        <div className="mb-1 text-sm text-muted-strong">Опис</div>
         <p className="text-sm break-words whitespace-pre-line">
           {project.description || '—'}
         </p>
