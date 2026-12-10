@@ -14,13 +14,20 @@ export const InvitationBanner = ({
   invitation: OrganizationInvitation
 }) => {
   const { showToast } = useToast()
-  const answer = useAnswerInvitation((answered) =>
-    showToast(
-      answered.status === 'accepted'
-        ? `Ви тепер учасник організації «${answered.organization.name}»`
-        : 'Запрошення відхилено',
-    ),
-  )
+  const answer = useAnswerInvitation({
+    onAnswered: (answered) =>
+      showToast(
+        answered.status === 'accepted'
+          ? `Ви тепер учасник організації «${answered.organization.name}»`
+          : 'Запрошення відхилено',
+      ),
+    // Тостом, а не в банері: якщо запрошення відкликали (409), банер зникне разом з ним
+    onFailed: (error) =>
+      showToast(
+        getApiErrorMessage(error, 'Не вдалося відповісти на запрошення'),
+        'error',
+      ),
+  })
   const pendingStatus = answer.isPending ? answer.variables?.status : undefined
 
   const respond = (status: 'accepted' | 'declined') => {
@@ -39,14 +46,6 @@ export const InvitationBanner = ({
           Роль після вступу: «{invitation.role_name ?? 'Учасник'}». Вийти з
           організації можна будь-коли.
         </p>
-        {answer.isError && (
-          <p role="alert" className="text-xs text-[#B42318]">
-            {getApiErrorMessage(
-              answer.error,
-              'Не вдалося відповісти на запрошення',
-            )}
-          </p>
-        )}
       </div>
       <div className="flex shrink-0 gap-2">
         <button

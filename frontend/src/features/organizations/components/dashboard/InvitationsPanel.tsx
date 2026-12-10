@@ -8,7 +8,13 @@ import {
   useRevokeOrganizationInvitation,
 } from '@/features/organizations/hooks'
 import { isOwnerRole } from '@/features/organizations/permissions'
-import { getApiErrorMessage, getApiFieldErrors } from '@/lib/errors'
+import {
+  apiErrorField,
+  formatApiErrors,
+  getApiErrorMessage,
+  getApiErrors,
+  getApiFieldErrors,
+} from '@/lib/errors'
 import type {
   OrganizationInvitation,
   OrganizationRole,
@@ -29,6 +35,9 @@ const invitedDate = new Intl.DateTimeFormat('uk-UA', {
 
 type Notice = { tone: 'success' | 'error'; text: string }
 
+/** Підписи полів форми для загальних помилок pydantic (`missing`, `string_too_long`) */
+const INVITE_FIELDS = { login: 'Пошта чи нікнейм', role_id: 'Роль' }
+
 /**
  * Запрошення до організації (для тих, хто має manage_members): кнопка «Запросити
  * учасників» з діалогом (пошта чи нікнейм і, з правом assign_roles, роль) і список
@@ -39,6 +48,7 @@ export const InvitationsPanel = ({
   organizationId,
   canAssignRoles,
   assignableRoles,
+  isRoleAboveMe,
   disabledReason,
   onNotice,
 }: {
@@ -46,6 +56,8 @@ export const InvitationsPanel = ({
   canAssignRoles: boolean
   /** Ролі, які поточний користувач може дати (без власника й ролей, вищих за його) */
   assignableRoles: OrganizationRole[]
+  /** Чи має роль права, яких немає в поточного користувача: таке запрошення він не відкличе */
+  isRoleAboveMe: (roleId: number) => boolean
   /** Чому запрошувати зараз не можна (заблокована чи несхвалена організація) */
   disabledReason: string | null
   onNotice: (notice: Notice) => void
@@ -67,18 +79,28 @@ export const InvitationsPanel = ({
   const [roleId, setRoleId] = useState<number | null>(null)
   const [revoking, setRevoking] = useState<OrganizationInvitation | null>(null)
 
+  // Помилки полів — під полями (роль — лише коли її поле видно), решта — над кнопками
   const fieldErrors = create.error
     ? getApiFieldErrors(create.error)
     : ({} as Partial<Record<string, string>>)
   const loginError = fieldErrors.login
-  const roleError = fieldErrors.role_id
-  // Помилка не поля (наприклад, немає права): показуємо над кнопками
-  const formError =
-    create.error && !loginError && !roleError
-      ? getApiErrorMessage(create.error, 'Не вдалося надіслати запрошення', {
-          fields: { login: 'Пошта чи нікнейм', role_id: 'Роль' },
+  const roleError = canAssignRoles ? fieldErrors.role_id : undefined
+  const shownFields = new Set<string>()
+  if (loginError) shownFields.add('login')
+  if (roleError) shownFields.add('role_id')
+  const formError = !create.error
+    ? null
+    : shownFields.size > 0
+      ? (formatApiErrors(
+          getApiErrors(create.error).filter((item) => {
+            const field = apiErrorField(item)
+            return !(field && shownFields.has(field))
+          }),
+          { fields: INVITE_FIELDS },
+        ) ?? null)
+      : getApiErrorMessage(create.error, 'Не вдалося надіслати запрошення', {
+          fields: INVITE_FIELDS,
         })
-      : null
 
   const open = () => {
     create.reset()
@@ -150,43 +172,51 @@ export const InvitationsPanel = ({
             </p>
           ) : (
             <ul className="flex flex-col gap-2">
-              {invitations.map((invitation) => (
-                <li
-                  key={invitation.id}
-                  data-testid="pending-invitation"
-                  className="flex flex-wrap items-center gap-x-4 gap-y-2"
-                >
-                  <div className="flex min-w-0 items-center gap-2 sm:w-[260px]">
-                    <UserAvatar userId={invitation.user.id} size={36} />
-                    <div className="flex min-w-0 flex-col">
-                      <span className="truncate text-sm text-black">
-                        {inviteeName(invitation)}
-                      </span>
-                      {invitation.user.nickname && (
-                        <span className="truncate text-xs text-[#5F6F82]">
-                          @{invitation.user.nickname}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <InfoPill className="h-6 text-xs">
-                    {invitation.role_name ?? 'Учасник'}
-                  </InfoPill>
-                  <span className="text-xs text-[#5F6F82]">
-                    запрошено{' '}
-                    {invitedDate.format(new Date(invitation.created_at))}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setRevoking(invitation)}
-                    disabled={Boolean(disabledReason)}
-                    title={disabledReason ?? undefined}
-                    className="ml-auto h-7 cursor-pointer rounded-[5px] border border-main bg-white px-3 text-sm text-black hover:bg-[#DCECFF] disabled:cursor-not-allowed disabled:opacity-60"
+              {invitations.map((invitation) => {
+                const revokeBlockedReason =
+                  disabledReason ??
+                  (invitation.role_id !== null &&
+                  isRoleAboveMe(invitation.role_id)
+                    ? 'У ролі із запрошення є права, яких немає у вас'
+                    : null)
+                return (
+                  <li
+                    key={invitation.id}
+                    data-testid="pending-invitation"
+                    className="flex flex-wrap items-center gap-x-4 gap-y-2"
                   >
-                    Відкликати
-                  </button>
-                </li>
-              ))}
+                    <div className="flex min-w-0 items-center gap-2 sm:w-[260px]">
+                      <UserAvatar userId={invitation.user.id} size={36} />
+                      <div className="flex min-w-0 flex-col">
+                        <span className="truncate text-sm text-black">
+                          {inviteeName(invitation)}
+                        </span>
+                        {invitation.user.nickname && (
+                          <span className="truncate text-xs text-[#5F6F82]">
+                            @{invitation.user.nickname}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <InfoPill className="h-6 text-xs">
+                      {invitation.role_name ?? 'Учасник'}
+                    </InfoPill>
+                    <span className="text-xs text-[#5F6F82]">
+                      запрошено{' '}
+                      {invitedDate.format(new Date(invitation.created_at))}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setRevoking(invitation)}
+                      disabled={Boolean(revokeBlockedReason)}
+                      title={revokeBlockedReason ?? undefined}
+                      className="ml-auto h-7 cursor-pointer rounded-[5px] border border-main bg-white px-3 text-sm text-black hover:bg-[#DCECFF] disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      Відкликати
+                    </button>
+                  </li>
+                )
+              })}
             </ul>
           )}
           {hasNextPage && (

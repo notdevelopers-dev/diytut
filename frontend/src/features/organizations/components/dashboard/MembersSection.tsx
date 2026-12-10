@@ -188,6 +188,12 @@ export const MembersSection = ({
       !isOwnerRole(role) &&
       isWithinPermissions(role.permissions, myPermissions),
   )
+  // Запрошення з такою роллю відкликати не можна, як і видалити такого учасника. Поки ролі
+  // не завантажено, кнопку не вимикаємо: перевіряє й бекенд
+  const isRoleAboveMe = (roleId: number) => {
+    const role = roles?.find((r) => r.id === roleId)
+    return role ? !isWithinPermissions(role.permissions, myPermissions) : false
+  }
 
   /** Перша причина, з якої дію не можна виконати, або null */
   const firstReason = (...checks: [boolean, string][]) =>
@@ -441,6 +447,7 @@ export const MembersSection = ({
             organizationId={organizationId}
             canAssignRoles={canAssign}
             assignableRoles={assignableRoles}
+            isRoleAboveMe={isRoleAboveMe}
             disabledReason={
               isBlocked
                 ? 'Організацію заблоковано'
