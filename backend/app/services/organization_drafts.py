@@ -104,8 +104,10 @@ async def delete_draft(db_session: AsyncSession, user_id: int, draft_id: int) ->
 
 def _submitted_fields(draft: OrganizationDraft) -> dict[str, object]:
     """Поля чернетки для повної перевірки. Незаповнені не передаємо, щоб обов'язкові
-    отримали помилку missing, як пропущені в тілі POST /api/organizations, а не помилку типу."""
-    values = {field: getattr(draft, field) for field in OrganizationCreate.model_fields}
+    отримали помилку missing, як пропущені в тілі POST /api/organizations, а не помилку типу.
+    Поля, якого чернетка не зберігає (нове поле форми без колонки в organization_drafts),
+    теж не передаємо: воно отримає значення за замовчуванням, а не AttributeError і 500."""
+    values = {field: getattr(draft, field, None) for field in OrganizationCreate.model_fields}
     return {field: value for field, value in values.items() if value is not None}
 
 
