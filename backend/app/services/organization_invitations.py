@@ -34,8 +34,10 @@ from app.notifications import create_notification, delete_organization_notificat
 from app.schemas.organization_invitations import InvitationAnswer, InvitationCreate
 from app.services.organization_roles import check_within_actor, get_assignable_role
 from app.services.organizations import (
+    ensure_organization_limit,
     get_system_role,
     get_user_membership,
+    lock_user,
     require_permission,
 )
 
@@ -393,6 +395,12 @@ async def _join(db_session: AsyncSession, invitation: OrganizationInvitation) ->
     organization_id = invitation.organization_id
     if await get_user_membership(db_session, invitation.user_id, organization_id) is not None:
         raise errors.already_organization_member()
+    # Організацію й запрошення вже заблоковано, тепер запрошеного, як і під час прийняття
+    # заявки на вступ: паралельні вступи до різних організацій рахують членства по черзі.
+    # Під час запрошення ліміт не перевіряється: запрошений може звільнити місце, вийшовши
+    # з іншої організації, а той, хто запрошує, не дізнається, скільки в нього організацій
+    await lock_user(db_session, invitation.user_id)
+    await ensure_organization_limit(db_session, invitation.user_id)
     role = await _granted_role(db_session, invitation)
     if role is None:
         # Роль із запрошення недоступна (її видалили, або той, хто запросив, уже не може її

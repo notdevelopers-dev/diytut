@@ -27,8 +27,10 @@ from app.schemas.organizations import REVIEWED_FIELDS, OrganizationCreate, Organ
 from app.services.cities import ensure_city_exists
 from app.services.project_visibility import projects_with_details
 
-# Скільки організацій може бути в користувача (членств з будь-якою роллю), і скільки
-# створених ним можуть водночас чекати на перевірку адміністратора
+# Скільки організацій може бути в користувача (членств з будь-якою роллю): усі вони
+# приходять одним запитом GET /api/users/me/organizations (до 100) для перемикача й
+# профілю. І скільки його організацій можуть водночас чекати на перевірку адміністратора:
+# так один користувач не заповнить чергу адмінки
 MAX_ORGANIZATIONS_PER_USER = 50
 MAX_PENDING_ORGANIZATIONS = 2
 
@@ -285,12 +287,13 @@ async def require_permission(
 
 
 async def lock_user(db_session: AsyncSession, user_id: int) -> User | None:
-    """Блокує користувача, щоб перевірки лімітів організацій ішли по черзі.
+    """Блокує рядок користувача, щоб перевірки його лімітів організацій ішли по черзі.
 
-    Створення, повторна подача й прийняття заявки на вступ спершу блокують користувача, а
-    вже потім рахують, тож паралельні запити не перевищать ліміт. FOR NO KEY UPDATE не
-    конфліктує з перевірками зовнішніх ключів на users, які роблять вставки в інші таблиці.
-    Організації, якщо їх блокують, блокуються раніше за користувача.
+    Створення організації, повторна подача, прийняття заявки на вступ і запрошення спершу
+    блокують користувача, а вже потім рахують, тож паралельні запити не перевищать ліміт.
+    FOR NO KEY UPDATE не конфліктує з перевірками зовнішніх ключів на users, які роблять
+    вставки в інші таблиці (сповіщення тощо). Організацію, якщо її блокують, блокують раніше
+    за користувача: так усі ці шляхи беруть блокування в одному порядку.
     """
     return await db_session.scalar(
         select(User)
@@ -300,19 +303,38 @@ async def lock_user(db_session: AsyncSession, user_id: int) -> User | None:
     )
 
 
-async def count_memberships(db_session: AsyncSession, user_id: int) -> int:
-    """Скільки організацій у користувача: створених ним і тих, куди його прийняли."""
+async def ensure_organization_limit(
+    db_session: AsyncSession,
+    user_id: int,
+    too_many: Callable[[int], HTTPException] = errors.too_many_organizations,
+) -> None:
+    """Чи може користувач стати учасником ще однієї організації: членств (з будь-якою роллю,
+    у будь-якому статусі організації) менше за MAX_ORGANIZATIONS_PER_USER, інакше too_many.
+
+    Остаточна перевірка — під lock_user: без нього паралельні вступи порахують одне й те саме.
+    """
     count = await db_session.scalar(
         select(func.count()).where(OrganizationMember.user_id == user_id)
     )
-    return count or 0
+    if (count or 0) >= MAX_ORGANIZATIONS_PER_USER:
+        raise too_many(MAX_ORGANIZATIONS_PER_USER)
 
 
 async def _ensure_pending_limit(db_session: AsyncSession, user_id: int) -> None:
-    # Власник організації — її творець: передачі власності немає
+    """Організацій на перевірці, якими користувач володіє, менше за MAX_PENDING_ORGANIZATIONS.
+
+    Саме за роллю власника, як і owner_ids: не created_by, бо власність можна передати.
+    Викликати під lock_user.
+    """
     pending = await db_session.scalar(
-        select(func.count()).where(
-            Organization.created_by == user_id, Organization.status == OrgStatusEnum.pending
+        select(func.count())
+        .select_from(OrganizationMember)
+        .join(OrganizationRole, OrganizationRole.id == OrganizationMember.role_id)
+        .join(Organization, Organization.id == OrganizationMember.organization_id)
+        .where(
+            OrganizationMember.user_id == user_id,
+            OrganizationRole.system_key == OrgMemberRoleEnum.owner,
+            Organization.status == OrgStatusEnum.pending,
         )
     )
     if (pending or 0) >= MAX_PENDING_ORGANIZATIONS:
@@ -324,8 +346,7 @@ async def ensure_can_create_organization(db_session: AsyncSession, user_id: int)
     # такий запит упав би з 500 на зовнішньому ключі created_by
     if await lock_user(db_session, user_id) is None:
         raise errors.not_authenticated()
-    if await count_memberships(db_session, user_id) >= MAX_ORGANIZATIONS_PER_USER:
-        raise errors.too_many_organizations(MAX_ORGANIZATIONS_PER_USER)
+    await ensure_organization_limit(db_session, user_id)
     await _ensure_pending_limit(db_session, user_id)
 
 
