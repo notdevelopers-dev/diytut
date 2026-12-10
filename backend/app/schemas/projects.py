@@ -579,6 +579,25 @@ class ProjectPage(BaseModel):
     total: int
 
 
+class CatalogProjectOrganization(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+
+
+class CatalogProjectItem(ProjectListItem):
+    """Проєкт у публічному каталозі: картці потрібна назва організації, тож вона приходить
+    разом із проєктом, а не окремим запитом за всіма організаціями."""
+
+    organization: CatalogProjectOrganization
+
+
+class CatalogProjectPage(BaseModel):
+    items: list[CatalogProjectItem]
+    total: int
+
+
 class TagSuggestion(BaseModel):
     """Підказка хештегу: скільки проєктів каталогу його мають."""
 

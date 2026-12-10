@@ -1,22 +1,32 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { Search } from 'lucide-react'
+import {
+  actionButtonClass,
+  cardClass,
+  cardListClass,
+  cardTitleClass,
+  EmptyNote,
+  pageColumnsClass,
+  pageContainerClass,
+  pillTabId,
+  pillTabPanelId,
+  PillTabs,
+  UserAvatar,
+} from '@/components/ui'
 import { useCities } from '@/features/cities/hooks'
 import { ConfirmRejectDialog } from '@/features/organizations/components/dashboard/ConfirmRejectDialog'
 import {
   applicantName,
   formatDateTime,
 } from '@/features/organizations/components/dashboard/format'
-import {
-  EmptyState,
-  InfoPill,
-  SearchField,
-  SectionTitle,
-} from '@/features/organizations/components/dashboard/shared'
+import { OrgProjectHeader } from '@/features/organizations/components/OrgProjectHeader'
 import {
   ProjectRequestCard,
   type PendingAction,
 } from '@/features/organizations/components/project-requests/ProjectRequestCard'
 import {
+  acceptBlockReason,
   applicantBlockReason,
   REQUEST_TABS,
   reviewErrorText,
@@ -32,8 +42,8 @@ import {
   useReviewProjectJoinRequest,
 } from '@/features/projects/hooks'
 import { getErrorStatus } from '@/lib/errors'
+import { pluralUk } from '@/lib/plural'
 import type { ProjectJoinRequest } from '@/types/project'
-import { UserAvatar } from '@/components/ui/UserAvatar'
 
 type Feedback = { tone: 'success' | 'error'; text: string }
 
@@ -148,32 +158,42 @@ export const ProjectJoinRequestsPage = () => {
     })
   }
 
+  const cityName =
+    project?.city_id != null ? cityNames.get(project.city_id) : null
+
   // Проєкт не знайдено або він чужий: бекенд відповідає 404
   if (!isProjectLoading && (projectError || !project)) {
     const status = getErrorStatus(projectError)
     return (
       <div className="flex flex-col">
-        <SectionTitle>Вхідні запити</SectionTitle>
-        <div className="mx-auto w-full max-w-[860px] px-3 py-6">
-          <EmptyState
-            title={
-              status === 404
-                ? 'Проєкт не знайдено'
-                : 'Не вдалося завантажити проєкт'
-            }
-            text={
-              status === 404
-                ? 'Можливо, його видалено або він належить іншій організації.'
-                : 'Оновіть сторінку або спробуйте пізніше.'
-            }
-          >
-            <Link
-              to="/organization/dashboard"
-              className="text-sm text-black underline"
+        <OrgProjectHeader
+          page="Вхідні запити"
+          project={undefined}
+          cityName={null}
+          isLoading={false}
+        />
+        <div className={`${pageContainerClass} py-5`}>
+          <div className={cardClass}>
+            <EmptyNote
+              title={
+                status === 404
+                  ? 'Проєкт не знайдено'
+                  : 'Не вдалося завантажити проєкт'
+              }
+              text={
+                status === 404
+                  ? 'Можливо, його видалено або він належить іншій організації.'
+                  : 'Оновіть сторінку або спробуйте пізніше.'
+              }
             >
-              До панелі організації
-            </Link>
-          </EmptyState>
+              <Link
+                to="/organization/dashboard"
+                className="text-sm text-black underline"
+              >
+                До панелі організації
+              </Link>
+            </EmptyNote>
+          </div>
         </div>
       </div>
     )
@@ -184,199 +204,285 @@ export const ProjectJoinRequestsPage = () => {
     isProjectLoading ||
     (tab === 'ignored' ? ignoredQuery.isLoading : requestsQuery.isLoading)
 
+  const capacity = project?.capacity ?? null
+  const accepted = project?.accepted_count ?? 0
+  const isFull = capacity !== null && accepted >= capacity
+  const freeSeats = capacity === null ? null : Math.max(capacity - accepted, 0)
+  const seatsPercent = capacity
+    ? Math.min(Math.round((accepted / capacity) * 100), 100)
+    : 0
+  const projectNote = project ? acceptBlockReason(project) : null
+  const seatsLabel = `Місця: ${accepted} / ${capacity ?? '∞'}`
+
+  const emptyTitle = query
+    ? 'Нічого не знайдено'
+    : tab === 'pending'
+      ? 'Нових заявок немає'
+      : tab === 'accepted'
+        ? 'Прийнятих заявок ще немає'
+        : 'Відхилених заявок немає'
+
   return (
     <div className="flex flex-col">
-      <SectionTitle>Вхідні запити</SectionTitle>
+      <OrgProjectHeader
+        page="Вхідні запити"
+        project={project}
+        cityName={cityName}
+        isLoading={isProjectLoading}
+        chips={
+          // На великих екранах місця — у картці праворуч
+          <span
+            className={`inline-flex h-7 items-center rounded-full px-3 text-sm text-black lg:hidden ${
+              isFull ? 'bg-danger/20' : 'bg-white'
+            }`}
+          >
+            {seatsLabel}
+          </span>
+        }
+      />
 
-      <section
-        aria-label="Заявки на проєкт"
-        className="mx-auto flex w-full max-w-[860px] flex-col gap-4 px-3 py-5"
-      >
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-          <div className="flex min-w-0 flex-col gap-1">
-            <Link
-              to="/organization/dashboard"
-              className="w-fit text-xs text-[#5F6F82] hover:text-black"
-            >
-              ← Проєкти організації
-            </Link>
-            <h2 className="text-xl font-normal break-words text-black">
-              {project?.title ?? 'Завантаження…'}
-            </h2>
-          </div>
-          {project && (
-            <span
-              className={`inline-flex h-7 w-fit shrink-0 items-center rounded-[5px] px-3 text-sm text-black ${
-                project.capacity !== null &&
-                project.accepted_count >= project.capacity
-                  ? 'bg-[#E14848]/20'
-                  : 'bg-[#DCECFF]'
-              }`}
-            >
-              Місця: {project.accepted_count} / {project.capacity ?? '—'}
-            </span>
-          )}
-        </div>
-
+      <div className={`${pageContainerClass} flex flex-col gap-5 py-5`}>
         {feedback && (
           <p
             role={feedback.tone === 'error' ? 'alert' : 'status'}
-            className={`rounded-[5px] px-3 py-2 text-sm text-black ${
-              feedback.tone === 'success'
-                ? 'bg-[#B5F291]/60'
-                : 'bg-[#E14848]/15'
+            className={`rounded-xl px-4 py-3 text-sm text-black ${
+              feedback.tone === 'success' ? 'bg-success/60' : 'bg-danger/15'
             }`}
           >
             {feedback.text}
           </p>
         )}
 
-        <div
-          role="tablist"
-          aria-label="Заявки за статусом"
-          className="flex flex-wrap gap-2 border-b border-[#DCECFF]"
-        >
-          {REQUEST_TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              onClick={() => setTab(t.id)}
-              className={`-mb-px cursor-pointer border-b-2 px-3 py-1.5 text-sm text-black ${
-                tab === t.id
-                  ? 'border-main bg-[#DCECFF]'
-                  : 'border-transparent hover:bg-[#F3F8FF]'
-              }`}
+        <div className={pageColumnsClass}>
+          <section
+            aria-labelledby="requests-title"
+            className={`${cardClass} @container min-w-0`}
+          >
+            <h2 id="requests-title" className={cardTitleClass}>
+              Заявки
+            </h2>
+            {/* Фільтри списку разом: статус ліворуч, пошук праворуч, якщо картка досить широка */}
+            <div className="flex flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:justify-between">
+              <PillTabs
+                tabs={REQUEST_TABS}
+                value={tab}
+                onChange={setTab}
+                label="Заявки за статусом"
+                idPrefix="requests"
+              />
+              <label className="flex h-10 w-full items-center gap-2 rounded-full border border-main-light bg-main-faint px-4 focus-within:border-main focus-within:ring-2 focus-within:ring-main/30 @2xl:w-56 @2xl:shrink-0">
+                <Search
+                  aria-hidden="true"
+                  className="size-4 text-muted-strong"
+                />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Ім’я чи текст листа"
+                  aria-label="Пошук серед заявок"
+                  className="h-full min-w-0 flex-1 bg-transparent text-sm text-black placeholder:text-muted-strong focus:outline-none"
+                />
+              </label>
+            </div>
+
+            <div
+              role="tabpanel"
+              id={pillTabPanelId('requests')}
+              aria-labelledby={pillTabId('requests', tab)}
+              className="flex flex-col gap-4"
             >
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        <SearchField
-          value={search}
-          onChange={setSearch}
-          placeholder="Пошук учасника"
-        />
-
-        {isListLoading ? (
-          <p className="py-8 text-center text-sm text-[#8B99AA]">
-            Завантаження…
-          </p>
-        ) : listError ? (
-          <EmptyState
-            title={
-              getErrorStatus(listError) === 403
-                ? 'Розгляд заявок недоступний'
-                : 'Не вдалося завантажити'
-            }
-            text={
-              getErrorStatus(listError) === 403
-                ? 'Заявки на проєкти розглядають власник і адміністратори організації.'
-                : 'Оновіть сторінку або спробуйте пізніше.'
-            }
-          />
-        ) : tab === 'ignored' ? (
-          ignored.length === 0 ? (
-            <EmptyState
-              title={query ? 'Нічого не знайдено' : 'Ігнорованих немає'}
-              text="Сюди потрапляють волонтери, чиї заявки відхилено з ігнором. Вони не можуть подавати заявки на проєкти вашої організації."
-            />
-          ) : (
-            <ul className="flex flex-col gap-3">
-              {ignored.map((item) => {
-                const name = [item.user.first_name, item.user.last_name]
-                  .filter(Boolean)
-                  .join(' ')
-                const since = formatDateTime(item.created_at)
-                const isThis =
-                  unignore.isPending && unignore.variables === item.user.id
-                return (
-                  <li
-                    key={item.user.id}
-                    className="flex flex-col gap-2 rounded-[5px] border border-[#DCECFF] bg-[#F7FBFF] p-3 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <UserAvatar userId={item.user.id} size={40} />
-                      <div className="flex min-w-0 flex-col gap-1">
-                        <InfoPill className="h-6 text-sm">{name}</InfoPill>
-                        <span className="px-1 text-xs text-[#5F6F82]">
-                          {item.user.nickname
-                            ? `@${item.user.nickname} · `
-                            : ''}
-                          в ігнорі з {since.date}
-                        </span>
-                      </div>
-                    </div>
+              {isListLoading ? (
+                <p className="py-8 text-center text-sm text-muted-strong">
+                  Завантаження…
+                </p>
+              ) : listError ? (
+                <EmptyNote
+                  title={
+                    getErrorStatus(listError) === 403
+                      ? 'Розгляд заявок недоступний'
+                      : 'Не вдалося завантажити'
+                  }
+                  text={
+                    getErrorStatus(listError) === 403
+                      ? 'Заявки на проєкти розглядають власник і адміністратори організації.'
+                      : 'Оновіть сторінку або спробуйте пізніше.'
+                  }
+                />
+              ) : tab === 'ignored' ? (
+                ignored.length === 0 ? (
+                  <EmptyNote
+                    title={query ? 'Нічого не знайдено' : 'Ігнорованих немає'}
+                    text="Сюди потрапляють волонтери, чиї заявки відхилено з ігнором. Вони не можуть подавати заявки на проєкти вашої організації."
+                  />
+                ) : (
+                  <ul className={cardListClass}>
+                    {ignored.map((item) => {
+                      const name = [item.user.first_name, item.user.last_name]
+                        .filter(Boolean)
+                        .join(' ')
+                      const since = formatDateTime(item.created_at)
+                      const isThis =
+                        unignore.isPending &&
+                        unignore.variables === item.user.id
+                      return (
+                        <li
+                          key={item.user.id}
+                          className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <UserAvatar
+                              userId={item.user.id}
+                              size={44}
+                              className="shrink-0"
+                            />
+                            <div className="flex min-w-0 flex-col">
+                              <Link
+                                to={`/volunteers/${item.user.id}`}
+                                className="truncate text-base font-medium text-black no-underline hover:underline"
+                              >
+                                {name}
+                              </Link>
+                              <span className="truncate text-xs text-muted-strong">
+                                {item.user.nickname
+                                  ? `@${item.user.nickname} · `
+                                  : ''}
+                                в ігнорі з {since.date}
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeIgnore(item.user.id, name)}
+                            disabled={unignore.isPending}
+                            aria-label={`Зняти ігнор: ${name}`}
+                            className="h-9 w-fit cursor-pointer rounded-full border border-main/40 bg-white px-4 text-sm font-medium text-black transition hover:bg-main-light disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {isThis ? 'Зняття…' : 'Зняти ігнор'}
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )
+              ) : requests.length === 0 ? (
+                <EmptyNote
+                  title={emptyTitle}
+                  text={
+                    tab === 'pending'
+                      ? 'Коли волонтер подасть заявку на цей проєкт, ви отримаєте сповіщення, а заявка з’явиться тут.'
+                      : 'Тут показуються заявки з цим статусом.'
+                  }
+                />
+              ) : (
+                <>
+                  <ul className={cardListClass}>
+                    {requests.map((r) => (
+                      <ProjectRequestCard
+                        key={r.id}
+                        request={r}
+                        cityName={
+                          r.user.city_id !== null
+                            ? cityNames.get(r.user.city_id)
+                            : undefined
+                        }
+                        acceptHint={
+                          project ? applicantBlockReason(project, r) : null
+                        }
+                        pendingAction={pendingActionFor(r.id)}
+                        isBusy={review.isPending}
+                        onAccept={() => decide(r, 'accept')}
+                        onReject={() =>
+                          setRejectTarget({ request: r, ignore: false })
+                        }
+                        onIgnore={() =>
+                          setRejectTarget({ request: r, ignore: true })
+                        }
+                      />
+                    ))}
+                  </ul>
+                  {requestsQuery.hasNextPage && (
                     <button
                       type="button"
-                      onClick={() => removeIgnore(item.user.id, name)}
-                      disabled={unignore.isPending}
-                      className="h-7 cursor-pointer rounded-[5px] border border-main bg-white px-3 text-sm text-black hover:bg-[#F3F8FF] disabled:cursor-not-allowed disabled:opacity-60"
+                      onClick={() => void requestsQuery.fetchNextPage()}
+                      disabled={requestsQuery.isFetchingNextPage}
+                      className="mx-auto h-9 cursor-pointer rounded-full border border-main bg-white px-5 text-sm text-black hover:bg-main-faint disabled:opacity-60"
                     >
-                      {isThis ? 'Зняття…' : 'Зняти ігнор'}
+                      {requestsQuery.isFetchingNextPage
+                        ? 'Завантаження…'
+                        : 'Показати ще'}
                     </button>
-                  </li>
-                )
-              })}
-            </ul>
-          )
-        ) : requests.length === 0 ? (
-          <EmptyState
-            title={
-              query
-                ? 'Нічого не знайдено'
-                : tab === 'pending'
-                  ? 'Нових заявок немає'
-                  : tab === 'accepted'
-                    ? 'Прийнятих заявок ще немає'
-                    : 'Відхилених заявок немає'
-            }
-            text={
-              tab === 'pending'
-                ? 'Коли волонтер подасть заявку на цей проєкт, ви отримаєте сповіщення, а заявка з’явиться тут.'
-                : 'Тут показуються заявки з цим статусом.'
-            }
-          />
-        ) : (
-          <>
-            <ul className="flex flex-col gap-3">
-              {requests.map((r) => (
-                <ProjectRequestCard
-                  key={r.id}
-                  request={r}
-                  cityName={
-                    r.user.city_id !== null
-                      ? cityNames.get(r.user.city_id)
-                      : undefined
-                  }
-                  acceptHint={project ? applicantBlockReason(project, r) : null}
-                  pendingAction={pendingActionFor(r.id)}
-                  isBusy={review.isPending}
-                  onAccept={() => decide(r, 'accept')}
-                  onReject={() =>
-                    setRejectTarget({ request: r, ignore: false })
-                  }
-                  onIgnore={() => setRejectTarget({ request: r, ignore: true })}
-                />
-              ))}
-            </ul>
-            {requestsQuery.hasNextPage && (
-              <button
-                type="button"
-                onClick={() => void requestsQuery.fetchNextPage()}
-                disabled={requestsQuery.isFetchingNextPage}
-                className="mx-auto h-8 cursor-pointer rounded-[5px] border border-main bg-white px-4 text-sm text-black hover:bg-[#F3F8FF] disabled:opacity-60"
-              >
-                {requestsQuery.isFetchingNextPage
-                  ? 'Завантаження…'
-                  : 'Показати ще'}
-              </button>
+                  )}
+                </>
+              )}
+            </div>
+          </section>
+
+          <aside
+            aria-labelledby="requests-seats-title"
+            className={`${cardClass} hidden lg:sticky lg:top-4 lg:flex`}
+          >
+            <h2 id="requests-seats-title" className={cardTitleClass}>
+              Місця
+            </h2>
+            <div className="flex flex-col gap-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-sm text-muted-strong">Прийнято</span>
+                <span className="font-head text-2xl text-black">
+                  {accepted}
+                  <span className="text-base text-muted-strong">
+                    {' '}
+                    {capacity === null ? 'без обмеження' : `з ${capacity}`}
+                  </span>
+                </span>
+              </div>
+              {capacity !== null && (
+                <>
+                  <div
+                    role="progressbar"
+                    aria-label="Зайнято місць"
+                    aria-valuemin={0}
+                    aria-valuemax={capacity}
+                    aria-valuenow={accepted}
+                    className="h-2 overflow-hidden rounded-full bg-main-light"
+                  >
+                    <div
+                      className={`h-full rounded-full transition-[width] ${
+                        isFull ? 'bg-danger' : 'bg-main'
+                      }`}
+                      style={{ width: `${seatsPercent}%` }}
+                    />
+                  </div>
+                  <p className="text-sm text-black">
+                    {isFull
+                      ? 'Вільних місць немає'
+                      : `Вільно ще ${freeSeats} ${pluralUk(freeSeats ?? 0, 'місце', 'місця', 'місць')}`}
+                  </p>
+                </>
+              )}
+            </div>
+            {projectNote && (
+              <p className="rounded-lg border border-info bg-info-light px-3 py-2 text-sm text-black">
+                {projectNote}
+              </p>
             )}
-          </>
-        )}
-      </section>
+            <div className="flex flex-col gap-2 border-t border-main-light pt-4 text-xs text-muted-strong">
+              <p>
+                «Відхилити й ігнорувати» закриває волонтерові всі проєкти
+                організації. Зняти ігнор можна у вкладці «Ігноровані».
+              </p>
+            </div>
+            {project && (
+              <Link
+                to={`/organization/projects/${project.id}/attendances`}
+                className={`${actionButtonClass.secondary} w-fit`}
+              >
+                Участь і години
+              </Link>
+            )}
+          </aside>
+        </div>
+      </div>
 
       {rejectTarget && (
         <ConfirmRejectDialog

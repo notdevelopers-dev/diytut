@@ -350,7 +350,7 @@ export const OrganizationDashboardPage = () => {
                 <Link
                   to="/organization/projects/create"
                   data-testid="dashboard-create-project"
-                  className="flex h-8 w-fit items-center gap-2 rounded-[5px] bg-[#DCECFF] px-3 text-base text-black no-underline transition-colors hover:bg-main/30"
+                  className="flex h-8 w-fit items-center gap-2 rounded-[5px] bg-main-light px-3 text-base text-black no-underline transition-colors hover:bg-main/30"
                 >
                   <img src={circlePlusIcon} alt="" width={19} height={19} />
                   Створити проєкт
@@ -371,7 +371,7 @@ export const OrganizationDashboardPage = () => {
                   className={`rounded-md border border-main px-3 py-1 text-xs font-medium transition ${
                     statusFilter === item.value
                       ? 'bg-main'
-                      : 'bg-white hover:bg-[#DCECFF]'
+                      : 'bg-white hover:bg-main-light'
                   }`}
                 >
                   {item.label}
@@ -395,7 +395,7 @@ export const OrganizationDashboardPage = () => {
                 ))}
               </ul>
             ) : projects.length === 0 && searchQuery ? (
-              <p className="py-6 text-center text-sm text-[#8B99AA]">
+              <p className="py-6 text-center text-sm text-muted">
                 Нічого не знайдено
               </p>
             ) : projects.length === 0 ? (
@@ -441,7 +441,7 @@ export const OrganizationDashboardPage = () => {
                     type="button"
                     onClick={() => void fetchNextPage()}
                     disabled={isFetchingNextPage}
-                    className="mx-auto rounded-[5px] border border-main bg-white px-4 py-1.5 text-sm text-black transition hover:bg-[#DCECFF] disabled:opacity-50"
+                    className="mx-auto rounded-[5px] border border-main bg-white px-4 py-1.5 text-sm text-black transition hover:bg-main-light disabled:opacity-50"
                   >
                     {isFetchingNextPage ? 'Завантаження…' : 'Показати ще'}
                   </button>

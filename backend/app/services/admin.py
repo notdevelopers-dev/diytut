@@ -1,10 +1,11 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import errors
+from app.db import search_filter
 from app.models import (
     AdminActionEnum,
     NotificationTypeEnum,
@@ -21,7 +22,6 @@ from app.notifications import (
 from app.schemas.admin import OrganizationReview
 from app.services.admin_actions import log_organization_action
 from app.services.organizations import owner_ids
-from app.services.projects import _escape_like
 
 
 async def require_platform_admin(db_session: AsyncSession, user_id: int) -> int:
@@ -49,10 +49,9 @@ async def list_organization_requests(
     offset: int,
 ) -> tuple[list[Organization], int]:
     filters = [Organization.status == status] if status is not None else []
-    if search and search.strip():
-        # Частина назви без урахування регістру або частина ЄДРПОУ
-        pattern = f"%{_escape_like(search.strip())}%"
-        filters.append(or_(Organization.name.ilike(pattern), Organization.edrpou.like(pattern)))
+    # Частина назви без урахування регістру або частина ЄДРПОУ
+    if (matches := search_filter(search, Organization.name, Organization.edrpou)) is not None:
+        filters.append(matches)
     total = await db_session.scalar(select(func.count()).select_from(Organization).where(*filters))
     # Найстаріші заявки першими: черга розглядається в порядку надходження
     query = (

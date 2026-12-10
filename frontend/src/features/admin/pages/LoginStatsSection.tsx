@@ -95,15 +95,15 @@ interface StatCardProps {
 }
 
 const StatCard: React.FC<StatCardProps> = ({ title, value, badge }) => (
-  <div className="rounded-lg border border-[#79B7FF] bg-white p-3">
+  <div className="rounded-lg border border-main bg-white p-3">
     <div className="mb-2 text-sm font-bold">{title}</div>
-    <div className="mb-2 rounded-md bg-[#DCECFF] py-3 text-center text-2xl font-bold">
+    <div className="mb-2 rounded-md bg-main-light py-3 text-center text-2xl font-bold">
       {value}
     </div>
     {badge && (
       <div
         className={`rounded-full px-3 py-1 text-center text-xs font-bold ${
-          badge.isUp ? 'bg-[#B5F291]' : 'bg-[#E14848] text-white'
+          badge.isUp ? 'bg-success' : 'bg-danger text-white'
         }`}
       >
         {badge.text}
@@ -182,17 +182,17 @@ export const LoginStatsSection: React.FC = () => {
     <div>
       {/* Заголовок і періоди */}
       <div className="mb-6 flex flex-wrap items-center gap-3">
-        <h1 className="rounded-lg bg-[#F1D387] px-4 py-2 text-xl font-bold shadow-sm">
+        <h1 className="rounded-lg bg-info px-4 py-2 text-xl font-bold shadow-sm">
           Статистика
         </h1>
         {PERIODS.map((p) => (
           <button
             key={p.key}
             onClick={() => setPeriod(p.key)}
-            className={`rounded-xl border border-[#79B7FF] px-4 py-2 text-sm font-bold transition ${
+            className={`rounded-xl border border-main px-4 py-2 text-sm font-bold transition ${
               period === p.key
-                ? 'bg-[#79B7FF] shadow-md'
-                : 'bg-[#DCECFF] hover:bg-[#79B7FF]/50'
+                ? 'bg-main shadow-md'
+                : 'bg-main-light hover:bg-main/50'
             }`}
           >
             {p.label}
@@ -202,15 +202,15 @@ export const LoginStatsSection: React.FC = () => {
           onClick={exportCsv}
           disabled={!current}
           aria-label="Експортувати у CSV"
-          className="flex h-10 w-12 items-center justify-center rounded-xl bg-[#79B7FF] shadow-md transition hover:opacity-90 disabled:cursor-not-allowed disabled:bg-[#C2D4EA]"
+          className="flex h-10 w-12 items-center justify-center rounded-xl bg-main shadow-md transition hover:opacity-90 disabled:cursor-not-allowed disabled:bg-[#C2D4EA]"
         >
           <Download className="h-5 w-5" />
         </button>
       </div>
 
-      {isLoading && <p className="text-sm text-[#8B99AA]">Завантаження...</p>}
+      {isLoading && <p className="text-sm text-muted">Завантаження...</p>}
       {hasError && (
-        <p className="text-sm font-bold text-[#E14848]">
+        <p className="text-sm font-bold text-danger">
           Не вдалося завантажити статистику
         </p>
       )}
@@ -241,7 +241,7 @@ export const LoginStatsSection: React.FC = () => {
           </div>
 
           {/* Графік по днях або, за один день, по годинах */}
-          <div className="mb-6 rounded-lg border border-[#DCECFF] bg-white p-4">
+          <div className="mb-6 rounded-lg border border-main-light bg-white p-4">
             <div className="mb-3 text-sm font-bold">
               {hours
                 ? `Входи по годинах (${current.date_from}, ${current.timezone})`
@@ -252,7 +252,7 @@ export const LoginStatsSection: React.FC = () => {
                 <div
                   key={bar.key}
                   title={bar.title}
-                  className="flex-1 rounded-t bg-[#79B7FF]"
+                  className="flex-1 rounded-t bg-main"
                   style={{
                     height: `${(bar.logins / maxLogins) * 100}%`,
                     minHeight: bar.logins > 0 ? '4px' : '2px',
@@ -263,7 +263,7 @@ export const LoginStatsSection: React.FC = () => {
             </div>
             {hours && (
               // Підписи кожні 6 годин під тими самими 24 колонками
-              <div className="mt-1 flex gap-1 text-[10px] text-[#8B99AA]">
+              <div className="mt-1 flex gap-1 text-[10px] text-muted">
                 {hours.map((h) => (
                   <span key={h.hour} className="flex-1 text-center">
                     {h.hour % 6 === 0 ? String(h.hour).padStart(2, '0') : ''}

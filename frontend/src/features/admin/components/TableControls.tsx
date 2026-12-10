@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import { getApiErrorMessage } from '@/lib/errors'
-import { SEARCH_MAX_LENGTH } from '../listState'
+import { SEARCH_MAX_LENGTH } from '@/lib/search'
 import type { StatusTab } from '../statuses'
 
 /** Пошук над таблицею адмінки */
@@ -14,8 +14,8 @@ export const SearchField = ({
   placeholder: string
   onChange: (value: string) => void
 }) => (
-  <div className="flex items-center rounded-lg border border-[#79B7FF] bg-[#DCECFF] p-0.5 md:max-w-md md:flex-1">
-    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#79B7FF]">
+  <div className="flex items-center rounded-lg border border-main bg-main-light p-0.5 md:max-w-md md:flex-1">
+    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-main">
       <Search className="h-4 w-4 text-white" />
     </div>
     <input
@@ -25,7 +25,7 @@ export const SearchField = ({
       value={value}
       maxLength={SEARCH_MAX_LENGTH}
       onChange={(e) => onChange(e.target.value)}
-      className="min-w-0 flex-1 bg-transparent px-3 text-sm font-bold placeholder:font-bold placeholder:text-[#8B99AA] focus:outline-none"
+      className="min-w-0 flex-1 bg-transparent px-3 text-sm font-bold placeholder:font-bold placeholder:text-muted focus:outline-none"
     />
   </div>
 )
@@ -53,7 +53,7 @@ export const StatusTabs = <T extends string>({
           aria-pressed={isActive}
           onClick={() => onChange(option.value)}
           className={`rounded-lg px-3 py-1.5 text-xs font-bold shadow-sm transition ${
-            isActive ? 'bg-[#79B7FF]' : 'bg-[#DCECFF] hover:bg-[#79B7FF]/50'
+            isActive ? 'bg-main' : 'bg-main-light hover:bg-main/50'
           }`}
         >
           {option.label}
@@ -85,7 +85,7 @@ export const TablePagination = ({
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   const startIndex = (page - 1) * pageSize
   return (
-    <div className="flex items-center justify-between border-t border-[#DCECFF] px-4 py-3 text-xs">
+    <div className="flex items-center justify-between border-t border-main-light px-4 py-3 text-xs">
       <span>
         {total === 0 || itemsCount === 0
           ? `Показано 0 з ${total}`
@@ -97,7 +97,7 @@ export const TablePagination = ({
           onClick={() => onPageChange(page - 1)}
           disabled={page <= 1}
           aria-label="Попередня сторінка"
-          className="flex h-6 w-9 items-center justify-center rounded bg-[#79B7FF] disabled:cursor-not-allowed disabled:bg-[#C2D4EA]"
+          className="flex h-6 w-9 items-center justify-center rounded bg-main disabled:cursor-not-allowed disabled:bg-[#C2D4EA]"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -106,7 +106,7 @@ export const TablePagination = ({
           onClick={() => onPageChange(page + 1)}
           disabled={page >= totalPages || isPlaceholderData}
           aria-label="Наступна сторінка"
-          className="flex h-6 w-9 items-center justify-center rounded bg-[#79B7FF] disabled:cursor-not-allowed disabled:bg-[#C2D4EA]"
+          className="flex h-6 w-9 items-center justify-center rounded bg-main disabled:cursor-not-allowed disabled:bg-[#C2D4EA]"
         >
           <ChevronRight className="h-4 w-4" />
         </button>
@@ -130,7 +130,7 @@ export const TableStateRow = ({
       colSpan={colSpan}
       role={tone === 'error' ? 'alert' : undefined}
       className={`px-4 py-8 text-center font-bold ${
-        tone === 'error' ? 'text-[#E14848]' : 'text-[#8B99AA]'
+        tone === 'error' ? 'text-danger' : 'text-muted'
       }`}
     >
       {children}
@@ -166,7 +166,7 @@ export const ListError = ({
 
 /** Повідомлення над таблицею: рішення не вдалося чи вже не актуальне, список не оновився */
 export const ListNotice = ({ children }: { children: ReactNode }) => (
-  <p role="alert" className="mb-3 text-sm font-bold text-[#E14848]">
+  <p role="alert" className="mb-3 text-sm font-bold text-danger">
     {children}
   </p>
 )

@@ -21,10 +21,10 @@ import { USER_FIELD_LABELS } from '@/features/users/utils'
 import { isValidPhone, normalizePhone } from '@/lib/phone'
 import type { Gender, VolunteerProfile } from '../api'
 import {
-  CompletedProjectsBlock,
   MyOrganizationsBlock,
+  ParticipationHistoryCard,
 } from '../components/ProfileHistory'
-import { LevelBlock, LevelSummary } from '../components/ProfileLevel'
+import { LevelCard, LevelSummary } from '../components/ProfileLevel'
 import { useMyProfile, useUpdateMyProfile } from '../hooks'
 import {
   changeAccount,
@@ -852,14 +852,18 @@ export const ProfilePage = () => {
           </div>
         )}
 
-        {/* Рівень, прогрес і історія годин (SCRUM-150) */}
-        {profile && !isEditing && <LevelBlock profile={profile} />}
-
-        {/* Мої організації й завершені проєкти — лише в моєму профілі (SCRUM-155) */}
+        {/*
+          Рівень і прогрес (SCRUM-150), історія участі з годинами й відгуками та мої
+          організації (SCRUM-155). Макета цих блоків немає (MVP-105), тож вони в картках,
+          як решта сторінок без макета
+        */}
         {!isEditing && (
-          <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+            <div className="flex min-w-0 flex-col gap-5">
+              {profile && <LevelCard profile={profile} />}
+              <ParticipationHistoryCard />
+            </div>
             <MyOrganizationsBlock />
-            <CompletedProjectsBlock />
           </div>
         )}
 

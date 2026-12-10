@@ -7,9 +7,11 @@ interface EmptyStateProps {
 }
 
 export const EmptyState = ({ title, description, action }: EmptyStateProps) => (
-  <div className="flex flex-col items-center gap-2 py-10 text-center">
+  <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
     <p className="text-base font-bold text-black">{title}</p>
-    {description && <p className="text-sm text-gray-500">{description}</p>}
+    {description && (
+      <p className="max-w-md text-sm text-muted-strong">{description}</p>
+    )}
     {action}
   </div>
 )

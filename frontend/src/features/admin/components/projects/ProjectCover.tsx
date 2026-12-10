@@ -13,7 +13,7 @@ export const ProjectCover = ({
   if (!project.cover_url) {
     return (
       <div
-        className={`${box} flex shrink-0 items-center justify-center rounded-md bg-[#DCECFF] text-[#8B99AA]`}
+        className={`${box} flex shrink-0 items-center justify-center rounded-md bg-main-light text-muted`}
         title="Без фото"
       >
         <ImageOff className="h-5 w-5" aria-hidden="true" />
@@ -27,7 +27,7 @@ export const ProjectCover = ({
       target="_blank"
       rel="noopener noreferrer"
       title="Відкрити фото"
-      className={`${box} block shrink-0 overflow-hidden rounded-md bg-[#DCECFF]`}
+      className={`${box} block shrink-0 overflow-hidden rounded-md bg-main-light`}
     >
       <img
         src={project.cover_url}

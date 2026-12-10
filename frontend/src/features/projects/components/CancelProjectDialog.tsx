@@ -45,15 +45,15 @@ export const CancelProjectDialog = ({
           disabled={isPending}
           aria-label="Причина скасування"
           onChange={(e) => setReason(e.target.value)}
-          className="w-full rounded-lg border border-main bg-[#DCECFF] px-3 py-2 text-sm text-black focus:ring-2 focus:ring-main focus:outline-none"
+          className="w-full rounded-lg border border-main bg-main-light px-3 py-2 text-sm text-black focus:ring-2 focus:ring-main focus:outline-none"
         />
         {touched && !trimmed && (
-          <span role="alert" className="text-xs font-medium text-[#E14848]">
+          <span role="alert" className="text-xs font-medium text-danger">
             Вкажіть причину скасування
           </span>
         )}
         {error && (
-          <span role="alert" className="text-xs font-medium text-[#E14848]">
+          <span role="alert" className="text-xs font-medium text-danger">
             {error}
           </span>
         )}

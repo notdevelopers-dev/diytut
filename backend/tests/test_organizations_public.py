@@ -189,6 +189,52 @@ def test_list_organizations_filter_by_city(
     assert res_empty == []
 
 
+def test_list_organizations_search_by_name_and_description(
+    client: TestClient, make_org, cities: tuple[int, int]
+) -> None:
+    c1, c2 = cities
+    green = make_org(name="Зелений Київ", city_id=c1)
+    paws = make_org(name="Лапа допомоги", city_id=c2)
+    make_org(name="Освітній десант", status=OrgStatusEnum.pending)
+
+    def ids(query: str) -> list[int]:
+        response = client.get(f"/api/organizations?{query}")
+        assert response.status_code == 200
+        return [o["id"] for o in response.json()["items"]]
+
+    # Без урахування регістру й пробілів довкола
+    assert ids("search=%20зелений%20") == [green]
+    assert ids("search=ЛАПА") == [paws]
+    # Опис теж ("Опис організації N" є в усіх схвалених); несхвалених пошук не показує
+    assert sorted(ids("search=опис")) == sorted([green, paws])
+    assert ids("search=Освітній") == []
+    # Пошук разом з містом — обидві умови
+    assert ids(f"search=опис&city_id={c2}") == [paws]
+    # Порожній запит не фільтрує
+    assert sorted(ids("search=")) == sorted([green, paws])
+    response = client.get("/api/organizations?search=київ")
+    assert response.json()["total"] == 1
+
+
+def test_list_organizations_search_is_not_a_like_pattern(client: TestClient, make_org) -> None:
+    make_org(name="Добрі справи")
+    # % і _ шукаються як символи, а не як шаблон LIKE
+    assert client.get("/api/organizations?search=%25").json()["items"] == []
+    assert client.get("/api/organizations?search=_").json()["items"] == []
+
+
+def test_list_organizations_search_too_long(client: TestClient) -> None:
+    response = client.get("/api/organizations?search=" + "я" * 201)
+    assert response.status_code == 422
+
+
+def test_list_organizations_search_with_nul_is_422(client: TestClient) -> None:
+    response = client.get("/api/organizations?search=a%00b")
+
+    assert response.status_code == 422
+    assert error_type(response) == "nul_character"
+
+
 def test_list_organizations_invalid_city_id(client: TestClient) -> None:
     response = client.get("/api/organizations?city_id=0")
     assert response.status_code == 422

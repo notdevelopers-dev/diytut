@@ -15,7 +15,7 @@ export const StatusBadge = ({
       {label}
     </span>
     {reason && (
-      <p title={reason} className="mt-1 line-clamp-2 text-xs text-[#8B99AA]">
+      <p title={reason} className="mt-1 line-clamp-2 text-xs text-muted">
         {reason}
       </p>
     )}

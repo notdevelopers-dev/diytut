@@ -2,15 +2,20 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { SiteFooter } from '@/app/layouts/SiteFooter'
+import { Menu, X } from 'lucide-react'
 import clockIcon from '@/assets/icons/clock.svg'
 import addOrganizationIcon from '@/assets/icons/menu/add-organization.svg'
-import closeIcon from '@/assets/icons/menu/close.svg'
 import logoutIcon from '@/assets/icons/menu/logout.svg'
 import organizationIcon from '@/assets/icons/menu/organization.svg'
 import profileIcon from '@/assets/icons/menu/profile.svg'
 import settingsIcon from '@/assets/icons/menu/settings.svg'
 import { HeaderSearch } from '@/app/layouts/HeaderSearch'
 import { Logo } from '@/components/ui/Logo'
+import {
+  actionButtonClass,
+  chipClass,
+  pageContainerClass,
+} from '@/components/ui/cardStyles'
 import { NotificationBell } from '@/features/notifications'
 import { useAuth } from '@/features/auth/hooks'
 import {
@@ -53,16 +58,16 @@ const MenuItem = ({
     aria-current={isActive ? 'page' : undefined}
     className={`group flex min-h-14 w-full items-center gap-3 rounded-2xl border px-3 py-2 text-left text-base transition-colors ${
       isActive
-        ? 'border-main bg-[#DCECFF] text-black'
-        : 'border-transparent text-black hover:border-[#DCECFF] hover:bg-white'
+        ? 'border-main bg-main-light text-black'
+        : 'border-transparent text-black hover:border-main-light hover:bg-white'
     } ${disabled ? 'cursor-not-allowed opacity-50 hover:border-transparent hover:bg-transparent' : 'cursor-pointer'}`}
   >
-    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#DCECFF]">
+    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-main-light">
       <img src={icon} alt="" width={22} height={22} />
     </span>
     <span className="flex flex-1 flex-col">
       <span className="font-medium">{label}</span>
-      {note && <span className="text-xs text-ink-muted">{note}</span>}
+      {note && <span className="text-xs text-muted-strong">{note}</span>}
     </span>
     {!disabled && (
       <span
@@ -84,19 +89,22 @@ const MenuSection = ({
   children: ReactNode
 }) => (
   <section className="flex flex-col gap-1">
-    <h3 className="px-3 pb-1 text-xs font-semibold tracking-wider text-ink-muted uppercase">
+    <h3 className="px-3 pb-1 text-xs font-semibold tracking-wider text-muted-strong uppercase">
       {title}
     </h3>
     {children}
   </section>
 )
 
-/** Розділи під шапкою: шлях, назва (коротка — для телефона) і колір з Figma (заливка чи рамка) */
+/**
+ * Розділи сайту в шапці: шлях, назва (коротка — коли місця мало) і заливка активного.
+ * Каталоги зберігають кольори з Figma: проєкти — жовті, організації — блакитні
+ */
 interface Section {
   to: string | null
   label: string
   shortLabel: string
-  tone: string
+  activeTone: string
 }
 
 const SITE_SECTIONS: Section[] = [
@@ -104,13 +112,13 @@ const SITE_SECTIONS: Section[] = [
     to: '/projects',
     label: 'Актуальні проєкти',
     shortLabel: 'Актуальні проєкти',
-    tone: 'bg-info',
+    activeTone: 'bg-info',
   },
   {
     to: '/organizations',
     label: 'Організації',
     shortLabel: 'Організації',
-    tone: 'bg-main',
+    activeTone: 'bg-main',
   },
 ]
 
@@ -120,15 +128,38 @@ const ORGANIZATION_SECTIONS: Section[] = [
     to: '/organization/dashboard',
     label: 'Проєкти організації',
     shortLabel: 'Наші проєкти',
-    tone: 'border-main',
+    activeTone: 'bg-main-light ring-1 ring-inset ring-main',
   },
   {
     to: '/organization/dashboard?tab=members',
     label: 'Учасники організації',
     shortLabel: 'Учасники',
-    tone: 'border-info',
+    activeTone: 'bg-main-light ring-1 ring-inset ring-main',
   },
 ]
+
+/** Пігулка розділу в шапці; активна — із заливкою розділу */
+const navPillClass =
+  'flex h-9 shrink-0 items-center rounded-full px-4 text-sm font-medium whitespace-nowrap no-underline transition-colors'
+
+/**
+ * Розкладка шапки: з якої ширини все в один рядок. У режимі організації розділів удвічі
+ * більше, тож вони лишаються окремим рядком до xl, інакше пошуку не лишається місця
+ */
+const HEADER_LAYOUT = {
+  site: {
+    row: 'lg:flex-nowrap lg:gap-x-6',
+    nav: 'lg:order-2 lg:w-auto lg:flex-nowrap',
+    search: 'lg:order-3 lg:ml-auto lg:max-w-[320px]',
+    actions: 'lg:order-4',
+  },
+  organization: {
+    row: 'xl:flex-nowrap xl:gap-x-6',
+    nav: 'xl:order-2 xl:w-auto xl:flex-nowrap',
+    search: 'xl:order-3 xl:ml-auto xl:max-w-[280px]',
+    actions: 'xl:order-4',
+  },
+} as const
 
 export const RootLayout = () => {
   const { isAuthenticated, isProfileComplete, user, logout } = useAuth()
@@ -179,6 +210,12 @@ export const RootLayout = () => {
   const { organization: org, organizations } = useActiveOrganization()
   const otherOrganizations = organizations.filter((o) => o.id !== org?.id)
 
+  const hasOrgSections = isOrgMode && org != null
+  const sections = hasOrgSections
+    ? [...SITE_SECTIONS, ...ORGANIZATION_SECTIONS]
+    : SITE_SECTIONS
+  const layout = HEADER_LAYOUT[hasOrgSections ? 'organization' : 'site']
+
   // Адмін-панель — робочий інтерфейс: футер сайту там не потрібен, панель іде до низу екрана
   const hideFooter = location.pathname.startsWith('/admin')
 
@@ -187,131 +224,137 @@ export const RootLayout = () => {
     // розтягнутися на всю цю висоту (min-h-full) без підрахунку висот шапки й футера.
     // overflow-x-clip, а не hidden: hidden робить обгортку контейнером прокрутки,
     // і sticky всередині сторінок (бічна панель адмінки) перестає працювати
-    <div className="relative grid min-h-screen grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] bg-[#F7FBFF] overflow-x-clip">
-      {/* 1. Шапка за макетом із Figma: логотип ДійТут + жовта кнопка ☰ */}
-      <header className="w-full bg-[#F7FBFF]">
-        {/* Шапка за макетом Figma: логотип, пошук, дзвіночок, аватар, меню.
-            На телефоні пошук переходить на другий рядок */}
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-3 px-3 pt-5 pb-4 sm:flex-nowrap sm:gap-x-6 sm:px-8">
-          <Logo />
+    <div className="relative grid min-h-screen grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] bg-main-faint overflow-x-clip">
+      {/* 1. Шапка сайту */}
+      <header className="w-full border-b border-main-light bg-white">
+        {/* Один рядок на широкому екрані: логотип, розділи, пошук, сповіщення, профіль і меню.
+            Вужче розділи переходять на окремий рядок, а на телефоні — ще й пошук */}
+        <div
+          className={`${pageContainerClass} flex flex-wrap items-center gap-x-3 gap-y-3 py-3 sm:gap-x-4 ${layout.row}`}
+        >
+          <div className="order-1 shrink-0">
+            <Logo />
+          </div>
 
-          <HeaderSearch className="order-last w-full sm:order-none sm:mx-auto sm:max-w-[360px] sm:flex-1" />
+          {/* Розділи сайту; у режимі організації до каталогів додаються її власні */}
+          <nav
+            aria-label="Розділи"
+            className={`order-4 flex w-full flex-wrap items-center gap-1.5 ${layout.nav}`}
+          >
+            {sections.map((item, index) => {
+              // Між каталогами й розділами організації — тонкий роздільник
+              const divider = index === SITE_SECTIONS.length && (
+                <span
+                  aria-hidden="true"
+                  className="mx-1 hidden h-5 w-px bg-main-light sm:block"
+                />
+              )
+              // Коротка назва: повну («Проєкти організації») підказує title
+              const label = item.shortLabel
+              // Кнопка без сторінки — заглушка
+              if (!item.to) {
+                return (
+                  <span key={item.label} className="contents">
+                    {divider}
+                    <span
+                      aria-disabled="true"
+                      title={`${item.label}: сторінка з’явиться незабаром`}
+                      className={`${navPillClass} cursor-default text-muted`}
+                    >
+                      {label}
+                    </span>
+                  </span>
+                )
+              }
+              // Шлях разом із ?tab=…: «Учасники» і «Проєкти» — вкладки однієї сторінки
+              const [itemPath, itemQuery = ''] = item.to.split('?')
+              const currentTab = new URLSearchParams(location.search).get('tab')
+              const itemTab = new URLSearchParams(itemQuery).get('tab')
+              // Без ?tab — перша вкладка («Проєкти»): кнопки панелі не світяться разом
+              const isActive =
+                location.pathname.startsWith(itemPath) &&
+                (currentTab ?? 'projects') === (itemTab ?? 'projects')
+              return (
+                <span key={item.to} className="contents">
+                  {divider}
+                  <Link
+                    to={item.to}
+                    title={item.label === label ? undefined : item.label}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`${navPillClass} ${
+                      isActive
+                        ? `${item.activeTone} text-black`
+                        : 'text-muted-strong hover:bg-main-light hover:text-black'
+                    }`}
+                  >
+                    {label}
+                  </Link>
+                </span>
+              )
+            })}
+          </nav>
 
-          <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+          <HeaderSearch
+            className={`order-3 w-full sm:order-2 sm:w-auto sm:min-w-0 sm:flex-1 ${layout.search}`}
+          />
+
+          <div
+            className={`order-2 ml-auto flex shrink-0 items-center gap-2 sm:order-3 sm:ml-0 ${layout.actions}`}
+          >
             {/* Дзвіночок сповіщень — лише для тих, хто увійшов */}
             <NotificationBell />
             {isRegistered ? (
               <>
-                {/* Іконка профілю з макета: відкриває профіль чи кабінет організації */}
+                {/* Аватар: відкриває профіль чи кабінет організації */}
                 <Link
                   to="/profile"
                   aria-label={isOrgMode ? 'Кабінет організації' : 'Мій профіль'}
                   title={isOrgMode ? 'Кабінет організації' : 'Мій профіль'}
-                  className="flex shrink-0 rounded-full transition-transform hover:scale-105 active:scale-95"
+                  className="flex shrink-0 rounded-full ring-main/40 transition hover:ring-2"
                 >
                   {/* У режимі організації — її іконка, як у картці меню, а не особистий аватар */}
                   {isOrgMode ? (
-                    <span className="flex size-11 items-center justify-center rounded-full bg-main sm:size-[54px]">
+                    <span className="flex size-10 items-center justify-center rounded-full bg-main">
                       <img
                         src={organizationIcon}
                         alt=""
-                        width={30}
-                        height={30}
-                        className="size-6 brightness-0 invert sm:size-[30px]"
+                        width={22}
+                        height={22}
+                        className="brightness-0 invert"
                       />
                     </span>
                   ) : (
                     <UserAvatar
                       userId={user?.id}
-                      size={54}
-                      className="size-11 sm:size-[54px]"
+                      size={40}
+                      className="size-10"
                     />
                   )}
                 </Link>
-                {/* Жовта кнопка трьох рисочок (☰) */}
+                {/* Жовта кнопка меню (☰) */}
                 <button
                   type="button"
                   onClick={() => setIsMenuOpen(true)}
-                  className="flex h-10 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-info shadow-sm transition-transform hover:scale-105 active:scale-95 sm:h-[46px] sm:w-[58px]"
+                  className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-info text-black transition-colors hover:bg-info/80"
                   aria-label="Відкрити меню"
                 >
-                  <div className="flex flex-col gap-1.5">
-                    <span className="h-0.5 w-6 rounded-full bg-black" />
-                    <span className="h-0.5 w-6 rounded-full bg-black" />
-                    <span className="h-0.5 w-6 rounded-full bg-black" />
-                  </div>
+                  <Menu aria-hidden="true" className="size-5" />
                 </button>
               </>
             ) : isAuthenticated ? (
               <Link
                 to="/register/complete"
-                className="shrink-0 rounded-lg bg-main px-3 py-2 text-sm font-medium text-white no-underline sm:px-4"
+                className={`${actionButtonClass.primary} px-4`}
               >
                 Завершити реєстрацію
               </Link>
             ) : (
-              <Link
-                to="/login"
-                className="shrink-0 rounded-lg bg-main px-3 py-2 text-sm font-medium text-white no-underline sm:px-4"
-              >
+              <Link to="/login" className={actionButtonClass.primary}>
                 Увійти
               </Link>
             )}
           </div>
         </div>
-
-        {/* Розділи сайту — невеликий список по центру під шапкою (Figma).
-            У режимі організації до каталогів додаються її власні розділи */}
-        <nav
-          aria-label="Розділи"
-          className="mx-auto grid w-full max-w-[480px] grid-cols-2 gap-2 px-3 pt-1 pb-4 sm:gap-3 lg:flex lg:max-w-none lg:justify-center lg:gap-4"
-        >
-          {(isOrgMode && org
-            ? [...SITE_SECTIONS, ...ORGANIZATION_SECTIONS]
-            : SITE_SECTIONS
-          ).map((item) => {
-            const pillClass =
-              'flex h-8 min-w-0 items-center justify-center rounded-[5px] px-3 text-sm whitespace-nowrap text-black no-underline sm:text-base lg:w-[220px]'
-            // Кнопка без сторінки — заглушка
-            if (!item.to) {
-              return (
-                <span
-                  key={item.label}
-                  aria-disabled="true"
-                  title="Сторінка з’явиться незабаром"
-                  className={`${pillClass} cursor-default border-2 bg-white ${item.tone}`}
-                >
-                  <span className="sm:hidden">{item.shortLabel}</span>
-                  <span className="hidden sm:inline">{item.label}</span>
-                </span>
-              )
-            }
-            // Шлях разом із ?tab=…: «Учасники» і «Проєкти» — вкладки однієї сторінки
-            const [itemPath, itemQuery = ''] = item.to.split('?')
-            const currentTab = new URLSearchParams(location.search).get('tab')
-            const itemTab = new URLSearchParams(itemQuery).get('tab')
-            // Без ?tab — перша вкладка («Проєкти»): кнопки панелі не світяться разом
-            const isActive =
-              location.pathname.startsWith(itemPath) &&
-              (currentTab ?? 'projects') === (itemTab ?? 'projects')
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                aria-current={isActive ? 'page' : undefined}
-                className={`${pillClass} transition hover:brightness-95 ${item.tone} ${
-                  // Розділи організації — біла кнопка з кольоровою рамкою
-                  item.tone.startsWith('border') ? 'border-2 bg-white' : ''
-                } ${isActive ? 'font-semibold ring-2 ring-black/15' : ''}`}
-              >
-                <span className="sm:hidden">{item.shortLabel}</span>
-                <span className="hidden sm:inline">{item.label}</span>
-              </Link>
-            )
-          })}
-        </nav>
-        {/* Блакитна лінія під розділами: відділяє шапку від вмісту сторінки */}
-        <div className="h-1 w-full bg-main shadow-[0_3px_8px_rgba(121,183,255,0.35)]" />
       </header>
 
       {/* 2. Основний вміст сайту */}
@@ -334,13 +377,13 @@ export const RootLayout = () => {
             role="dialog"
             aria-modal="true"
             aria-labelledby="menu-title"
-            className="relative flex h-dvh w-full max-w-[420px] flex-col bg-[#F7FBFF] shadow-2xl"
+            className="relative flex h-dvh w-full max-w-[420px] flex-col bg-main-faint shadow-2xl"
           >
-            {/* Шапка меню: «Меню» і помаранчевий хрестик */}
-            <div className="flex items-center justify-between px-5 pt-6 pb-5">
+            {/* Шапка меню: «Меню» і хрестик */}
+            <div className="flex items-center justify-between border-b border-main-light bg-white px-5 py-4">
               <h2
                 id="menu-title"
-                className="font-head text-[32px] font-normal text-main"
+                className="font-head text-2xl font-normal text-black"
               >
                 Меню
               </h2>
@@ -348,18 +391,17 @@ export const RootLayout = () => {
                 type="button"
                 onClick={() => setIsMenuOpen(false)}
                 aria-label="Закрити меню"
-                className="flex h-[46px] w-[55px] cursor-pointer items-center justify-center rounded-[11px] bg-peach"
+                className="flex size-10 cursor-pointer items-center justify-center rounded-full bg-main-light text-black transition-colors hover:bg-main-light-hover"
               >
-                <img src={closeIcon} alt="" width={35} height={35} />
+                <X aria-hidden="true" className="size-5" />
               </button>
             </div>
-            <div className="h-1 w-full bg-main" />
 
             {/* Вміст прокручується, «Вийти» завжди видно внизу */}
             {isOrgMode && org ? (
               <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 py-6">
                 {/* Картка організації */}
-                <div className="flex items-center gap-4 rounded-2xl border-2 border-[#DCECFF] bg-white p-4">
+                <div className="flex items-center gap-4 rounded-2xl border border-main-light bg-white p-4">
                   <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-main">
                     <img
                       src={organizationIcon}
@@ -373,12 +415,12 @@ export const RootLayout = () => {
                     <span className="truncate text-lg font-semibold text-black">
                       {org.name}
                     </span>
-                    <span className="truncate text-sm text-ink-muted">
+                    <span className="truncate text-sm text-muted-strong">
                       {getMembershipRoleLabel(org)}
                       {getOrgStatusLabel(org.status) &&
                         ` · ${getOrgStatusLabel(org.status)}`}
                     </span>
-                    <span className="w-fit rounded-full border border-main bg-[#DCECFF] px-3 py-0.5 text-xs text-main">
+                    <span className={`${chipClass('info')} w-fit`}>
                       Організація
                     </span>
                   </div>
@@ -429,8 +471,8 @@ export const RootLayout = () => {
                   />
                   <MenuItem
                     icon={profileIcon}
-                    label="Змінити профіль"
-                    note="Увійти іншим Google-акаунтом"
+                    label="Увійти іншим акаунтом"
+                    note="Вийти й обрати інший Google-акаунт"
                     onClick={() => void changeAccount()}
                   />
                 </MenuSection>
@@ -449,18 +491,18 @@ export const RootLayout = () => {
             ) : (
               <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 py-6">
                 {/* Картка користувача */}
-                <div className="flex items-center gap-4 rounded-2xl border-2 border-[#DCECFF] bg-white p-4">
+                <div className="flex items-center gap-4 rounded-2xl border border-main-light bg-white p-4">
                   <UserAvatar userId={user?.id} size={56} />
                   <div className="flex min-w-0 flex-col gap-1">
                     <span className="truncate text-lg font-semibold text-black">
                       {user?.name ?? 'Користувач'}
                     </span>
                     {user?.nickname && (
-                      <span className="truncate text-sm text-ink-muted">
+                      <span className="truncate text-sm text-muted-strong">
                         @{user.nickname}
                       </span>
                     )}
-                    <span className="w-fit rounded-full border border-main bg-[#DCECFF] px-3 py-0.5 text-xs text-main">
+                    <span className={`${chipClass('info')} w-fit`}>
                       {user?.role === 'admin' ? 'Адміністратор' : 'Волонтер'}
                     </span>
                   </div>
@@ -532,8 +574,8 @@ export const RootLayout = () => {
                   {/* Вийти й одразу відкрити вхід через Google */}
                   <MenuItem
                     icon={profileIcon}
-                    label="Змінити профіль"
-                    note="Увійти іншим Google-акаунтом"
+                    label="Увійти іншим акаунтом"
+                    note="Вийти й обрати інший Google-акаунт"
                     onClick={() => void changeAccount()}
                   />
                 </MenuSection>
@@ -552,11 +594,12 @@ export const RootLayout = () => {
               </div>
             )}
 
-            <div className="border-t-2 border-[#DCECFF] px-5 py-5">
+            {/* «Вийти» завжди внизу меню, в обох режимах */}
+            <div className="border-t border-main-light bg-white px-5 py-4">
               <button
                 type="button"
                 onClick={handleLogout}
-                className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full border-2 border-[#E14848] bg-white text-base font-medium text-[#E14848] transition-colors hover:bg-red-50"
+                className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-danger bg-white text-sm font-medium text-danger-strong transition-colors hover:bg-danger-bg"
               >
                 <img src={logoutIcon} alt="" width={20} height={20} />
                 Вийти

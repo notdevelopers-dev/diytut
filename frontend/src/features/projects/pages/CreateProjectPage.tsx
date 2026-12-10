@@ -391,8 +391,8 @@ const parseApiErrors = (error: unknown) => {
 }
 
 const inputClass = (hasError: boolean) =>
-  `w-full rounded-lg border bg-[#DCECFF] px-3 py-2 text-sm text-black placeholder:text-[#8B99AA] focus:ring-2 focus:ring-main focus:outline-none ${
-    hasError ? 'border-[#E14848]' : 'border-main'
+  `w-full rounded-lg border bg-main-light px-3 py-2 text-sm text-black placeholder:text-muted focus:ring-2 focus:ring-main focus:outline-none ${
+    hasError ? 'border-danger' : 'border-main'
   }`
 
 interface FieldProps {
@@ -407,12 +407,12 @@ const Field = ({ label, isRequired, error, hint, children }: FieldProps) => (
   <label className="flex flex-col gap-1">
     <span className="text-sm font-medium">
       {label}
-      {isRequired && <span className="text-[#E14848]"> *</span>}
+      {isRequired && <span className="text-danger"> *</span>}
     </span>
     {children}
-    {hint && !error && <span className="text-xs text-[#8B99AA]">{hint}</span>}
+    {hint && !error && <span className="text-xs text-muted">{hint}</span>}
     {error && (
-      <span role="alert" className="text-xs font-medium text-[#E14848]">
+      <span role="alert" className="text-xs font-medium text-danger">
         {error}
       </span>
     )}
@@ -800,7 +800,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
           setCancelError(null)
           setIsCancelOpen(true)
         }}
-        className="rounded-xl border border-[#E14848] bg-white px-6 py-3 text-sm font-medium text-[#E14848] shadow-md transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+        className="rounded-xl border border-danger bg-white px-6 py-3 text-sm font-medium text-danger shadow-md transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
       >
         Скасувати проєкт
       </button>
@@ -900,7 +900,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
   // Поки список організацій вантажиться, активною могла б здатися інша
   if (isAuthLoading || isOrgsLoading) {
     return (
-      <div className="mx-auto w-full max-w-5xl p-4 text-sm text-[#8B99AA]">
+      <div className="mx-auto w-full max-w-5xl p-4 text-sm text-muted">
         Завантаження...
       </div>
     )
@@ -918,7 +918,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
       <div className="mx-auto w-full max-w-xl p-4 text-black">
         <div
           data-testid="create-project-forbidden"
-          className="rounded-lg border border-main bg-[#DCECFF] p-6 text-center"
+          className="rounded-lg border border-main bg-main-light p-6 text-center"
         >
           <p className="mb-1 text-base font-medium">
             {isPublishedEdit
@@ -963,7 +963,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
       {editing?.status === 'draft' && (
         <div
           role="status"
-          className="mb-6 rounded-lg border border-main bg-[#DCECFF] p-4 text-sm"
+          className="mb-6 rounded-lg border border-main bg-main-light p-4 text-sm"
         >
           <p className="font-medium">Це чернетка</p>
           <p className="mt-1 text-black/70">
@@ -982,7 +982,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
       {isPublishedEdit && (
         <div
           role="status"
-          className="mb-6 rounded-lg border border-main bg-[#DCECFF] p-4 text-sm"
+          className="mb-6 rounded-lg border border-main bg-main-light p-4 text-sm"
         >
           <p className="font-medium">
             {isStarted ? 'Проєкт уже розпочався' : 'Проєкт опубліковано'}
@@ -1067,7 +1067,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
                   <div className="flex flex-col gap-1">
                     <span className="text-sm font-medium">
                       Локація (місто)
-                      <span className="text-[#E14848]"> *</span>
+                      <span className="text-danger"> *</span>
                     </span>
                     <CityCombobox
                       cities={cities}
@@ -1079,7 +1079,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
                     {(errors.cityId ?? citiesError) && (
                       <span
                         role="alert"
-                        className="text-xs font-medium text-[#E14848]"
+                        className="text-xs font-medium text-danger"
                       >
                         {errors.cityId ?? citiesError}
                       </span>
@@ -1193,8 +1193,8 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
                 <label
                   htmlFor={photoInputId}
                   aria-hidden="true"
-                  className={`relative flex aspect-[130/63] items-center justify-center overflow-hidden rounded-lg border bg-[#DCECFF] text-[#8B99AA] peer-focus-visible:ring-2 peer-focus-visible:ring-main ${
-                    photoError ? 'border-[#E14848]' : 'border-transparent'
+                  className={`relative flex aspect-[130/63] items-center justify-center overflow-hidden rounded-lg border bg-main-light text-muted peer-focus-visible:ring-2 peer-focus-visible:ring-main ${
+                    photoError ? 'border-danger' : 'border-transparent'
                   } ${
                     canUploadPhoto
                       ? 'cursor-pointer transition hover:brightness-95'
@@ -1233,7 +1233,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
                     <button
                       type="button"
                       onClick={removePhoto}
-                      className="font-medium text-[#E14848] hover:underline"
+                      className="font-medium text-danger hover:underline"
                     >
                       Прибрати
                     </button>
@@ -1242,12 +1242,12 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
                 {photoError ? (
                   <span
                     role="alert"
-                    className="text-xs font-medium text-[#E14848]"
+                    className="text-xs font-medium text-danger"
                   >
                     {photoError}
                   </span>
                 ) : (
-                  <span className="text-xs text-[#8B99AA]">
+                  <span className="text-xs text-muted">
                     {canUploadPhoto
                       ? `${PHOTO_HINT}. Фото стане обкладинкою в каталозі`
                       : 'Фото можна додати після підтвердження організації'}
@@ -1258,12 +1258,12 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
               <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
                 <legend className="mb-1 text-sm font-medium">
                   Необхідний досвід волонтера
-                  <span className="text-[#E14848]"> *</span>
+                  <span className="text-danger"> *</span>
                 </legend>
                 {EXPERIENCE_OPTIONS.map((option) => (
                   <label
                     key={option.value}
-                    className="flex items-center gap-2 rounded-lg border border-main bg-[#DCECFF] px-3 py-2 text-sm font-medium"
+                    className="flex items-center gap-2 rounded-lg border border-main bg-main-light px-3 py-2 text-sm font-medium"
                   >
                     <input
                       type="radio"
@@ -1283,10 +1283,10 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
           <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
             <legend className="mb-1 text-sm font-medium">
               Теги категорій (до {MAX_CATEGORIES})
-              <span className="text-[#E14848]"> *</span>
+              <span className="text-danger"> *</span>
             </legend>
             {isCategoriesError && (
-              <p className="text-xs font-medium text-[#E14848]">
+              <p className="text-xs font-medium text-danger">
                 Не вдалося завантажити категорії. Оновіть сторінку.
               </p>
             )}
@@ -1303,7 +1303,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
                     disabled={isBlocked}
                     onClick={() => toggleCategory(item.key)}
                     className={`rounded-md border border-main px-3 py-1 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                      isSelected ? 'bg-main' : 'bg-white hover:bg-[#DCECFF]'
+                      isSelected ? 'bg-main' : 'bg-white hover:bg-main-light'
                     }`}
                   >
                     {item.name}
@@ -1312,7 +1312,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
               })}
             </div>
             {errors.categories && (
-              <span role="alert" className="text-xs font-medium text-[#E14848]">
+              <span role="alert" className="text-xs font-medium text-danger">
                 {errors.categories}
               </span>
             )}
@@ -1375,7 +1375,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
                         }}
                         onMouseEnter={() => setActiveSuggestion(index)}
                         className={`flex cursor-pointer justify-between gap-2 px-3 py-1.5 ${
-                          index === activeSuggestion ? 'bg-[#DCECFF]' : ''
+                          index === activeSuggestion ? 'bg-main-light' : ''
                         }`}
                       >
                         <span className="truncate">#{item.tag}</span>
@@ -1389,7 +1389,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
               </div>
             </div>
             {(tagError ?? errors.tags) && (
-              <span role="alert" className="text-xs font-medium text-[#E14848]">
+              <span role="alert" className="text-xs font-medium text-danger">
                 {tagError ?? errors.tags}
               </span>
             )}
@@ -1406,7 +1406,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
                     onClick={() =>
                       update({ tags: values.tags.filter((t) => t !== tag) })
                     }
-                    className="font-medium text-[#E14848]"
+                    className="font-medium text-danger"
                   >
                     ×
                   </button>
@@ -1416,7 +1416,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
           </div>
 
           {submitError && (
-            <p role="alert" className="text-sm font-medium text-[#E14848]">
+            <p role="alert" className="text-sm font-medium text-danger">
               {submitError}
             </p>
           )}
@@ -1454,7 +1454,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
               <button
                 type="button"
                 onClick={() => submit('draft')}
-                className="rounded-xl border border-main bg-white px-6 py-3 text-sm font-medium shadow-md transition hover:bg-[#DCECFF] disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-xl border border-main bg-white px-6 py-3 text-sm font-medium shadow-md transition hover:bg-main-light disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isSubmitting && submittingMode === 'draft'
                   ? 'Зберігаємо...'
