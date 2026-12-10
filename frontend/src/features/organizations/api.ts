@@ -364,13 +364,26 @@ export const reviewJoinRequest = async (
   return data
 }
 
-/** Волонтери, яких організація ігнорує: заявок на її проєкти вони не подають */
+export const IGNORED_USERS_PAGE_SIZE = 20
+
+/**
+ * Волонтери, яких організація ігнорує (заявок на її проєкти вони не подають), свіжіші
+ * першими, і скільки їх усього під пошуком. Пошук (ім'я, нікнейм) — на бекенді.
+ */
 export const fetchIgnoredUsers = async (
   organizationId: number,
-): Promise<IgnoredUser[]> => {
-  const { data } = await apiClient.get<IgnoredUser[]>(
-    '/organizations/me/ignored-users',
-    { params: { organization_id: organizationId, limit: 100 } },
+  { offset = 0, search = '' }: { offset?: number; search?: string } = {},
+): Promise<Page<IgnoredUser>> => {
+  const { data } = await apiClient.get<Page<IgnoredUser>>(
+    '/organizations/me/ignored-users/page',
+    {
+      params: {
+        organization_id: organizationId,
+        ...(search ? { search } : {}),
+        limit: IGNORED_USERS_PAGE_SIZE,
+        offset,
+      },
+    },
   )
   return data
 }

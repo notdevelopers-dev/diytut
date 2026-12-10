@@ -36,7 +36,6 @@ import {
   fetchProjectJoinRequests,
   fetchProjects,
   fetchTagSuggestions,
-  PROJECT_REQUESTS_PAGE_SIZE,
   updateAttendance,
 } from './api'
 import type { AttendanceEntry } from './api'
@@ -288,20 +287,32 @@ export const useProject = (projectId: number) =>
     meta: USER_SCOPED_META,
   })
 
-/** Заявки на проєкт зі статусом; «Показати ще» довантажує наступні 20 */
+/**
+ * Заявки на проєкт зі статусом і пошуком (на бекенді); «Показати ще» довантажує
+ * наступні 20. Лічильники статусів — з останньої сторінки.
+ */
 export const useProjectJoinRequests = (
   projectId: number,
   status: JoinRequestStatus,
+  search: string,
   enabled: boolean,
 ) =>
   useInfiniteQuery({
-    queryKey: [...projectRequestsKey(projectId), status],
+    queryKey: [...projectRequestsKey(projectId), status, search],
     queryFn: ({ pageParam }) =>
-      fetchProjectJoinRequests(projectId, status, pageParam),
+      fetchProjectJoinRequests(projectId, status, pageParam, search),
     initialPageParam: 0,
-    getNextPageParam: (lastPage, pages) =>
-      lastPage.length === PROJECT_REQUESTS_PAGE_SIZE
-        ? pages.length * PROJECT_REQUESTS_PAGE_SIZE
+    getNextPageParam: (lastPage, pages) => {
+      const loaded = pages.reduce((sum, page) => sum + page.items.length, 0)
+      return lastPage.items.length > 0 && loaded < lastPage.total
+        ? loaded
+        : undefined
+    },
+    // Поки шукаємо, лишаємо попередній список того самого проєкту й статусу
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === projectId &&
+      previousQuery.queryKey[3] === status
+        ? previous
         : undefined,
     enabled: enabled && projectId > 0,
     meta: USER_SCOPED_META,

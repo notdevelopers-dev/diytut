@@ -4,9 +4,11 @@ from sqlalchemy import ColumnElement, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import errors
+from app.db import search_filter
 from app.models import Notification, OrganizationMember
 from app.schemas.notifications import (
     NotificationAudienceEnum,
+    NotificationsSort,
     OrganizationUnreadCount,
     UnreadCount,
 )
@@ -54,19 +56,25 @@ async def list_notifications(
     unread: bool,
     limit: int,
     offset: int,
-) -> list[Notification]:
-    """Сповіщення користувача, нові спершу; з unread — лише непрочитані."""
+    search: str | None = None,
+    sort: NotificationsSort = NotificationsSort.newest,
+) -> tuple[list[Notification], int]:
+    """Сповіщення користувача й скільки їх усього під фільтрами; з unread — лише
+    непрочитані, з search — лише ті, де запит є в заголовку чи тексті."""
     filters = _filters(user_id, audience)
     if unread:
         filters.append(Notification.is_read.is_(False))
-    query = (
-        select(Notification)
-        .where(*filters)
-        .order_by(Notification.created_at.desc(), Notification.id.desc())
-        .limit(limit)
-        .offset(offset)
+    matches = search_filter(search, Notification.title, Notification.message)
+    if matches is not None:
+        filters.append(matches)
+    total = await db_session.scalar(select(func.count()).select_from(Notification).where(*filters))
+    order = (
+        (Notification.created_at.desc(), Notification.id.desc())
+        if sort == NotificationsSort.newest
+        else (Notification.created_at, Notification.id)
     )
-    return list(await db_session.scalars(query))
+    query = select(Notification).where(*filters).order_by(*order).limit(limit).offset(offset)
+    return list(await db_session.scalars(query)), total or 0
 
 
 async def count_unread(db_session: AsyncSession, user_id: int) -> UnreadCount:

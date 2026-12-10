@@ -455,14 +455,32 @@ export const useReviewJoinRequest = (organizationId: number | undefined) => {
 const ignoredUsersKey = (organizationId: number | undefined) =>
   ['organizations', 'ignored-users', organizationId] as const
 
-/** Ігноровані волонтери організації (бачать власник і адміністратори) */
+/**
+ * Ігноровані волонтери організації (бачать ті, хто розглядає заявки) з пошуком на
+ * бекенді; «Показати ще» довантажує наступні 20. `total` — скільки всього під пошуком.
+ */
 export const useIgnoredUsers = (
   organizationId: number | undefined,
+  search: string,
   enabled: boolean,
 ) =>
-  useQuery({
-    queryKey: ignoredUsersKey(organizationId),
-    queryFn: () => fetchIgnoredUsers(organizationId as number),
+  useInfiniteQuery({
+    queryKey: [...ignoredUsersKey(organizationId), search],
+    queryFn: ({ pageParam }) =>
+      fetchIgnoredUsers(organizationId as number, {
+        offset: pageParam,
+        search,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, pages) => {
+      const loaded = pages.reduce((sum, page) => sum + page.items.length, 0)
+      return lastPage.items.length > 0 && loaded < lastPage.total
+        ? loaded
+        : undefined
+    },
+    // Поки шукаємо, лишаємо попередній список тієї самої організації
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === organizationId ? previous : undefined,
     enabled: enabled && Boolean(organizationId),
     meta: USER_SCOPED_META,
     retry: false,

@@ -181,6 +181,15 @@ class ProjectJoinRequestApplicant(JoinRequestApplicant):
         return level_for_hours(self.confirmed_hours)
 
 
+class ProjectJoinRequestCounts(BaseModel):
+    """Скільки заявок на проєкт у кожному статусі: лічильники вкладок, без урахування пошуку."""
+
+    pending: int
+    accepted: int
+    rejected: int
+    cancelled: int
+
+
 class ProjectJoinRequestRead(JoinRequestRead):
     """Заявка на проєкт у кабінеті організації разом із даними й рівнем волонтера."""
 
@@ -197,6 +206,13 @@ class ProjectJoinRequestRead(JoinRequestRead):
                 **applicant.model_dump(), confirmed_hours=confirmed_hours
             ),
         )
+
+
+class ProjectJoinRequestPage(BaseModel):
+    items: list[ProjectJoinRequestRead]
+    # Скільки заявок під статусом і пошуком, для пагінації
+    total: int
+    counts: ProjectJoinRequestCounts
 
 
 class JoinRequestProject(EventDetails):
@@ -292,3 +308,9 @@ class IgnoredUserRead(BaseModel):
     user: JoinRequestApplicant
     ignored_by: int | None
     created_at: datetime
+
+
+class IgnoredUserPage(BaseModel):
+    items: list[IgnoredUserRead]
+    # Скільки волонтерів в ігнорі під пошуком, для пагінації й лічильника вкладки
+    total: int

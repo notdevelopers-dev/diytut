@@ -4,10 +4,12 @@ from fastapi import APIRouter, Depends, Path, Query
 
 from app import errors
 from app.auth import CurrentUserId
-from app.db import DbSessionDep
+from app.db import DbSessionDep, SearchQuery
 from app.schemas.notifications import (
     NotificationAudienceEnum,
+    NotificationPage,
     NotificationRead,
+    NotificationsSort,
     ReadAllResult,
     UnreadCount,
 )
@@ -38,7 +40,7 @@ def _audience(
 AudienceDep = Annotated[service.Audience | None, Depends(_audience)]
 
 
-@router.get("")
+@router.get("", deprecated=True)
 async def list_notifications(
     db_session: DbSessionDep,
     user_id: CurrentUserId,
@@ -48,10 +50,39 @@ async def list_notifications(
     limit: Annotated[int, Query(ge=1, le=MAX_NOTIFICATIONS)] = MAX_NOTIFICATIONS,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> list[NotificationRead]:
-    notifications = await service.list_notifications(
+    """Застарілий: масив без total. Лишається для вкладок, відкритих зі старим фронтендом
+    до деплою; фронтенд тепер читає /notifications/page."""
+    notifications, _ = await service.list_notifications(
         db_session, user_id, audience, unread=unread, limit=limit, offset=offset
     )
     return [NotificationRead.model_validate(n) for n in notifications]
+
+
+@router.get("/page")
+async def list_notifications_page(
+    db_session: DbSessionDep,
+    user_id: CurrentUserId,
+    audience: AudienceDep,
+    unread: bool = False,
+    # Пошук у заголовку й тексті сповіщення
+    search: SearchQuery = None,
+    sort: NotificationsSort = NotificationsSort.newest,
+    limit: Annotated[int, Query(ge=1, le=MAX_NOTIFICATIONS)] = MAX_NOTIFICATIONS,
+    offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
+) -> NotificationPage:
+    notifications, total = await service.list_notifications(
+        db_session,
+        user_id,
+        audience,
+        unread=unread,
+        limit=limit,
+        offset=offset,
+        search=search,
+        sort=sort,
+    )
+    return NotificationPage(
+        items=[NotificationRead.model_validate(n) for n in notifications], total=total
+    )
 
 
 @router.get("/unread-count")

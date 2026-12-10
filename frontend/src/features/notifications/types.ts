@@ -64,6 +64,16 @@ export interface AppNotification {
  * Кабінет, сповіщення якого показуємо: особисті чи організацій. organizationId: null —
  * кабінети всіх організацій користувача разом.
  */
+/** Порядок сповіщень за часом створення (app.schemas.notifications.NotificationsSort) */
+export type NotificationsSort = 'newest' | 'oldest'
+
+/** GET /api/notifications/page (app.schemas.notifications.NotificationPage) */
+export interface NotificationPage {
+  items: AppNotification[]
+  /** Скільки сповіщень під фільтрами й пошуком */
+  total: number
+}
+
 export type NotificationAudience =
   { kind: 'personal' } | { kind: 'organization'; organizationId: number | null }
 

@@ -17,6 +17,7 @@ from app.schemas.feedbacks import ProjectFeedbackItem, ProjectFeedbackPage
 from app.schemas.join_requests import (
     JoinRequestCreate,
     JoinRequestRead,
+    ProjectJoinRequestPage,
     ProjectJoinRequestRead,
     ProjectJoinRequestStatusRead,
     ProjectParticipantPage,
@@ -248,7 +249,7 @@ async def create_join_request(
     return JoinRequestRead.model_validate(join_request)
 
 
-@router.get("/{project_id}/join-requests")
+@router.get("/{project_id}/join-requests", deprecated=True)
 async def list_join_requests(
     project_id: ProjectId,
     db_session: DbSessionDep,
@@ -258,6 +259,8 @@ async def list_join_requests(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> list[ProjectJoinRequestRead]:
+    """Застарілий: масив без total, лічильників і пошуку. Лишається для вкладок, відкритих
+    зі старим фронтендом до деплою; фронтенд тепер читає /join-requests/page."""
     join_requests, hours = await join_requests_service.list_project_requests(
         db_session, user_id, project_id, status=status, limit=limit, offset=offset
     )
@@ -265,6 +268,36 @@ async def list_join_requests(
         ProjectJoinRequestRead.from_request(request, hours[request.user_id])
         for request in join_requests
     ]
+
+
+@router.get("/{project_id}/join-requests/page")
+async def list_join_requests_page(
+    project_id: ProjectId,
+    db_session: DbSessionDep,
+    user_id: CurrentUserId,
+    status: JoinRequestStatusEnum = JoinRequestStatusEnum.pending,
+    # Пошук за ім'ям, прізвищем, нікнеймом волонтера чи текстом заявки
+    search: SearchQuery = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
+) -> ProjectJoinRequestPage:
+    join_requests, total, counts, hours = await join_requests_service.list_project_requests_page(
+        db_session,
+        user_id,
+        project_id,
+        status=status,
+        search=search,
+        limit=limit,
+        offset=offset,
+    )
+    return ProjectJoinRequestPage(
+        items=[
+            ProjectJoinRequestRead.from_request(request, hours[request.user_id])
+            for request in join_requests
+        ],
+        total=total,
+        counts=counts,
+    )
 
 
 @router.get("/{project_id}/my-request-status")

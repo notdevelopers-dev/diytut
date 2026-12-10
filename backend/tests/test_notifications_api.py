@@ -611,3 +611,101 @@ def test_no_notification_when_review_fails(client, db, make_user, pending_org) -
 
     sign_in(client, creator_id)
     assert len(client.get(URL).json()) == 1
+
+
+# --- GET /notifications/page ---
+
+PAGE_URL = "/api/notifications/page"
+
+
+def rename(db, notification_id: int, *, title: str, message: str = "Текст") -> None:
+    async def update(session) -> None:
+        notification = await session.get(Notification, notification_id)
+        notification.title = title
+        notification.message = message
+
+    db(update)
+
+
+def test_page_returns_items_and_total(client, db, user_id, other_user_id) -> None:
+    ids = add_notifications(db, user_id, 5)
+    add_notifications(db, other_user_id, 2)
+    sign_in(client, user_id)
+
+    body = client.get(PAGE_URL, params={"limit": 2, "offset": 1}).json()
+
+    # Нові спершу; total — усі сповіщення під фільтрами, а не лише на сторінці
+    assert [n["id"] for n in body["items"]] == [ids[3], ids[2]]
+    assert body["total"] == 5
+
+
+def test_page_sorted_oldest_first(client, db, user_id) -> None:
+    ids = add_notifications(db, user_id, 55)
+    sign_in(client, user_id)
+
+    body = client.get(PAGE_URL, params={"sort": "oldest", "limit": 3}).json()
+
+    # Справді найстаріші з усіх, а не з першої сотні нових
+    assert [n["id"] for n in body["items"]] == ids[:3]
+    assert body["total"] == 55
+
+
+def test_page_search(client, db, user_id, other_user_id) -> None:
+    by_title, by_message, other = add_notifications(db, user_id, 3)
+    foreign = add_notifications(db, other_user_id, 1)[0]
+    rename(db, by_title, title="Заявку на проєкт «Прибирання_100%» схвалено")
+    rename(db, by_message, title="Нове", message="Проєкт ПРИБИРАННЯ скасовано")
+    rename(db, foreign, title="Прибирання")
+    sign_in(client, user_id)
+
+    found = client.get(PAGE_URL, params={"search": " прибирання "}).json()
+    literal = client.get(PAGE_URL, params={"search": "_100%"}).json()
+
+    # Без урахування регістру, у заголовку й тексті, лише власні сповіщення
+    assert [n["id"] for n in found["items"]] == [by_message, by_title]
+    assert found["total"] == 2
+    # % і _ шукаються буквально
+    assert [n["id"] for n in literal["items"]] == [by_title]
+    assert other not in [n["id"] for n in found["items"]]
+
+
+def test_page_combines_unread_audience_and_search(client, db, user_id, make_org) -> None:
+    organization_id = make_org(user_id)
+    personal = add_notifications(db, user_id, 1)[0]
+    read = add_notifications(db, user_id, 1, is_read=True, organization_id=organization_id)[0]
+    unread = add_notifications(db, user_id, 1, organization_id=organization_id)[0]
+    for notification_id in (personal, read, unread):
+        rename(db, notification_id, title="Нова заявка")
+    sign_in(client, user_id)
+
+    body = client.get(
+        PAGE_URL,
+        params={
+            "audience": "organization",
+            "organization_id": organization_id,
+            "unread": "true",
+            "search": "заявка",
+        },
+    ).json()
+
+    assert [n["id"] for n in body["items"]] == [unread]
+    assert body["total"] == 1
+
+
+@pytest.mark.parametrize(
+    "params", [{"limit": 51}, {"offset": -1}, {"sort": "random"}, {"search": "x" * 201}]
+)
+def test_page_validation(client, user_id, params) -> None:
+    sign_in(client, user_id)
+
+    assert client.get(PAGE_URL, params=params).status_code == 422
+
+
+def test_page_empty(client, user_id) -> None:
+    sign_in(client, user_id)
+
+    assert client.get(PAGE_URL).json() == {"items": [], "total": 0}
+
+
+def test_page_requires_auth(client) -> None:
+    assert client.get(PAGE_URL).status_code == 401

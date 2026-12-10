@@ -20,11 +20,12 @@ import {
   fetchUnreadCount,
   markAllNotificationsRead,
   markNotificationRead,
-  NOTIFICATIONS_PAGE_SIZE,
 } from './api'
 import type {
   AppNotification,
   NotificationAudience,
+  NotificationPage,
+  NotificationsSort,
   UnreadCount,
 } from './types'
 import { getUnreadElsewhere, inAudience, mapUnread, unreadFor } from './utils'
@@ -120,29 +121,50 @@ export const useOpenNotificationCabinet = () => {
   }
 }
 
+/** Скільки сповіщень уже завантажено на всіх сторінках */
+const loadedCount = (pages: NotificationPage[]) =>
+  pages.reduce((sum, page) => sum + page.items.length, 0)
+
 /**
- * Сповіщення поточного кабінету, нові спершу; фільтрує бекенд. До 50 за раз, «Показати
- * ще» довантажує наступні. `unread` — лише непрочитані.
+ * Сповіщення поточного кабінету; фільтрують, шукають і сортують на бекенді. До 50 за
+ * раз, «Показати ще» довантажує наступні. `unread` — лише непрочитані, `search` — пошук
+ * у заголовку й тексті, `sort` — нові чи старі спершу. `total` — скільки їх усього під
+ * фільтрами й пошуком (undefined, поки невідомо).
  */
-export const useNotifications = ({ unread = false, enabled = true } = {}) => {
+export const useNotifications = ({
+  unread = false,
+  enabled = true,
+  search = '',
+  sort = 'newest' as NotificationsSort,
+} = {}) => {
   const audience = useNotificationAudience()
   const isAllowed = useNotificationsEnabled()
+  // unread перед кабінетом: так списки лише непрочитаних інвалідуються за префіксом
+  const listKey = [
+    ...LIST_QUERY_KEY,
+    unread ? 'unread' : 'all',
+    ...audienceKey(audience),
+  ]
   const query = useInfiniteQuery({
-    // unread перед кабінетом: так списки лише непрочитаних інвалідуються за префіксом
-    queryKey: [
-      ...LIST_QUERY_KEY,
-      unread ? 'unread' : 'all',
-      ...audienceKey(audience),
-    ],
+    queryKey: [...listKey, { search, sort }],
     queryFn: ({ pageParam }) =>
-      fetchNotifications(audience, { offset: pageParam, unread }),
+      fetchNotifications(audience, { offset: pageParam, unread, search, sort }),
     meta: USER_SCOPED_META,
     initialPageParam: 0,
-    getNextPageParam: (lastPage, pages) =>
-      lastPage.length === NOTIFICATIONS_PAGE_SIZE
-        ? pages.length * NOTIFICATIONS_PAGE_SIZE
-        : undefined,
+    getNextPageParam: (lastPage, pages) => {
+      const loaded = loadedCount(pages)
+      return lastPage.items.length > 0 && loaded < lastPage.total
+        ? loaded
+        : undefined
+    },
     enabled: isAllowed && enabled,
+    // Поки шукаємо чи змінюємо порядок, лишаємо попередній список того самого кабінету й
+    // вкладки, щоб він не блимав порожнечею; сповіщень іншого кабінету не показуємо
+    placeholderData: (previous, previousQuery) =>
+      JSON.stringify(previousQuery?.queryKey.slice(0, -1)) ===
+      JSON.stringify(listKey)
+        ? previous
+        : undefined,
     // Опитується лише поки список на екрані (випадний список чи сторінка) і лише перша
     // сторінка: оновлення перезавантажує всі довантажені сторінки, і після «Показати ще»
     // кожне опитування коштувало б дедалі більше запитів зі спільного ліміту nginx. Про нове
@@ -150,8 +172,12 @@ export const useNotifications = ({ unread = false, enabled = true } = {}) => {
     refetchInterval: (query) =>
       (query.state.data?.pages.length ?? 0) > 1 ? false : REFRESH_MS,
   })
-  const items = useMemo(() => query.data?.pages.flat() ?? [], [query.data])
-  return { ...query, items, audience }
+  const items = useMemo(
+    () => query.data?.pages.flatMap((page) => page.items) ?? [],
+    [query.data],
+  )
+  const total = query.data?.pages.at(-1)?.total
+  return { ...query, items, total, audience }
 }
 
 /** Позначаємо прочитаними в кеші одразу, не чекаючи відповіді */
@@ -159,14 +185,17 @@ const setReadInLists = (
   queryClient: QueryClient,
   isAffected: (n: AppNotification) => boolean,
 ) =>
-  queryClient.setQueriesData<InfiniteData<AppNotification[], number>>(
+  queryClient.setQueriesData<InfiniteData<NotificationPage, number>>(
     { queryKey: LIST_QUERY_KEY },
     (data) =>
       data && {
         ...data,
-        pages: data.pages.map((page) =>
-          page.map((n) => (isAffected(n) ? { ...n, is_read: true } : n)),
-        ),
+        pages: data.pages.map((page) => ({
+          ...page,
+          items: page.items.map((n) =>
+            isAffected(n) ? { ...n, is_read: true } : n,
+          ),
+        })),
       },
   )
 

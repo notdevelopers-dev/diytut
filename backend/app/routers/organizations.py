@@ -8,6 +8,7 @@ from app.db import DbSessionDep, SearchQuery
 from app.models import OrganizationMember, OrgPermissionEnum, ProjectStatusEnum
 from app.schemas.feedbacks import OrganizationFeedbackItem, OrganizationFeedbackPage
 from app.schemas.join_requests import (
+    IgnoredUserPage,
     IgnoredUserRead,
     JoinRequestCreate,
     JoinRequestRead,
@@ -221,7 +222,7 @@ async def list_my_organization_join_requests_page(
     )
 
 
-@router.get("/me/ignored-users")
+@router.get("/me/ignored-users", deprecated=True)
 async def list_ignored_users(
     db_session: DbSessionDep,
     user_id: CurrentUserId,
@@ -229,6 +230,8 @@ async def list_ignored_users(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
 ) -> list[IgnoredUserRead]:
+    """Застарілий: масив без total і пошуку. Лишається для вкладок, відкритих зі старим
+    фронтендом до деплою; фронтенд тепер читає /me/ignored-users/page."""
     membership = await service.require_permission(
         db_session,
         user_id,
@@ -236,10 +239,35 @@ async def list_ignored_users(
         OrgPermissionEnum.review_requests,
         errors.not_join_request_reviewer,
     )
-    ignored = await project_join_requests_service.list_ignored_users(
+    ignored, _ = await project_join_requests_service.list_ignored_users(
         db_session, membership.organization_id, limit=limit, offset=offset
     )
     return [IgnoredUserRead.model_validate(item) for item in ignored]
+
+
+@router.get("/me/ignored-users/page")
+async def list_ignored_users_page(
+    db_session: DbSessionDep,
+    user_id: CurrentUserId,
+    organization_id: OwnOrganizationId = None,
+    # Пошук за ім'ям, прізвищем чи нікнеймом
+    search: SearchQuery = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=MAX_INT32)] = 0,
+) -> IgnoredUserPage:
+    membership = await service.require_permission(
+        db_session,
+        user_id,
+        organization_id,
+        OrgPermissionEnum.review_requests,
+        errors.not_join_request_reviewer,
+    )
+    ignored, total = await project_join_requests_service.list_ignored_users(
+        db_session, membership.organization_id, limit=limit, offset=offset, search=search
+    )
+    return IgnoredUserPage(
+        items=[IgnoredUserRead.model_validate(item) for item in ignored], total=total
+    )
 
 
 @router.delete("/me/ignored-users/{ignored_user_id}", status_code=status.HTTP_204_NO_CONTENT)

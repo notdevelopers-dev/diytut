@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import errors
-from app.db import violated_constraint
+from app.db import search_filter, violated_constraint
 from app.models import (
     Attendance,
     Feedback,
@@ -37,7 +37,11 @@ from app.models import (
 from app.models.experience import ExperienceLevelEnum, level_for_hours, meets_level
 from app.models.project import EVENT_TIMEZONE
 from app.notifications import create_notification
-from app.schemas.join_requests import JoinRequestCreate, MyProjectsFilter
+from app.schemas.join_requests import (
+    JoinRequestCreate,
+    MyProjectsFilter,
+    ProjectJoinRequestCounts,
+)
 from app.services.organizations import (
     get_user_membership,
     permitted_member_ids,
@@ -317,18 +321,28 @@ async def ignore_applicant(
 
 
 async def list_ignored_users(
-    db_session: AsyncSession, organization_id: int, *, limit: int, offset: int
-) -> list[OrganizationIgnoredUser]:
-    """Ігнор організації, свіжіші спершу."""
-    query = (
-        select(OrganizationIgnoredUser)
-        .options(joinedload(OrganizationIgnoredUser.user, innerjoin=True))
-        .where(OrganizationIgnoredUser.organization_id == organization_id)
+    db_session: AsyncSession,
+    organization_id: int,
+    *,
+    limit: int,
+    offset: int,
+    search: str | None = None,
+) -> tuple[list[OrganizationIgnoredUser], int]:
+    """Ігнор організації, свіжіші спершу, і скільки всього під пошуком (ім'я чи нікнейм)."""
+    query = select(OrganizationIgnoredUser).where(
+        OrganizationIgnoredUser.organization_id == organization_id
+    )
+    matches = search_filter(search, User.first_name, User.last_name, User.nickname)
+    if matches is not None:
+        query = query.join(User, User.id == OrganizationIgnoredUser.user_id).where(matches)
+    total = await db_session.scalar(select(func.count()).select_from(query.subquery()))
+    items = await db_session.scalars(
+        query.options(joinedload(OrganizationIgnoredUser.user, innerjoin=True))
         .order_by(OrganizationIgnoredUser.created_at.desc(), OrganizationIgnoredUser.user_id.desc())
         .limit(limit)
         .offset(offset)
     )
-    return list(await db_session.scalars(query))
+    return list(items), total or 0
 
 
 async def unignore_user(db_session: AsyncSession, organization_id: int, user_id: int) -> None:
@@ -594,6 +608,23 @@ async def list_participants(
     return join_requests, await count_accepted(db_session, project_id), hours
 
 
+async def _reviewable_project(db_session: AsyncSession, user_id: int, project_id: int) -> Project:
+    """Проєкт, заявки на який користувач може розглядати, інакше помилка."""
+    project = await db_session.get(Project, project_id)
+    # Чужий проєкт для користувача не існує: так не видно, які id зайняті
+    if project is None:
+        raise errors.project_not_found()
+    await require_permission(
+        db_session,
+        user_id,
+        project.organization_id,
+        OrgPermissionEnum.review_requests,
+        errors.not_join_request_reviewer,
+        not_member=errors.project_not_found,
+    )
+    return project
+
+
 async def list_project_requests(
     db_session: AsyncSession,
     user_id: int,
@@ -607,30 +638,59 @@ async def list_project_requests(
 
     Давніші спершу, щоб ніхто не чекав вічно.
     """
-    project = await db_session.get(Project, project_id)
-    # Чужий проєкт для користувача не існує: так не видно, які id зайняті
-    if project is None:
-        raise errors.project_not_found()
-    await require_permission(
-        db_session,
-        user_id,
-        project.organization_id,
-        OrgPermissionEnum.review_requests,
-        errors.not_join_request_reviewer,
-        not_member=errors.project_not_found,
+    join_requests, _, _, hours = await list_project_requests_page(
+        db_session, user_id, project_id, status=status, search=None, limit=limit, offset=offset
+    )
+    return join_requests, hours
+
+
+async def list_project_requests_page(
+    db_session: AsyncSession,
+    user_id: int,
+    project_id: int,
+    *,
+    status: JoinRequestStatusEnum,
+    search: str | None,
+    limit: int,
+    offset: int,
+) -> tuple[list[JoinRequest], int, ProjectJoinRequestCounts, dict[int, Decimal]]:
+    """Сторінка заявок на проєкт зі статусом, давніші спершу: заявки, скільки їх під статусом
+    і пошуком (ім'я, нікнейм чи текст заявки), лічильники статусів без пошуку й підтверджені
+    години волонтерів."""
+    project = await _reviewable_project(db_session, user_id, project_id)
+    base = project_requests().where(JoinRequest.project_id == project.id)
+    by_status = dict(
+        (
+            await db_session.execute(
+                base.with_only_columns(JoinRequest.status, func.count()).group_by(
+                    JoinRequest.status
+                )
+            )
+        ).all()
+    )
+    counts = ProjectJoinRequestCounts(
+        **{value.value: by_status.get(value, 0) for value in JoinRequestStatusEnum}
     )
 
-    query = (
-        project_requests()
-        .options(joinedload(JoinRequest.user, innerjoin=True))
-        .where(JoinRequest.project_id == project.id, JoinRequest.status == status)
-        .order_by(JoinRequest.created_at, JoinRequest.id)
-        .limit(limit)
-        .offset(offset)
+    query = base.where(JoinRequest.status == status)
+    matches = search_filter(
+        search, User.first_name, User.last_name, User.nickname, JoinRequest.message
     )
-    join_requests = list(await db_session.scalars(query))
+    if matches is not None:
+        query = query.join(User, User.id == JoinRequest.user_id).where(matches)
+        total = await db_session.scalar(select(func.count()).select_from(query.subquery()))
+    else:
+        total = by_status.get(status, 0)
+    join_requests = list(
+        await db_session.scalars(
+            query.options(joinedload(JoinRequest.user, innerjoin=True))
+            .order_by(JoinRequest.created_at, JoinRequest.id)
+            .limit(limit)
+            .offset(offset)
+        )
+    )
     hours = await get_confirmed_hours(db_session, (r.user_id for r in join_requests))
-    return join_requests, hours
+    return join_requests, total or 0, counts, hours
 
 
 def _participation(

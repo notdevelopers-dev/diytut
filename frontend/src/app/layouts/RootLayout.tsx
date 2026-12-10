@@ -101,7 +101,7 @@ const MenuSection = ({
  * Каталоги зберігають кольори з Figma: проєкти — жовті, організації — блакитні
  */
 interface Section {
-  to: string | null
+  to: string
   label: string
   shortLabel: string
   activeTone: string
@@ -251,21 +251,6 @@ export const RootLayout = () => {
               )
               // Коротка назва: повну («Проєкти організації») підказує title
               const label = item.shortLabel
-              // Кнопка без сторінки — заглушка
-              if (!item.to) {
-                return (
-                  <span key={item.label} className="contents">
-                    {divider}
-                    <span
-                      aria-disabled="true"
-                      title={`${item.label}: сторінка з’явиться незабаром`}
-                      className={`${navPillClass} cursor-default text-muted`}
-                    >
-                      {label}
-                    </span>
-                  </span>
-                )
-              }
               // Шлях разом із ?tab=…: «Учасники» і «Проєкти» — вкладки однієї сторінки
               const [itemPath, itemQuery = ''] = item.to.split('?')
               const currentTab = new URLSearchParams(location.search).get('tab')

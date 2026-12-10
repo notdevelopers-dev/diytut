@@ -2,6 +2,8 @@ import { apiClient } from '@/lib/api-client'
 import type {
   AppNotification,
   NotificationAudience,
+  NotificationPage,
+  NotificationsSort,
   UnreadCount,
 } from './types'
 
@@ -14,19 +16,41 @@ const audienceParams = (audience: NotificationAudience) =>
     ? { audience: 'organization', organization_id: audience.organizationId }
     : { audience: audience.kind }
 
+export interface FetchNotificationsParams {
+  offset?: number
+  unread?: boolean
+  /** Пошук у заголовку й тексті; порожній — без пошуку */
+  search?: string
+  sort?: NotificationsSort
+}
+
+/**
+ * Сторінка сповіщень кабінету й скільки їх усього під фільтрами. Пошук і сортування —
+ * на бекенді, по всіх сповіщеннях, а не лише завантажених.
+ */
 export const fetchNotifications = async (
   audience: NotificationAudience,
-  { offset = 0, unread = false }: { offset?: number; unread?: boolean } = {},
-): Promise<AppNotification[]> => {
-  const { data } = await apiClient.get<AppNotification[]>('/notifications', {
-    params: {
-      ...audienceParams(audience),
-      // Без unread=false у URL: так запит коротший, а бекенд і так віддає всі
-      ...(unread ? { unread: true } : {}),
-      limit: NOTIFICATIONS_PAGE_SIZE,
-      offset,
+  {
+    offset = 0,
+    unread = false,
+    search = '',
+    sort = 'newest',
+  }: FetchNotificationsParams = {},
+): Promise<NotificationPage> => {
+  const { data } = await apiClient.get<NotificationPage>(
+    '/notifications/page',
+    {
+      params: {
+        ...audienceParams(audience),
+        // Без типових значень у URL: так запит коротший
+        ...(unread ? { unread: true } : {}),
+        ...(search ? { search } : {}),
+        ...(sort !== 'newest' ? { sort } : {}),
+        limit: NOTIFICATIONS_PAGE_SIZE,
+        offset,
+      },
     },
-  })
+  )
   return data
 }
 
