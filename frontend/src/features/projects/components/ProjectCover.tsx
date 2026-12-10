@@ -1,24 +1,29 @@
-import { useState } from 'react'
-import cameraIcon from '@/assets/icons/camera.svg'
+import { useId, useMemo, useState } from 'react'
+import {
+  COVER_HEIGHT,
+  COVER_WIDTH,
+  generateProjectCover,
+} from '@/lib/project-cover'
 
 interface ProjectCoverProps {
-  /** cover_url проєкту; null — заглушка з камерою */
+  /** cover_url проєкту; null — обкладинка, згенерована з id */
   url: string | null
+  projectId: number
   /** Розмір і пропорції блоку задає сторінка */
   className: string
-  iconSize: number
   /** У каталозі обкладинки нижче першого екрана вантажаться, лише коли до них докрутять */
   isLazy?: boolean
 }
 
 /**
- * Обкладинка проєкту (R-13) або заглушка, якщо фото немає чи файл не завантажився. Файли
- * роздає nginx із /media/ поза лімітом запитів API, тож багато карток не витрачають його.
+ * Обкладинка проєкту (R-13). Без фото чи якщо файл не завантажився — візерунок, згенерований
+ * з id проєкту (lib/project-cover.ts). Файли роздає nginx із /media/ поза лімітом запитів API,
+ * тож багато карток не витрачають його.
  */
 export const ProjectCover = ({
   url,
+  projectId,
   className,
-  iconSize,
   isLazy = false,
 }: ProjectCoverProps) => {
   // Адреса, яку не вдалося завантажити: для нової (заміна фото) знову пробуємо показати
@@ -41,8 +46,60 @@ export const ProjectCover = ({
   }
 
   return (
-    <div className={`flex items-center justify-center ${frame}`}>
-      <img src={cameraIcon} alt="" width={iconSize} height={iconSize} />
+    <div className={frame}>
+      <GeneratedCover projectId={projectId} />
     </div>
+  )
+}
+
+/** Векторна обкладинка; декоративна, як і фото: назва проєкту завжди поруч */
+const GeneratedCover = ({ projectId }: { projectId: number }) => {
+  const cover = useMemo(() => generateProjectCover(projectId), [projectId])
+  // id градієнта й фільтра унікальні на сторінці, де карток багато
+  const id = useId().replace(/[^\w-]/g, '')
+  const gradientId = `cover-gradient-${id}`
+  const blurId = `cover-blur-${id}`
+
+  return (
+    <svg
+      viewBox={`0 0 ${COVER_WIDTH} ${COVER_HEIGHT}`}
+      preserveAspectRatio="xMidYMid slice"
+      aria-hidden="true"
+      focusable="false"
+      className="block h-full w-full"
+    >
+      <defs>
+        <linearGradient
+          id={gradientId}
+          x1={cover.x1}
+          y1={cover.y1}
+          x2={cover.x2}
+          y2={cover.y2}
+        >
+          <stop offset="0" stopColor={cover.from} />
+          <stop offset="1" stopColor={cover.to} />
+        </linearGradient>
+        <filter id={blurId}>
+          <feGaussianBlur stdDeviation="2.5" />
+        </filter>
+      </defs>
+      <rect
+        width={COVER_WIDTH}
+        height={COVER_HEIGHT}
+        fill={`url(#${gradientId})`}
+      />
+      <g fill="#FFFFFF" filter={`url(#${blurId})`}>
+        {cover.farBubbles.map((bubble, index) => (
+          <circle key={index} {...bubble} />
+        ))}
+      </g>
+      <g fill="#FFFFFF">
+        {cover.nearBubbles.map((bubble, index) => (
+          <circle key={index} {...bubble} />
+        ))}
+      </g>
+      <path d={cover.backWave} fill="#FFFFFF" opacity={0.3} />
+      <path d={cover.frontWave} fill="#FFFFFF" opacity={0.45} />
+    </svg>
   )
 }

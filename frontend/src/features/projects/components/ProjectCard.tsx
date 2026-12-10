@@ -90,8 +90,8 @@ export const ProjectCard = ({
       <div className="relative">
         <ProjectCover
           url={project.cover_url}
+          projectId={project.id}
           className="aspect-[2/1]"
-          iconSize={25}
           isLazy
         />
         {statusLabel && (

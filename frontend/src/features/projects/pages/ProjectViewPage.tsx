@@ -279,8 +279,8 @@ export const ProjectViewPage = () => {
         <div className="md:flex md:min-h-[180px] md:items-center md:justify-center md:self-stretch md:[container-type:size]">
           <ProjectCover
             url={project.cover_url}
+            projectId={project.id}
             className="aspect-[2/1] md:w-[min(100cqw,200cqh)]"
-            iconSize={75}
           />
         </div>
 
