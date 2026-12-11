@@ -30,8 +30,10 @@ import { getErrorStatus } from '@/lib/errors'
 import { hasOrgPermission } from '@/types/organization'
 
 /** Сайт і соцмережі в смузі контактів: такі самі «пігулки», як пошта й телефон */
-const externalLinkClass =
-  'truncate rounded-[5px] border border-main bg-[#DCECFF] px-4 py-0.5 text-center text-xs font-medium text-black/70 no-underline hover:text-black sm:max-w-[275px]'
+/** Контакт унизу сторінки: та сама пласка плашка, що й у контактах на сторінці проєкту */
+const contactClass =
+  'truncate rounded-[5px] border border-[#DCECFF] bg-[#F7FBFF] px-3 text-xs leading-[24px] font-medium text-[#5F6F82] no-underline hover:border-main hover:text-black'
+const externalLinkClass = `${contactClass} sm:max-w-[275px]`
 
 /** Публічна сторінка організації за макетом Figma («Public org page»). */
 export const OrganizationViewPage = () => {
@@ -203,39 +205,49 @@ export const OrganizationViewPage = () => {
       data-testid="organization-view-page"
       className="mx-auto w-full max-w-5xl px-3 py-4 sm:px-4 sm:py-6"
     >
-      {/* Профіль: назва, перевірка, місто, опис і кнопка вступу */}
+      {/* Профіль: аватарка з назвою й перевіркою, місто, опис і кнопка вступу */}
       <section aria-labelledby="organization-name">
-        <div className="mx-auto mb-4 w-full max-w-[405px] text-center">
-          <h1
-            id="organization-name"
-            className="rounded-[11px] border border-[#DCECFF] px-4 py-1.5 font-head text-2xl font-normal break-words text-black"
-          >
-            {organization.name}
-          </h1>
-          <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5">
-            {/* Сторінку бачать лише схвалені організації, тож статус завжди «перевірена» */}
-            <p className="inline-flex items-center gap-1 rounded-[5px] bg-[#B5F291] px-2 py-0.5 text-[11px] text-black">
-              <Check aria-hidden="true" className="size-3" />
-              Перевірена організація
-            </p>
-            {/* Без відгуків оцінки не показуємо: нуль виглядав би як погана оцінка */}
-            {organization.average_rating !== null &&
-              organization.reviews_count > 0 && (
-                <a
-                  href="#organization-reviews"
-                  data-testid="organization-rating"
-                  className="inline-flex items-center gap-1 rounded-[5px] border border-[#DCECFF] bg-white px-2 py-0.5 text-[11px] text-black no-underline hover:border-main"
-                >
-                  <Star
-                    aria-hidden="true"
-                    width={11}
-                    height={11}
-                    className="fill-[#F8B26C] text-[#F8B26C]"
-                  />
-                  {formatRating(organization.average_rating)} ·{' '}
-                  {reviewsLabel(organization.reviews_count)}
-                </a>
-              )}
+        {/* Аватарка зверху, по центру над колонкою з містом і кнопкою вступу (та сама ширина
+            й відступ, що в ряду нижче); назва з перевіркою — по центру за висотою аватарки.
+            Від md назва по центру сторінки: праворуч порожня колонка такої самої ширини, як
+            під аватаркою, тож довга назва переноситься, а не наїжджає на аватарку. На вужчих
+            екранах для такої симетрії місця замало, і назва по центру простору праворуч */}
+        <div className="mb-4 flex items-center gap-4 sm:grid sm:grid-cols-[192px_minmax(0,1fr)] sm:gap-8 md:grid-cols-[192px_minmax(0,1fr)_192px]">
+          <div className="flex shrink-0 justify-center">
+            <OrganizationAvatar avatar={organization.avatar} size={72} />
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
+            <h1
+              id="organization-name"
+              className="max-w-full rounded-[11px] border border-[#DCECFF] px-4 py-1.5 font-head text-2xl font-normal break-words text-black"
+            >
+              {organization.name}
+            </h1>
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              {/* Сторінку бачать лише схвалені організації, тож статус завжди «перевірена» */}
+              <p className="inline-flex items-center gap-1 rounded-[5px] bg-[#B5F291] px-2 py-0.5 text-[11px] text-black">
+                <Check aria-hidden="true" className="size-3" />
+                Перевірена організація
+              </p>
+              {/* Без відгуків оцінки не показуємо: нуль виглядав би як погана оцінка */}
+              {organization.average_rating !== null &&
+                organization.reviews_count > 0 && (
+                  <a
+                    href="#organization-reviews"
+                    data-testid="organization-rating"
+                    className="inline-flex items-center gap-1 rounded-[5px] border border-[#DCECFF] bg-white px-2 py-0.5 text-[11px] text-black no-underline hover:border-main"
+                  >
+                    <Star
+                      aria-hidden="true"
+                      width={11}
+                      height={11}
+                      className="fill-[#F8B26C] text-[#F8B26C]"
+                    />
+                    {formatRating(organization.average_rating)} ·{' '}
+                    {reviewsLabel(organization.reviews_count)}
+                  </a>
+                )}
+            </div>
           </div>
         </div>
 
@@ -245,12 +257,6 @@ export const OrganizationViewPage = () => {
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-8">
           <div className="flex flex-col gap-3 sm:w-[192px] sm:shrink-0">
-            {/* Аватарка над містом; назва організації — у заголовку вище */}
-            <OrganizationAvatar
-              avatar={organization.avatar}
-              size={96}
-              className="self-center"
-            />
             <p className="rounded-[5px] border border-[#DCECFF] px-2 text-center text-[11px] text-black">
               {cityName ?? 'Місто не вказано'}
             </p>
@@ -346,24 +352,17 @@ export const OrganizationViewPage = () => {
 
       <OrganizationReviews organizationId={organization.id} />
 
-      {/* Контакти: у макеті смуга внизу сторінки; за ними сайт і соцмережі */}
+      {/* Контакти внизу сторінки, як на сторінці проєкту: підпис і пласкі плашки; за
+          поштою й телефоном — сайт і соцмережі */}
       <section
         aria-label="Контакти"
         className="mt-8 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3"
       >
-        <p className="rounded-[5px] border border-main bg-[#DCECFF] px-4 py-0.5 text-center text-xs font-medium text-black sm:w-[163px]">
-          Контакти
-        </p>
-        <a
-          href={`mailto:${organization.email}`}
-          className="truncate rounded-[5px] border border-main bg-[#DCECFF] px-4 py-0.5 text-center text-xs font-medium text-black/70 no-underline hover:text-black sm:min-w-[275px]"
-        >
+        <h2 className="text-sm font-medium text-black sm:mr-2">Контакти</h2>
+        <a href={`mailto:${organization.email}`} className={contactClass}>
           {organization.email}
         </a>
-        <a
-          href={`tel:${organization.phone}`}
-          className="rounded-[5px] border border-main bg-[#DCECFF] px-4 py-0.5 text-center text-xs font-medium text-black/70 no-underline hover:text-black sm:min-w-[147px]"
-        >
+        <a href={`tel:${organization.phone}`} className={contactClass}>
           {organization.phone}
         </a>
         {organization.website && (
