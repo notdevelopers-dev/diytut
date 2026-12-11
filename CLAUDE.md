@@ -35,7 +35,7 @@ The backend, the frontend and nginx form one system. When you add or change an e
 - **Uploaded files** (project covers) are served by nginx from `/media/` (the `media` volume), outside the `/api/` rate limit, so a page with many images does not spend the API budget. API responses carry only the URL (`cover_url`). In dev the backend serves `/media` itself (`SERVE_MEDIA=true`) and Vite proxies it. See `app/storage.py`.
 - **Eager loading.** On the backend, load the related rows for a list in the same query, with `joinedload` or `selectinload`, never one query per row.
 - **Server-side pagination and filtering.** Lists are paginated on the server (`limit`/`offset`, with a backend maximum). Filtering and search run in SQL, not by downloading everything to the client.
-- **Cross-side changes.** If a change on one side requires a change on the other, such as a new or renamed field, a new endpoint, or a new notification type or `payload` key, do both. Backend and frontend usually ship as separate `[BE]`/`[FE]` tasks, so if the other side is out of scope, state exactly what it needs to change.
+- **Cross-side changes.** If a change on one side requires a change on the other, such as a new or renamed field, a new endpoint, or a new notification type or `payload` key, do both. Ship both sides in one `[BE/FE]` PR. Only if the task explicitly limits the work to one side, state exactly what the other side needs to change.
 
 ## Running the stack
 
@@ -188,6 +188,7 @@ npm run typecheck
 ## Repository conventions
 
 - LF line endings everywhere. Indent is 2 spaces, or 4 for Python (`.editorconfig`). Python line length is 100.
-- PR title: the Jira task with its key, for example `SCRUM-<n> [BE] ...` or `SCRUM-<n> [FE] ...`. One PR per task, filled in from `.github/pull_request_template.md`.
-- In the PR description you write, refer to the Jira task as its key in square brackets, for example `[SCRUM-172]`, not a pasted URL. After the PR is created, the Jira integration edits the description and turns `[SCRUM-172]` into a link. A Jira link in an existing PR description is therefore expected, not a violation: leave it as is.
+- PR title: a side tag (`[BE]`, `[FE]`, `[BE/FE]`, `[BE/Infra]`) and a short English summary, for example `[BE/FE] Delete a rejected organization`. Only if the work comes from a Jira task, put its key first: `SCRUM-<n> [FE] ...`. Much of the work has no Jira task: then do not ask for a key and do not invent one.
+- Fill in the PR description from `.github/pull_request_template.md`. Without a Jira task, say so in «Задача».
+- If there is a Jira task, refer to it in the PR description you write as its key in square brackets, for example `[SCRUM-172]`, not a pasted URL. After the PR is created, the Jira integration edits the description and turns `[SCRUM-172]` into a link. A Jira link in an existing PR description is therefore expected, not a violation: leave it as is.
 - Dependency manifests and lock files are committed together: `pyproject.toml` with `uv.lock`, and `package.json` with `package-lock.json`. Never edit lock files by hand.
