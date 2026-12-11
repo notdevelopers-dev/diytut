@@ -58,9 +58,22 @@ async def _today(db_session: AsyncSession) -> date:
     return await db_session.scalar(select(cast(func.timezone(STATS_TIMEZONE, func.now()), Date)))
 
 
+# Межі дат періоду: арифметика з крайніми датами (date_to + 1 день, date_to - 29 днів)
+# виходила б за межі datetime.date і падала з 500
+MIN_STATS_DATE = date(2000, 1, 1)
+MAX_STATS_DATE = date(2099, 12, 31)
+
+
+def _check_stats_date(field: str, value: date | None) -> None:
+    if value is not None and not MIN_STATS_DATE <= value <= MAX_STATS_DATE:
+        raise errors.date_out_of_range(field, MIN_STATS_DATE.year, MAX_STATS_DATE.year)
+
+
 async def _resolve_period(
     db_session: AsyncSession, date_from: date | None, date_to: date | None
 ) -> tuple[date, date]:
+    _check_stats_date("date_from", date_from)
+    _check_stats_date("date_to", date_to)
     if date_to is None:
         date_to = await _today(db_session)
     if date_from is None:

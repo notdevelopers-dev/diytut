@@ -52,6 +52,11 @@ interface ProjectCardProps {
   joinStatus?: ProjectJoinRequestStatus | null
   isJoinStatusLoading?: boolean
   /**
+   * Користувач розглядає заявки організації проєкту: заявок на нього не подає (бекенд:
+   * organizer_cannot_apply), тож замість «Приєднатись» — позначка «Ви організатор»
+   */
+  isOrganizer?: boolean
+  /**
    * Своя дія замість «Приєднатися»: у кабінеті організації організатор не подає
    * заявок на свій проєкт, а переходить до них («Заявки», SCRUM-164)
    */
@@ -71,6 +76,7 @@ export const ProjectCard = ({
   onCategoryClick,
   joinStatus,
   isJoinStatusLoading,
+  isOrganizer = false,
   action,
   statusLabel,
 }: ProjectCardProps) => {
@@ -199,14 +205,22 @@ export const ProjectCard = ({
         </p>
       </div>
 
-      {action ?? (
-        <ProjectJoinAction
-          projectId={project.id}
-          projectTitle={project.title}
-          status={joinStatus}
-          isLoading={isJoinStatusLoading}
-        />
-      )}
+      {action ??
+        (isOrganizer ? (
+          <p
+            data-testid="project-card-organizer"
+            className="mx-auto rounded-[5px] bg-[#B5F291] px-4 py-1 text-xs text-black"
+          >
+            Ви організатор
+          </p>
+        ) : (
+          <ProjectJoinAction
+            projectId={project.id}
+            projectTitle={project.title}
+            status={joinStatus}
+            isLoading={isJoinStatusLoading}
+          />
+        ))}
     </article>
   )
 }

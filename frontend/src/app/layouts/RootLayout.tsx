@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { SiteFooter } from '@/app/layouts/SiteFooter'
-import { Menu, X } from 'lucide-react'
+import { Menu, RotateCw, X } from 'lucide-react'
 import clockIcon from '@/assets/icons/clock.svg'
 import addOrganizationIcon from '@/assets/icons/menu/add-organization.svg'
 import logoutIcon from '@/assets/icons/menu/logout.svg'
@@ -176,7 +176,16 @@ const HEADER_LAYOUT = {
 } as const
 
 export const RootLayout = () => {
-  const { isAuthenticated, isProfileComplete, user, logout } = useAuth()
+  const {
+    isAuthenticated,
+    isProfileComplete,
+    isLoading: isAuthLoading,
+    isUnknown: isAuthUnknown,
+    isFetching: isAuthFetching,
+    user,
+    logout,
+    refresh: refreshAuth,
+  } = useAuth()
   // Увійшов через Google, але анкету ще не заповнив: профіль, меню й сповіщення
   // йому ще недоступні, тож у шапці лише кнопка завершення реєстрації
   const isRegistered = isAuthenticated && isProfileComplete
@@ -342,7 +351,23 @@ export const RootLayout = () => {
               >
                 Завершити реєстрацію
               </Link>
-            ) : (
+            ) : isAuthUnknown ? (
+              // /auth/me не відповів (429, 5xx, мережа): сесія, можливо, дійсна, тож не
+              // «Увійти», а повтор перевірки
+              <button
+                type="button"
+                onClick={() => void refreshAuth()}
+                disabled={isAuthFetching}
+                title="Не вдалося перевірити вхід. Спробувати ще"
+                aria-label="Не вдалося перевірити вхід. Спробувати ще"
+                className={`${actionButtonClass.secondary} disabled:cursor-wait disabled:opacity-60`}
+              >
+                <RotateCw aria-hidden="true" className="size-4" />
+                {isAuthFetching ? 'Завантаження…' : 'Спробувати ще'}
+              </button>
+            ) : isAuthLoading ? null : (
+              // «Увійти» — лише коли /auth/me відповів 401; поки чекаємо, кнопки немає,
+              // інакше вона мигне й зміниться на аватар
               <Link to="/login" className={actionButtonClass.primary}>
                 Увійти
               </Link>

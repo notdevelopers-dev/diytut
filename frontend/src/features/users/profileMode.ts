@@ -1,8 +1,9 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { logoutRequest } from '@/features/auth/api'
 import { useAuth } from '@/features/auth/hooks'
 import { useMyOrganizations } from '@/features/organizations/hooks'
+import { hasOrgPermission } from '@/types/organization'
 import type { OrganizationMembership } from '@/types/organization'
 
 /**
@@ -141,18 +142,61 @@ export const useActiveOrganization = (): {
 }
 
 /**
+ * Робить активною організацію organizationId, якщо користувач у ній. Повертає true, поки
+ * перемикання ще не відбулося: до того активною лишається інша організація, і сторінці
+ * не варто вантажити її дані. Перемикає один раз на кожен organizationId: якщо потім
+ * користувач обере іншу організацію, сторінка не повертатиме цю й не чекатиме на неї.
+ */
+export const useActivateOrganization = (
+  organizationId: number | null | undefined,
+): boolean => {
+  const { organizations } = useActiveOrganization()
+  const storedId = useSyncExternalStore(
+    subscribe,
+    getActiveOrganizationId,
+    getActiveOrganizationId,
+  )
+  const isMember =
+    Boolean(organizationId) &&
+    organizations.some((org) => org.id === organizationId)
+  useEffect(() => {
+    if (isMember && organizationId && organizationId !== activeOrganizationId) {
+      setActiveOrganization(organizationId)
+    }
+  }, [isMember, organizationId])
+  // Для якої організації перемикання вже відбулося: запам'ятовуємо під час рендеру (так
+  // React дозволяє зберігати стан із попереднього рендеру), щоб пізніший вибір іншої
+  // організації не лишив сторінку чекати на цю
+  const [activatedId, setActivatedId] = useState<number | null>(null)
+  if (isMember && organizationId === storedId && activatedId !== storedId) {
+    setActivatedId(storedId)
+  }
+  return (
+    isMember && organizationId !== storedId && organizationId !== activatedId
+  )
+}
+
+/**
  * Посилання зі сповіщень (notifications/paths.ts) називають організацію
  * (?organization_id=…): якщо користувач у ній, робимо її активною, щоб сторінка
- * показала саме її.
+ * показала саме її. Повертає true, поки перемикання ще не відбулося.
  */
-export const useOrganizationFromUrl = () => {
+export const useOrganizationFromUrl = (): boolean => {
   const [searchParams] = useSearchParams()
+  return useActivateOrganization(Number(searchParams.get('organization_id')))
+}
+
+/**
+ * Організації, у яких користувач розглядає заявки (review_requests): на їхні проєкти він
+ * заявок не подає (бекенд: organizer_cannot_apply), тож картки не пропонують «Приєднатись».
+ * Членства — з того самого запиту, що й вибір активної організації, тож окремого запиту
+ * немає, а користувач без організації його не робить зовсім.
+ */
+export const useReviewerOrganizationIds = (): ReadonlySet<number> => {
   const { organizations } = useActiveOrganization()
-  const requestedId = Number(searchParams.get('organization_id'))
-  const isMember = organizations.some((org) => org.id === requestedId)
-  useEffect(() => {
-    if (isMember && requestedId !== activeOrganizationId) {
-      setActiveOrganization(requestedId)
-    }
-  }, [isMember, requestedId])
+  return new Set(
+    organizations
+      .filter((org) => hasOrgPermission(org, 'review_requests'))
+      .map((org) => org.id),
+  )
 }

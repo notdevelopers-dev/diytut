@@ -16,6 +16,10 @@ export interface OrganizationListItem {
 /** GET /api/organizations/:id (app.schemas.organizations.OrganizationDetailRead) */
 export interface OrganizationDetail extends OrganizationListItem {
   edrpou: string | null
+  /** Сайт організації (абсолютна адреса http(s)); null — не вказано */
+  website: string | null
+  /** Соцмережі (до 5 посилань http(s)) у порядку, в якому їх ввели */
+  social_links: string[]
   /** Є на сторінці організації, але не в каталозі: там аватарки не показуються */
   avatar: OrgAvatar
   /** Опубліковані проєкти організації */

@@ -418,6 +418,32 @@ def test_deleted_role_members_get_base_role(client: TestClient, db, org) -> None
     assert role_id not in ids
 
 
+def test_deleting_role_cannot_grant_base_role_permissions_one_lacks(
+    client: TestClient, db, org, make_user
+) -> None:
+    # Власник розширив базову роль: її учасники отримали б manage_projects
+    base_role_id = system_role_id(db, org["id"], OrgMemberRoleEnum.member)
+    sign_in(client, org["owner"])
+    widened = client.patch(
+        role_url(org["id"], base_role_id), json={"permissions": ["manage_projects"]}
+    )
+    assert widened.status_code == 200
+    manager_id = add_user_with_role(client, db, org, make_user, ["assign_roles", "review_requests"])
+    own_role_id = role_of(db, org["id"], manager_id).id
+    sign_in(client, manager_id)
+    unused = client.post(
+        roles_url(org["id"]), json={"name": "Без учасників", "permissions": ["review_requests"]}
+    )
+
+    response = client.delete(role_url(org["id"], own_role_id))
+
+    assert response.status_code == 403
+    assert response.json()["detail"][0]["type"] == "role_above_actor"
+    assert role_of(db, org["id"], manager_id).id == own_role_id
+    # Роль без учасників нікому прав не додає, тож її видалити можна
+    assert client.delete(role_url(org["id"], unused.json()["id"])).status_code == 204
+
+
 @pytest.mark.parametrize("key", list(OrgMemberRoleEnum))
 def test_built_in_roles_cannot_be_deleted(
     client: TestClient, db, org, key: OrgMemberRoleEnum

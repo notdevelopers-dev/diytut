@@ -371,6 +371,10 @@ async def _notify_organizers(
         permitted_member_ids(project.organization_id, OrgPermissionEnum.review_requests)
     )
     for organizer_id in organizer_ids:
+        # Автор заявки міг отримати право розглядати заявки вже після подання: про власну
+        # заявку він знає й так
+        if organizer_id == join_request.user_id:
+            continue
         create_notification(
             db_session,
             organizer_id,

@@ -54,6 +54,65 @@ def test_login_redirects_to_google(client: TestClient, monkeypatch: pytest.Monke
     assert "oauth_state" in response.cookies
 
 
+@pytest.fixture
+def google_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Адреса авторизації Google без звернення по метадані."""
+    monkeypatch.setitem(
+        auth.oauth.google.server_metadata,
+        "authorization_endpoint",
+        "https://accounts.google.com/o/oauth2/v2/auth",
+    )
+    monkeypatch.setitem(auth.oauth.google.server_metadata, "_loaded_at", 0)
+
+
+@pytest.mark.usefixtures("google_metadata", "existing_user")
+def test_existing_user_returns_to_next_page(client: TestClient, google_returns) -> None:
+    google_returns(GOOGLE_CLAIMS)
+    client.get("/api/auth/google/login", params={"next": "/projects/5?tab=requests"})
+
+    response = client.get("/api/auth/google/callback?code=abc&state=xyz")
+
+    assert response.headers["location"] == "/projects/5?tab=requests"
+    # Шлях використовується один раз: наступний вхід без next веде на головну
+    client.get("/api/auth/google/login")
+    response = client.get("/api/auth/google/callback?code=abc&state=xyz")
+    assert response.headers["location"] == auth_router.AFTER_LOGIN_URL
+
+
+@pytest.mark.usefixtures("google_metadata")
+def test_new_user_goes_to_registration_despite_next(client: TestClient, google_returns) -> None:
+    google_returns(GOOGLE_CLAIMS)
+    client.get("/api/auth/google/login", params={"next": "/projects/5"})
+
+    response = client.get("/api/auth/google/callback?code=abc&state=xyz")
+
+    assert response.headers["location"] == auth_router.REGISTRATION_URL
+
+
+@pytest.mark.usefixtures("google_metadata", "existing_user")
+@pytest.mark.parametrize(
+    "next_path",
+    [
+        "https://evil.example.com/",
+        "//evil.example.com/",
+        "/\\evil.example.com/",
+        "projects/5",
+        "/api/auth/logout",
+        "/login?next=/login",
+        "/register/complete",
+        "/projects/\n5",
+        "/" + "a" * 2000,
+    ],
+)
+def test_unsafe_next_is_ignored(client: TestClient, google_returns, next_path: str) -> None:
+    google_returns(GOOGLE_CLAIMS)
+    assert client.get("/api/auth/google/login", params={"next": next_path}).status_code == 302
+
+    response = client.get("/api/auth/google/callback?code=abc&state=xyz")
+
+    assert response.headers["location"] == auth_router.AFTER_LOGIN_URL
+
+
 def test_callback_rejects_unknown_state(client: TestClient) -> None:
     response = client.get("/api/auth/google/callback?code=abc&state=forged")
 

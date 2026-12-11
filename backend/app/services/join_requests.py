@@ -36,9 +36,11 @@ from app.services.organization_invitations import (
 )
 from app.services.organization_roles import get_assignable_role
 from app.services.organizations import (
+    ensure_organization_limit,
     get_approved_organization,
     get_system_role,
     get_user_membership,
+    lock_user,
     permitted_member_ids,
     require_permission,
 )
@@ -104,6 +106,9 @@ async def create_join_request(
     # Організація вже кличе користувача: досить прийняти запрошення
     if await has_pending_invitation(db_session, user_id, organization.id):
         raise errors.invitation_pending()
+    # Без блокування: заявку, яку не вийде прийняти, краще не подавати, а остаточно ліміт
+    # перевіряє прийняття (волонтер міг тим часом вступити деінде)
+    await ensure_organization_limit(db_session, user_id)
 
     join_request = JoinRequest(
         user_id=user_id,
@@ -298,6 +303,12 @@ async def _accept_into_organization(
     )
     if membership_here is not None:
         raise errors.applicant_already_member()
+    # Організацію вже заблоковано, тепер волонтера: паралельні вступи до різних організацій
+    # (прийняті заявки, запрошення) рахують його членства по черзі
+    await lock_user(db_session, join_request.user_id)
+    await ensure_organization_limit(
+        db_session, join_request.user_id, errors.applicant_too_many_organizations
+    )
 
     organization_id = join_request.organization_id
     role = await get_system_role(db_session, organization_id, OrgMemberRoleEnum.member)
@@ -387,6 +398,10 @@ async def review_join_request(
         raise errors.join_request_cancelled()
     if join_request.status != JoinRequestStatusEnum.pending:
         raise errors.join_request_already_reviewed()
+    # Заборону подавати заявку тим, хто їх розглядає, перевіряє лише подання: учасник, який
+    # отримав право review_requests уже після подання, не вирішує долю власної заявки
+    if join_request.user_id == user_id:
+        raise errors.cannot_review_own_request()
 
     if project is not None:
         if data.role_id is not None:

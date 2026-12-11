@@ -11,6 +11,7 @@ import {
   useMyOrganizations,
   useOrganization,
 } from '@/features/organizations/hooks'
+import { canManageProjects } from '@/features/organizations/utils'
 import { ProjectCover } from '@/features/projects/components/ProjectCover'
 import { ProjectJoinAction } from '@/features/projects/components/ProjectJoinAction'
 import { ProjectReviews } from '@/features/projects/components/ProjectReviews'
@@ -27,6 +28,7 @@ import {
   projectsCatalogUrl,
 } from '@/features/projects/utils'
 import { getErrorStatus } from '@/lib/errors'
+import { KYIV_TIME_ZONE } from '@/lib/kyiv-time'
 import { hasOrgPermission } from '@/types/organization'
 import type { ProjectStatus } from '@/types/project'
 
@@ -40,6 +42,20 @@ const STATUS_NOTES: Partial<Record<ProjectStatus, string>> = {
 }
 
 const boxClass = 'rounded-[5px] border border-[#DCECFF]'
+
+/** Дата скасування за київським часом: «5 грудня 2026 р.» */
+const cancelledDateFormat = new Intl.DateTimeFormat('uk-UA', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: KYIV_TIME_ZONE,
+})
+
+const formatCancelledDate = (iso: string | null) => {
+  if (!iso) return null
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? null : cancelledDateFormat.format(date)
+}
 
 /** Сторінка проєкту /projects/:id за макетом Figma «Project public page» (SCRUM-147). */
 export const ProjectViewPage = () => {
@@ -134,11 +150,17 @@ export const ProjectViewPage = () => {
   const showDetails = !project.details_hidden
   // Хто розглядає заявки, той не подає їх сам (бекенд: organizer_cannot_apply)
   const isOrganizer = hasOrgPermission(membership, 'review_requests')
+  // Чернетку змінює той, хто веде проєкти (manage_projects), а не той, хто розглядає заявки
+  const canEditDraft = canManageProjects(membership)
   // Участь і години: з правом нараховувати години або залишати відгуки про волонтерів
   const canOpenAttendances =
     hasOrgPermission(membership, 'credit_hours') ||
     hasOrgPermission(membership, 'leave_reviews')
   const statusNote = STATUS_NOTES[project.status]
+  const cancelledDate =
+    project.status === 'cancelled'
+      ? formatCancelledDate(project.cancelled_at)
+      : null
   const isJoinLoading =
     isAuthLoading ||
     (canHaveRequests && (isMembershipsLoading || joinStatuses.isLoading))
@@ -191,6 +213,15 @@ export const ProjectViewPage = () => {
           className="rounded-[5px] border border-main bg-[#DCECFF] px-3 py-2 text-center text-sm text-black"
         >
           {statusNote}
+          {cancelledDate && ` ${cancelledDate}`}
+          {project.status === 'cancelled' && project.cancel_reason && (
+            <span
+              data-testid="project-cancel-reason"
+              className="mt-1 block break-words whitespace-pre-line"
+            >
+              Причина: {project.cancel_reason}
+            </span>
+          )}
           {project.status === 'hidden' && project.hidden_reason && (
             <span
               data-testid="project-hidden-reason"
@@ -200,19 +231,17 @@ export const ProjectViewPage = () => {
             </span>
           )}
           {/* Організатор переходить зі сторінки чернетки до її редагування (SCRUM-160) */}
-          {project.status === 'draft' &&
-            isOrganizer &&
-            membership?.status !== 'blocked' && (
-              <>
-                {' · '}
-                <Link
-                  to={`/organization/projects/${project.id}/edit`}
-                  className="font-medium text-main no-underline hover:underline"
-                >
-                  Редагувати
-                </Link>
-              </>
-            )}
+          {project.status === 'draft' && canEditDraft && (
+            <>
+              {' · '}
+              <Link
+                to={`/organization/projects/${project.id}/edit`}
+                className="font-medium text-main no-underline hover:underline"
+              >
+                Редагувати
+              </Link>
+            </>
+          )}
           {/* Після події організатор підтверджує участь і години (SCRUM-162) */}
           {project.status === 'completed' &&
             canOpenAttendances &&

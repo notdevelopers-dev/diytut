@@ -502,6 +502,21 @@ def test_cancel_request(client, db, setup, status) -> None:
     assert notification.type is NotificationTypeEnum.join_request_cancelled
 
 
+def test_organizer_is_not_notified_about_own_cancelled_request(
+    client, db, make_user, setup
+) -> None:
+    # Подав заявку ще звичайним учасником, а право розглядати заявки отримав пізніше
+    organizer = make_user()
+    add_member(db, setup["org"], organizer, OrgMemberRoleEnum.admin)
+    add_request(db, setup["org"], setup["project"], organizer)
+    sign_in(client, organizer)
+
+    assert client.delete(my_request_url(setup["project"])).status_code == 200
+    assert get_notifications(db, organizer) == []
+    [notification] = get_notifications(db, setup["owner"])
+    assert notification.type is NotificationTypeEnum.join_request_cancelled
+
+
 def test_cancel_without_active_request(client, db, setup) -> None:
     add_request(
         db, setup["org"], setup["project"], setup["volunteer"],

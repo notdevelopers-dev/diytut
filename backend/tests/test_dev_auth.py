@@ -64,6 +64,30 @@ def test_google_login_redirects_to_dev_page(client: TestClient) -> None:
 
 
 @pytest.mark.usefixtures("dev_login")
+def test_dev_login_keeps_next_page(client: TestClient, existing_user: int) -> None:
+    response = client.get("/api/auth/google/login", params={"next": "/projects/5?tab=a&b=1"})
+    assert response.headers["location"] == (
+        auth_router.DEV_LOGIN_URL + "?next=%2Fprojects%2F5%3Ftab%3Da%26b%3D1"
+    )
+
+    page = client.get(response.headers["location"])
+    assert '<input type="hidden" name="next" value="/projects/5?tab=a&amp;b=1">' in page.text
+
+    signed_in = dev_sign_in(client, email="taras@example.com", next="/projects/5?tab=a&b=1")
+    assert signed_in.headers["location"] == "/projects/5?tab=a&b=1"
+
+
+@pytest.mark.usefixtures("dev_login")
+def test_dev_login_ignores_foreign_next(client: TestClient, existing_user: int) -> None:
+    response = client.get("/api/auth/google/login", params={"next": "//evil.example.com"})
+    assert response.headers["location"] == auth_router.DEV_LOGIN_URL
+    assert 'name="next"' not in client.get("/api/auth/dev/login?next=//evil.example.com").text
+
+    signed_in = dev_sign_in(client, email="taras@example.com", next="https://evil.example.com")
+    assert signed_in.headers["location"] == auth_router.AFTER_LOGIN_URL
+
+
+@pytest.mark.usefixtures("dev_login")
 def test_dev_page_lists_existing_users(client: TestClient, existing_user: int) -> None:
     response = client.get("/api/auth/dev/login")
 

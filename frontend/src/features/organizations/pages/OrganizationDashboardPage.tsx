@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import circlePlusIcon from '@/assets/icons/organization/circle-plus.svg'
-import { RetryNotice } from '@/components/feedback'
+import { RetryNotice, useToast } from '@/components/feedback'
 import { useCities } from '@/features/cities/hooks'
 import { MembersSection } from '@/features/organizations/components/dashboard/MembersSection'
 import { RequestsSection } from '@/features/organizations/components/dashboard/RequestsSection'
@@ -21,17 +21,20 @@ import {
   ProjectCardSkeleton,
 } from '@/features/projects/components/ProjectCard'
 import {
+  canCancelProjects,
   canEditOrganization,
   REVIEW_TERM,
   SUPPORT_EMAIL,
 } from '@/features/organizations/utils'
-import { useCategories } from '@/features/projects/hooks'
+import { CancelProjectDialog } from '@/features/projects/components/CancelProjectDialog'
+import { useCancelProject, useCategories } from '@/features/projects/hooks'
 import { hasOrgPermission } from '@/types/organization'
 import {
   useActiveOrganization,
   useOrganizationFromUrl,
 } from '@/features/users/profileMode'
 import { useDebounce } from '@/hooks/useDebounce'
+import { getApiErrorMessage } from '@/lib/errors'
 import type { Project, ProjectStatus } from '@/types/project'
 
 export type DashboardTab = 'projects' | 'members' | 'requests'
@@ -95,8 +98,17 @@ export const OrganizationDashboardPage = () => {
     STATUS_FILTERS.find((item) => item.value === statusParam)?.value ?? null
 
   // Активна організація (SCRUM-158); посилання сповіщення може назвати іншу
-  useOrganizationFromUrl()
-  const { organization: membership } = useActiveOrganization()
+  const isSwitchingOrganization = useOrganizationFromUrl()
+  const {
+    organization: activeOrganization,
+    isLoading: isOrganizationsLoading,
+  } = useActiveOrganization()
+  // Поки список організацій вантажиться, активною вважається організація за замовчуванням
+  // з /auth/me, а посилання сповіщення ще перемикає організацію: доти обрана невідома, і
+  // кабінет нічого не вантажить і не показує, щоб не блимнути даними іншої організації
+  const isOrganizationResolved =
+    !isOrganizationsLoading && !isSwitchingOrganization
+  const membership = isOrganizationResolved ? activeOrganization : null
   const orgId = membership?.id
   const {
     data: myOrg,
@@ -128,7 +140,8 @@ export const OrganizationDashboardPage = () => {
   // теж може розглядати заявки чи вести проєкти (SCRUM-165)
   const canReview = hasOrgPermission(membership, 'review_requests')
   const canManageProjects = hasOrgPermission(membership, 'manage_projects')
-  const canCancelProjects = hasOrgPermission(membership, 'cancel_projects')
+  // Скасування — окреме право: роль може скасовувати проєкти, не змінюючи їх (SCRUM-161)
+  const canCancel = canCancelProjects(membership)
   // Лише для бейджа «Вхідних запитів» на вкладці учасників; вкладка запитів вантажить
   // свої сторінки сама (той самий ключ за замовчуванням — без повторного запиту)
   const { data: requestsPage } = useIncomingJoinRequests(
@@ -157,6 +170,27 @@ export const OrganizationDashboardPage = () => {
   }
 
   const canEditProjects = canManageProjects && status !== 'blocked'
+  // Проєкт, для якого відкрито вікно скасування: одне на сторінку, а не в кожній картці
+  const [cancelTarget, setCancelTarget] = useState<Project | null>(null)
+  const [cancelError, setCancelError] = useState<string | null>(null)
+  const cancelMutation = useCancelProject(cancelTarget?.id ?? 0)
+  const { showToast } = useToast()
+  const cancelProject = (reason: string) => {
+    setCancelError(null)
+    cancelMutation.mutate(reason, {
+      onSuccess: () => {
+        setCancelTarget(null)
+        showToast('Проєкт скасовано')
+      },
+      onError: (error: unknown) =>
+        setCancelError(
+          getApiErrorMessage(
+            error,
+            'Не вдалося скасувати проєкт. Спробуйте ще раз',
+          ),
+        ),
+    })
+  }
   // Момент відкриття кабінету: з ним порівнюється початок проєкту (чи ще можна змінити)
   const [now] = useState(() => Date.now())
   // Сторінка участі — для тих, хто нараховує години або залишає відгуки про волонтерів
@@ -206,11 +240,14 @@ export const OrganizationDashboardPage = () => {
     }
     if (project.status === 'published') {
       // Організатор не подає заявок на свій проєкт, а розглядає їх. Змінити проєкт можна до
-      // його початку, а скасувати — поки подія не завершилася (SCRUM-161)
+      // його початку (manage_projects), а скасувати — поки подія не завершилася, з правом
+      // cancel_projects (SCRUM-161)
       const isStarted =
         project.starts_at !== null && Date.parse(project.starts_at) <= now
-      const canEdit = canEditProjects && (!isStarted || canCancelProjects)
-      if (!canReview && !canEdit) return <span />
+      const canEdit = canEditProjects && !isStarted
+      // Хто змінює проєкт, скасовує його й з форми редагування; решта — прямо з картки
+      const canCancelHere = canCancel && !canEdit
+      if (!canReview && !canEdit && !canCancelHere) return <span />
       return (
         <div className="flex gap-2">
           {canReview && (
@@ -227,8 +264,23 @@ export const OrganizationDashboardPage = () => {
               data-testid="edit-project-link"
               className="flex h-7 flex-1 items-center justify-center rounded-[5px] border border-main bg-white text-sm text-black no-underline hover:brightness-95"
             >
-              {isStarted ? 'Скасувати' : 'Редагувати'}
+              Редагувати
             </Link>
+          )}
+          {canCancelHere && (
+            <button
+              type="button"
+              data-testid="dashboard-cancel-project"
+              aria-label={`Скасувати проєкт: ${project.title}`}
+              onClick={() => {
+                cancelMutation.reset()
+                setCancelError(null)
+                setCancelTarget(project)
+              }}
+              className="flex h-7 flex-1 cursor-pointer items-center justify-center rounded-[5px] border border-danger bg-white text-sm text-danger-strong hover:bg-danger-bg"
+            >
+              Скасувати
+            </button>
           )}
         </div>
       )
@@ -240,7 +292,13 @@ export const OrganizationDashboardPage = () => {
 
   return (
     <div className="flex flex-col">
-      {tab === 'members' && (
+      {!isOrganizationResolved && tab !== 'projects' && (
+        <p aria-busy="true" className="py-8 text-center text-sm text-muted">
+          Завантаження…
+        </p>
+      )}
+
+      {isOrganizationResolved && tab === 'members' && (
         <MembersSection
           organizationId={orgId}
           canReview={canReview}
@@ -248,7 +306,7 @@ export const OrganizationDashboardPage = () => {
         />
       )}
 
-      {tab === 'requests' && (
+      {isOrganizationResolved && tab === 'requests' && (
         <RequestsSection organizationId={orgId} canReview={canReview} />
       )}
 
@@ -447,6 +505,15 @@ export const OrganizationDashboardPage = () => {
             )}
           </div>
         </section>
+      )}
+
+      {cancelTarget && (
+        <CancelProjectDialog
+          isPending={cancelMutation.isPending}
+          error={cancelError}
+          onConfirm={cancelProject}
+          onClose={() => setCancelTarget(null)}
+        />
       )}
     </div>
   )

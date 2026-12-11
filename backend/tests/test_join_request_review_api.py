@@ -297,6 +297,22 @@ def test_applicant_cannot_review_own_request(client, db, pending) -> None:
     assert get_membership(db, pending["volunteer"], pending["org"]) is None
 
 
+def test_organizer_cannot_review_own_project_request(client, db, make_org, make_user) -> None:
+    # Подав заявку ще звичайним учасником, а право розглядати заявки отримав пізніше
+    org_id, _ = make_org()
+    organizer = make_user()
+    add_member(db, org_id, organizer, OrgMemberRoleEnum.admin)
+    _, request_id = make_project_request(db, org_id, organizer)
+    sign_in(client, organizer)
+
+    for decision in ({"status": "accepted"}, {"status": "rejected", "ignore": True}):
+        response = client.patch(review_url(request_id), json=decision)
+
+        assert response.status_code == 403
+        assert error_type(response) == "cannot_review_own_request"
+    assert get_request(db, request_id).status == JoinRequestStatusEnum.pending
+
+
 def test_member_cannot_review(client, db, make_user, pending) -> None:
     member_id = make_user()
     add_member(db, pending["org"], member_id, OrgMemberRoleEnum.member)

@@ -95,6 +95,18 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
   ),
   organization_draft_not_found:
     'Чернетку не знайдено: можливо, її вже подали на перевірку чи видалили',
+  too_many_organizations: withNumber(
+    'limit',
+    (n) =>
+      `Можна бути учасником щонайбільше ${n} ${plural(n, ['організації', 'організацій', 'організацій'])}. Щоб приєднатися до нової чи створити її, вийдіть з однієї з наявних`,
+    'Ви вже досягли ліміту організацій. Щоб приєднатися до нової чи створити її, вийдіть з однієї з наявних',
+  ),
+  too_many_pending_organizations: withNumber(
+    'limit',
+    (n) =>
+      `На перевірці вже ${n} ${plural(n, ['ваша організація', 'ваші організації', 'ваших організацій'])}. Подати нову можна буде, щойно адміністратор розгляне одну з них`,
+    'Ваші організації ще на перевірці. Подати нову можна буде, щойно адміністратор розгляне одну з них',
+  ),
   edrpou_taken: 'Організацію з таким кодом ЄДРПОУ вже зареєстровано',
   invalid_email: 'Введіть адресу у форматі name@example.com',
   invalid_edrpou: withNumber(
@@ -173,6 +185,13 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
   ),
   ends_before_start: 'Завершення має бути пізніше за початок',
   starts_in_past: 'Початок має бути в майбутньому',
+  date_out_of_range: (ctx) => {
+    const minYear = ctxNumber(ctx, 'min_year')
+    const maxYear = ctxNumber(ctx, 'max_year')
+    return minYear !== null && maxYear !== null
+      ? `Дата має бути між ${minYear} і ${maxYear} роком`
+      : 'Дата поза допустимими межами'
+  },
   location_required: 'Для офлайн-проєкту вкажіть місто й адресу',
   too_many_categories: withNumber(
     'max_count',
@@ -224,6 +243,7 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
     'Розглядати запити можуть лише учасники організації з таким правом',
   join_request_already_reviewed: 'Запит уже розглянуто. Оновіть сторінку',
   join_request_cancelled: 'Волонтер уже скасував цей запит',
+  cannot_review_own_request: 'Не можна розглянути власний запит',
 
   // Запити на участь у проєкті
   project_already_started: 'Проєкт уже розпочався',
@@ -245,6 +265,12 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
   applicant_level_too_low:
     'Рівень досвіду волонтера нижчий, ніж вимагає проєкт',
   applicant_already_member: 'Волонтер уже є учасником організації',
+  applicant_too_many_organizations: withNumber(
+    'limit',
+    (n) =>
+      `Волонтер уже учасник ${n} ${plural(n, ['організації', 'організацій', 'організацій'])}, це ліміт. Прийняти запит можна буде, коли він вийде з однієї з них, а відхилити — й зараз`,
+    'Волонтер уже досяг ліміту організацій: прийняти запит не можна, а відхилити — можна',
+  ),
 
   // Підтвердження участі
   not_attendance_manager:
@@ -258,6 +284,8 @@ export const API_ERROR_MESSAGES: Partial<Record<ApiErrorCode, ErrorText>> = {
     'Серед обраних є волонтери без схваленого запиту на цей проєкт',
   attendance_already_confirmed:
     'Участь частини волонтерів уже підтверджено. Оновіть сторінку',
+  attendance_about_self:
+    'Свої години не можна підтвердити чи змінити: це робить інший організатор',
 
   // Ролі й склад організації
   not_role_manager: 'Керувати ролями можуть лише учасники з таким правом',

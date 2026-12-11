@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Check, Pencil, X } from 'lucide-react'
 import { RetryNotice } from '@/components/feedback'
 import {
@@ -20,6 +20,7 @@ import { useCities } from '@/features/cities/hooks'
 import { OrgProjectHeader } from '@/features/organizations/components/OrgProjectHeader'
 import { VolunteerFeedbackForm } from '@/features/organizations/components/VolunteerFeedbackForm'
 import { useMyOrganizations } from '@/features/organizations/hooks'
+import { organizationDashboardPath } from '@/features/organizations/utils'
 import { PartialAttendanceError } from '@/features/projects/api'
 import {
   useConfirmAttendances,
@@ -27,6 +28,7 @@ import {
   useProjectAttendances,
   useUpdateAttendance,
 } from '@/features/projects/hooks'
+import { useActivateOrganization } from '@/features/users/profileMode'
 import { getApiErrorMessage, getErrorStatus } from '@/lib/errors'
 import { hasOrgPermission } from '@/types/organization'
 import type { ProjectParticipantAttendance } from '@/types/project'
@@ -76,6 +78,9 @@ const hoursWord = (n: number) => {
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'години'
   return 'годин'
 }
+
+/** Замість кнопок у рядку самого організатора: свої години не підтверджують і не змінюють */
+const SELF_NOTE = 'Ваші години підтверджує інший організатор'
 
 const PRESENCE_OPTIONS = [
   { value: true, label: 'Прийшов', Icon: Check },
@@ -180,9 +185,13 @@ const VolunteerInfo = ({
  * Після нарахування годин тут же залишають відгук про волонтера (SCRUM-163): сюди веде
  * сповіщення volunteer_review_available. Учасник лише з правом leave_reviews бачить список
  * і форму відгуку, але не кнопки підтвердження.
+ *
+ * Організатор, який сам був учасником, своїх годин не підтверджує й не змінює (бекенд:
+ * attendance_about_self): його рядок лише для перегляду, і в пакет він не потрапляє.
  */
 export const ProjectAttendancesPage = () => {
   const projectId = Number(useParams().id) || 0
+  const [searchParams] = useSearchParams()
   const { cities } = useCities()
   const cityNames = useMemo(
     () => new Map(cities.map((c) => [c.id, c.name])),
@@ -195,7 +204,15 @@ export const ProjectAttendancesPage = () => {
     error: projectError,
   } = useProject(projectId)
   const isFinished = project?.status === 'completed'
+  // Сторінка — частина кабінету організації проєкту: робимо її активною (шапка, ланцюжок).
+  // Поки проєкт вантажиться — ту, що названа в посиланні сповіщення
+  const urlOrganizationId = Number(searchParams.get('organization_id')) || 0
+  useActivateOrganization(project?.organization_id ?? urlOrganizationId)
+  const dashboardPath = organizationDashboardPath(
+    project?.organization_id ?? urlOrganizationId,
+  )
   const { isAuthenticated, user: currentUser } = useAuth()
+  const isSelf = (userId: number) => String(userId) === currentUser?.id
   const { data: memberships } = useMyOrganizations(isAuthenticated)
   const membership = memberships?.find((m) => m.id === project?.organization_id)
   // Заблокована організація бачить учасників, але бекенд не дає нічого змінювати
@@ -231,6 +248,8 @@ export const ProjectAttendancesPage = () => {
     participants.length,
   )
   const pending = participants.filter((p) => p.attendance === null)
+  // Кого можна підтвердити цим пакетом: усіх, крім себе
+  const pendingOthers = pending.filter((p) => !isSelf(p.user.id))
   const confirmed = participants.filter((p) => p.attendance !== null)
   const confirmedCount = confirmed.length
   const creditedHours = confirmed.reduce(
@@ -249,8 +268,8 @@ export const ProjectAttendancesPage = () => {
       new Map(current).set(userId, { ...decisionFor(userId), ...patch }),
     )
 
-  // Для збереження: усі показані непідтверджені (API надсилає їх частинами по 100)
-  const entries = pending.map((p) => {
+  // Для збереження: усі показані непідтверджені, крім себе (API надсилає їх частинами по 100)
+  const entries = pendingOthers.map((p) => {
     const decision = decisionFor(p.user.id)
     if (!decision.isPresent) {
       return { user_id: p.user.id, hours: '0', error: null }
@@ -352,6 +371,7 @@ export const ProjectAttendancesPage = () => {
           project={undefined}
           cityName={null}
           isLoading={false}
+          organizationId={urlOrganizationId}
         />
         <div className={`${pageContainerClass} py-5`}>
           <div className={cardClass}>
@@ -367,10 +387,7 @@ export const ProjectAttendancesPage = () => {
                   : 'Оновіть сторінку або спробуйте пізніше.'
               }
             >
-              <Link
-                to="/organization/dashboard"
-                className="text-sm text-black underline"
-              >
+              <Link to={dashboardPath} className="text-sm text-black underline">
                 До панелі організації
               </Link>
             </EmptyNote>
@@ -397,11 +414,11 @@ export const ProjectAttendancesPage = () => {
                 ? 'Підтверджувати участь і виправляти години можуть учасники з правом нараховувати години. Ви можете залишити відгуки про волонтерів, яким години вже нараховано.'
                 : null
 
-  const canConfirm = canEditAttendance && pending.length > 0
+  const canConfirm = canEditAttendance && pendingOthers.length > 0
   const confirmSummary = (
     <>
       {hasMore && 'Серед показаних: '}
-      Прийшли {presentCount} з {pending.length}
+      Прийшли {presentCount} з {pendingOthers.length}
       {!hasErrors &&
         ` · разом ${formatHours(String(totalHours))} ${hoursWord(totalHours)}`}
     </>
@@ -415,7 +432,7 @@ export const ProjectAttendancesPage = () => {
     >
       {confirm.isPending
         ? 'Збереження…'
-        : `Підтвердити участь (${pending.length})`}
+        : `Підтвердити участь (${pendingOthers.length})`}
     </button>
   )
 
@@ -423,6 +440,9 @@ export const ProjectAttendancesPage = () => {
     const { user, attendance } = participant
     const name = volunteerName(participant)
     const city = user.city_id !== null ? cityNames.get(user.city_id) : null
+
+    // Свій рядок — лише для перегляду: години підтверджує й виправляє інший організатор
+    const canEditRow = canEditAttendance && !isSelf(user.id)
 
     if (attendance === null) {
       const decision = decisionFor(user.id)
@@ -438,9 +458,9 @@ export const ProjectAttendancesPage = () => {
           <VolunteerInfo
             participant={participant}
             city={city}
-            isDimmed={canEditAttendance && !decision.isPresent}
+            isDimmed={canEditRow && !decision.isPresent}
           />
-          {canEditAttendance ? (
+          {canEditRow ? (
             <>
               <div
                 role="radiogroup"
@@ -504,6 +524,14 @@ export const ProjectAttendancesPage = () => {
               className={`${chipClass('muted')} justify-self-end sm:col-span-2`}
             >
               Очікує підтвердження
+            </span>
+          )}
+          {canEditAttendance && !canEditRow && (
+            <span
+              data-testid="attendance-self-note"
+              className="col-span-2 text-xs text-muted-strong sm:col-span-3 sm:justify-self-end"
+            >
+              {SELF_NOTE}
             </span>
           )}
         </li>
@@ -610,7 +638,15 @@ export const ProjectAttendancesPage = () => {
                   </>
                 )}
               </span>
-              {canEditAttendance && (
+              {canEditAttendance && !canEditRow && (
+                <span
+                  data-testid="attendance-self-note"
+                  className="text-xs text-muted-strong"
+                >
+                  {SELF_NOTE}
+                </span>
+              )}
+              {canEditRow && (
                 <button
                   type="button"
                   aria-label={`Виправити години: ${name}`}
@@ -940,9 +976,9 @@ export const ProjectAttendancesPage = () => {
           onConfirm={submitBatch}
           onCancel={() => setIsConfirmOpen(false)}
         >
-          Прийшли: {presentCount}, не прийшли: {pending.length - presentCount}.
-          Волонтери отримають години й сповіщення. Повторно нарахувати години не
-          можна, лише виправити їх.
+          Прийшли: {presentCount}, не прийшли:{' '}
+          {pendingOthers.length - presentCount}. Волонтери отримають години й
+          сповіщення. Повторно нарахувати години не можна, лише виправити їх.
         </ConfirmDialog>
       )}
     </div>

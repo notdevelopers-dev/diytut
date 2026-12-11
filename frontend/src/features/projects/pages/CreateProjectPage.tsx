@@ -46,6 +46,8 @@ type SaveMode = 'draft' | 'published'
 
 const TITLE_MIN = 5
 const TITLE_MAX = 100
+// Як MAX_ADDRESS_LENGTH на бекенді
+const ADDRESS_MAX = 500
 const DESCRIPTION_MIN = 20
 const DESCRIPTION_MAX = 2000
 const MAX_CATEGORIES = 2
@@ -675,6 +677,8 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
     ) => {
       void queryClient.invalidateQueries({ queryKey: ['projects'] })
       void queryClient.invalidateQueries({ queryKey: ['organizations'] })
+      // Лічильники на головній (активні проєкти)
+      void queryClient.invalidateQueries({ queryKey: ['home'] })
       if (uploadError) {
         showToast(
           `Проєкт збережено, але фото не змінено: ${uploadError}`,
@@ -1193,6 +1197,7 @@ const ProjectFormPage = ({ editing }: ProjectFormPageProps) => {
                     <input
                       type="text"
                       value={values.address}
+                      maxLength={ADDRESS_MAX}
                       aria-invalid={Boolean(errors.address)}
                       placeholder="вул. Волонтерська, 1"
                       onChange={(e) => update({ address: e.target.value })}

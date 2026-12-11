@@ -21,7 +21,8 @@ export const ORG_PERMISSIONS: {
   {
     key: 'manage_members',
     label: 'Керувати учасниками',
-    description: 'Видаляти учасників з організації',
+    description:
+      'Запрошувати учасників, відкликати запрошення й видаляти учасників з організації',
   },
   {
     key: 'assign_roles',

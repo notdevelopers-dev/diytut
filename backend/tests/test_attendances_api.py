@@ -702,6 +702,41 @@ def test_member_cannot_correct(client: TestClient, db, event) -> None:
     assert load_attendances(db, event["project"])[event["alice"]].hours == Decimal("2.00")
 
 
+def test_organizer_cannot_credit_own_attendance(client: TestClient, db, event) -> None:
+    # Адміністратор сам був волонтером події: години йому підтверджує інший організатор
+    add_request(db, event["org"], event["project"], event["admin"])
+    sign_in(client, event["admin"])
+
+    response = confirm(
+        client,
+        event["project"],
+        {"user_id": event["alice"]},
+        {"user_id": event["admin"], "hours": "999.99"},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"][0]["type"] == "attendance_about_self"
+    assert load_attendances(db, event["project"]) == {}
+
+    assert confirm(client, event["project"], {"user_id": event["alice"]}).status_code == 201
+
+
+def test_organizer_cannot_correct_own_hours(client: TestClient, db, event) -> None:
+    add_request(db, event["org"], event["project"], event["admin"])
+    sign_in(client, event["owner"])
+    assert (
+        confirm(client, event["project"], {"user_id": event["admin"], "hours": "2"}).status_code
+        == 201
+    )
+    sign_in(client, event["admin"])
+
+    response = correct(client, event["project"], event["admin"], "500")
+
+    assert response.status_code == 403
+    assert response.json()["detail"][0]["type"] == "attendance_about_self"
+    assert load_attendances(db, event["project"])[event["admin"]].hours == Decimal("2.00")
+
+
 def test_outsider_cannot_correct(client: TestClient, event) -> None:
     sign_in(client, event["outsider"])
 

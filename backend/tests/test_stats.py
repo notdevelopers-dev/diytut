@@ -385,6 +385,18 @@ def test_stats_active_projects_are_published_and_not_finished(
     assert data["active_projects_count"] == 2
 
 
+def test_stats_active_projects_exclude_unapproved_organizations(
+    client: TestClient, make_user, make_org, make_project
+) -> None:
+    """Like the catalog: projects of blocked or unapproved organizations are not active."""
+    owner_id = make_user()
+    make_project(make_org(created_by=owner_id))
+    make_project(make_org(created_by=owner_id, status=OrgStatusEnum.blocked))
+    make_project(make_org(created_by=owner_id, status=OrgStatusEnum.pending))
+
+    assert client.get("/api/stats").json()["active_projects_count"] == 1
+
+
 def test_stats_total_hours_sums_every_attendance(
     client: TestClient, make_user, make_org, make_project, make_attendance
 ) -> None:

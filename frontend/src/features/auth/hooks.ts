@@ -50,7 +50,8 @@ const toUser = (me: MeResponse): User => {
 
 /**
  * Поточний користувач із GET /auth/me (сесія живе в httpOnly cookie, тож стан
- * беремо лише з бекенду). `null` означає «не увійшов».
+ * беремо лише з бекенду). `null` означає «не увійшов» (401); `undefined` після помилки —
+ * «невідомо» (див. AuthState.isUnknown).
  */
 export const useCurrentUser = () =>
   useQuery({
@@ -97,6 +98,15 @@ export interface AuthState {
   role: Role | null
   /** Поки чекаємо на першу відповідь /auth/me */
   isLoading: boolean
+  /**
+   * /auth/me відповів помилкою, але не 401 (429 від nginx, 5xx, мережа), і даних про вхід
+   * ще немає: сесія, можливо, дійсна. Це не «не увійшов», тож охоронці маршрутів пропонують
+   * повторити замість переходу на /login, а шапка не показує «Увійти». Лишається true і під
+   * час повтору (refresh), доки /auth/me не відповість
+   */
+  isUnknown: boolean
+  /** Запит /auth/me у дорозі (зокрема повтор після помилки) */
+  isFetching: boolean
   isAuthenticated: boolean
   isProfileComplete: boolean
   /** Повторно запитує /auth/me (наприклад, після створення організації) */
@@ -105,9 +115,12 @@ export interface AuthState {
 }
 
 export const useAuth = (): AuthState => {
-  const { data, isLoading, refetch } = useCurrentUser()
+  const { data, isLoading, isFetching, errorUpdateCount, refetch } =
+    useCurrentUser()
   const { mutate: logoutMutate } = useLogout()
   const user = data ?? null
+  // Не isError: повтор без даних повертає запит у стан pending, а лічильник помилок лишається
+  const isUnknown = data === undefined && errorUpdateCount > 0
 
   const refresh = useCallback(async () => {
     await refetch()
@@ -119,6 +132,8 @@ export const useAuth = (): AuthState => {
     user,
     role: user?.role ?? null,
     isLoading,
+    isUnknown,
+    isFetching,
     isAuthenticated: user !== null,
     isProfileComplete: Boolean(user?.isProfileComplete),
     refresh,

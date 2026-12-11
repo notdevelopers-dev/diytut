@@ -1,10 +1,32 @@
 import { useId } from 'react'
+import { ExternalLink } from '@/features/organizations/components/ExternalLink'
 import { contactName } from '../format'
 import { ORG_STATUS_STYLES } from '../statuses'
 import type { OrganizationRequest } from '../types'
 import { AdminModal } from './AdminModal'
 
-/** Перегляд опрацьованої заявки організації: контакти, статус, причини рішень */
+const linkClass = 'break-all text-black underline hover:text-main'
+
+/**
+ * Підказка про домен пошти: збіг із сайтом — довід на користь організації, розбіжність
+ * (зокрема безкоштовна пошта) — привід перевірити уважніше
+ */
+const DOMAIN_HINTS = {
+  match: {
+    text: 'Домен пошти організації збігається із сайтом',
+    className: 'text-success-strong',
+  },
+  mismatch: {
+    text: 'Домен пошти не збігається із сайтом (або це безкоштовна пошта на кшталт gmail.com): перевірте організацію уважніше',
+    className: 'text-danger-strong',
+  },
+  noWebsite: {
+    text: 'Сайту немає: збіг домену пошти перевірити не можна',
+    className: 'text-muted-strong',
+  },
+}
+
+/** Перегляд заявки організації: контакти, сайт і соцмережі, статус, причини рішень */
 export const OrganizationDetailsDialog = ({
   organization,
   onClose,
@@ -13,6 +35,14 @@ export const OrganizationDetailsDialog = ({
   onClose: () => void
 }) => {
   const id = useId()
+  const domainHint =
+    DOMAIN_HINTS[
+      organization.email_domain_matches_website === null
+        ? 'noWebsite'
+        : organization.email_domain_matches_website
+          ? 'match'
+          : 'mismatch'
+    ]
   return (
     <AdminModal
       labelledBy={`${id}-title`}
@@ -33,6 +63,42 @@ export const OrganizationDetailsDialog = ({
             {contactName(organization)}, {organization.creator.email},{' '}
             {organization.creator.phone}
           </dd>
+        </div>
+        <div>
+          <dt className="inline text-muted-strong">Пошта організації: </dt>
+          <dd className="inline break-all">{organization.email}</dd>
+        </div>
+        <div>
+          <dt className="inline text-muted-strong">Сайт: </dt>
+          <dd className="inline">
+            {organization.website ? (
+              <ExternalLink url={organization.website} className={linkClass} />
+            ) : (
+              '—'
+            )}
+          </dd>
+          <dd
+            data-testid="email-domain-hint"
+            className={`text-xs ${domainHint.className}`}
+          >
+            {domainHint.text}
+          </dd>
+        </div>
+        <div>
+          <dt className="inline text-muted-strong">Соцмережі: </dt>
+          {organization.social_links.length > 0 ? (
+            <dd>
+              <ul className="list-inside list-disc">
+                {organization.social_links.map((link) => (
+                  <li key={link}>
+                    <ExternalLink url={link} className={linkClass} />
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          ) : (
+            <dd className="inline">—</dd>
+          )}
         </div>
         <div>
           <dt className="inline text-muted-strong">Статус: </dt>

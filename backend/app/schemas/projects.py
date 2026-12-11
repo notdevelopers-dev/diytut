@@ -21,6 +21,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from app import storage
+from app.db import reject_nul
 from app.errors import ErrorCode, invalid_value
 from app.models.experience import ExperienceLevelEnum
 from app.models.project import (
@@ -32,16 +33,39 @@ from app.models.project import (
 )
 from app.schemas.users import MAX_BIGINT, MAX_INT32, CityId
 
+# reject_nul: Postgres не приймає NUL (\x00) у тексті, і запит упав би з 500 замість 422
 ProjectTitle = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)
+    str,
+    StringConstraints(strip_whitespace=True, min_length=2, max_length=200),
+    AfterValidator(reject_nul),
 ]
 ProjectDescription = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=10000)
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=10000),
+    AfterValidator(reject_nul),
 ]
 
 
 CancelReason = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=2000),
+    AfterValidator(reject_nul),
+]
+
+MAX_ADDRESS_LENGTH = 500
+
+
+def _blank_to_none(value: str) -> str | None:
+    # Адреса з самих пробілів — це відсутня адреса: інакше офлайн-подія обходила б вимогу
+    # «місто й адреса» (R-12), а БД-перевірка address IS NOT NULL пропускала б «   »
+    return value or None
+
+
+ProjectAddress = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, max_length=MAX_ADDRESS_LENGTH),
+    AfterValidator(reject_nul),
+    AfterValidator(_blank_to_none),
 ]
 
 
@@ -117,11 +141,41 @@ MAX_VOLUNTEER_HOURS = Decimal("999.99")
 VOLUNTEER_HOURS_DECIMAL_PLACES = 2
 
 
+# Межі дат події. Без них дата на кшталт 9999-12-31T23:00Z за київським часом виходить за
+# 9999 рік: серіалізація такого проєкту падала б з OverflowError, і разом з ним — каталог
+MIN_EVENT_DATETIME = datetime(2000, 1, 1, tzinfo=UTC)
+MAX_EVENT_DATETIME = datetime(2100, 1, 1, tzinfo=UTC)
+
+
 def _as_utc(value: datetime | None) -> datetime | None:
-    # Час без поясу вважаємо UTC (NF-08)
-    if value is not None and value.tzinfo is None:
+    """Переводить час в UTC; час без поясу вважаємо UTC (NF-08).
+
+    Час зі зсувом, який в UTC виходить за межі 1–9999 року, — 422, а не 500 від БД.
+    """
+    if value is None:
+        return None
+    if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
+    try:
+        return value.astimezone(UTC)
+    except OverflowError:
+        raise invalid_value(ErrorCode.DATE_OUT_OF_RANGE, "Date is out of range") from None
+
+
+def _event_datetime(value: datetime) -> datetime:
+    value = _as_utc(value)
+    if not MIN_EVENT_DATETIME <= value < MAX_EVENT_DATETIME:
+        raise invalid_value(
+            ErrorCode.DATE_OUT_OF_RANGE,
+            "Date must be between {min_year} and {max_year}",
+            min_year=MIN_EVENT_DATETIME.year,
+            max_year=MAX_EVENT_DATETIME.year - 1,
+        )
     return value
+
+
+# Дата й час події: переведені в UTC і в межах MIN_EVENT_DATETIME..MAX_EVENT_DATETIME
+EventDatetime = Annotated[datetime, AfterValidator(_event_datetime)]
 
 
 def _check_times(starts_at: datetime | None, ends_at: datetime | None) -> None:
@@ -130,8 +184,9 @@ def _check_times(starts_at: datetime | None, ends_at: datetime | None) -> None:
 
 
 def _check_location(is_online: bool, city_id: int | None, address: str | None) -> None:
-    # Офлайн-подія без міста й адреси — помилка, а не мовчазне перетворення на онлайн
-    if not is_online and (city_id is None or address is None):
+    # Офлайн-подія без міста й адреси — помилка, а не мовчазне перетворення на онлайн.
+    # Порожній рядок (збережений до появи ProjectAddress) теж не адреса
+    if not is_online and (city_id is None or not (address or "").strip()):
         raise invalid_value(
             ErrorCode.LOCATION_REQUIRED, "Offline project requires city_id and address"
         )
@@ -181,11 +236,11 @@ class ProjectDraft(BaseModel):
 
     title: ProjectTitle
     description: ProjectDescription | None = None
-    starts_at: datetime | None = None
-    ends_at: datetime | None = None
+    starts_at: EventDatetime | None = None
+    ends_at: EventDatetime | None = None
     is_online: bool = False
     city_id: CityId | None = None
-    address: str | None = None
+    address: ProjectAddress | None = None
     capacity: ProjectCapacity | None = None
     volunteer_hours: VolunteerHours | None = None
     is_adult_only: bool = False
@@ -210,8 +265,8 @@ class ProjectPublication(ProjectDraft):
     """
 
     description: ProjectDescription
-    starts_at: datetime
-    ends_at: datetime
+    starts_at: EventDatetime
+    ends_at: EventDatetime
     capacity: ProjectCapacity
     volunteer_hours: VolunteerHours
     categories: ProjectCategories = Field(min_length=1)
@@ -410,11 +465,11 @@ class ProjectUpdate(BaseModel):
     # відхиляє валідатор нижче
     title: ProjectTitle | None = None
     description: ProjectDescription | None = None
-    starts_at: datetime | None = None
-    ends_at: datetime | None = None
+    starts_at: EventDatetime | None = None
+    ends_at: EventDatetime | None = None
     is_online: bool | None = None
     city_id: CityId | None = None
-    address: str | None = None
+    address: ProjectAddress | None = None
     capacity: ProjectCapacity | None = None
     volunteer_hours: VolunteerHours | None = None
     is_adult_only: bool | None = None

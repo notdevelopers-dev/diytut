@@ -1,7 +1,8 @@
 from typing import Annotated
+from urllib.parse import urlencode, urlsplit
 
 from authlib.integrations.starlette_client import OAuthError
-from fastapi import APIRouter, Cookie, Request, Response, status
+from fastapi import APIRouter, Cookie, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
 
 from app import errors
@@ -30,20 +31,53 @@ AFTER_LOGIN_URL = "/"
 REGISTRATION_URL = "/register/complete"
 LOGIN_FAILED_URL = "/login?error=google"
 DEV_LOGIN_URL = "/api/auth/dev/login"
+# Ключ у cookie oauth_state: сторінка, з якої користувача відправили на вхід
+NEXT_SESSION_KEY = "next"
+MAX_NEXT_LENGTH = 2000
+# Куди не повертаємо після входу: API та самі сторінки входу й реєстрації
+NEXT_FORBIDDEN_PREFIXES = ("/api", "/login", "/register")
 
 router = APIRouter()
 
 
+def safe_next_path(value: str | None) -> str | None:
+    """Відносний шлях фронтенду для повернення після входу або None.
+
+    Приймаємо лише шлях цього ж сайту: «//host» і «/\\host» браузер прочитав би як інший
+    домен, тож їх, як і керівні символи, відкидаємо.
+    """
+    if not value or len(value) > MAX_NEXT_LENGTH:
+        return None
+    if not value.startswith("/") or value.startswith("//") or "\\" in value:
+        return None
+    if any(ord(char) < 0x20 or ord(char) == 0x7F for char in value):
+        return None
+    path = urlsplit(value).path
+    if any(path == prefix or path.startswith(prefix + "/") for prefix in NEXT_FORBIDDEN_PREFIXES):
+        return None
+    return value
+
+
 @router.get("/google/login")
-async def google_login(request: Request) -> RedirectResponse:
+async def google_login(
+    request: Request, next_path: Annotated[str | None, Query(alias="next")] = None
+) -> RedirectResponse:
+    next_path = safe_next_path(next_path)
     if settings.dev_login:
         # Локальна розробка без ключів Google: замість Google — сторінка dev-входу
-        return RedirectResponse(DEV_LOGIN_URL, status.HTTP_302_FOUND)
+        url = DEV_LOGIN_URL + (f"?{urlencode({'next': next_path})}" if next_path else "")
+        return RedirectResponse(url, status.HTTP_302_FOUND)
+    # Переживає перехід до Google і назад у тій самій підписаній cookie, що й state OAuth
+    if next_path:
+        request.session[NEXT_SESSION_KEY] = next_path
+    else:
+        request.session.pop(NEXT_SESSION_KEY, None)
     return await oauth.google.authorize_redirect(request, settings.google_redirect_uri)
 
 
 @router.get("/google/callback")
 async def google_callback(request: Request, db_session: DbSessionDep) -> RedirectResponse:
+    next_path = safe_next_path(request.session.pop(NEXT_SESSION_KEY, None))
     try:
         token = await oauth.google.authorize_access_token(request)
     except OAuthError:
@@ -61,7 +95,7 @@ async def google_callback(request: Request, db_session: DbSessionDep) -> Redirec
         start_registration(response, identity)
     else:
         await record_login(db_session, user_id, LoginMethodEnum.google, client_ip(request))
-        response = RedirectResponse(AFTER_LOGIN_URL, status.HTTP_302_FOUND)
+        response = RedirectResponse(next_path or AFTER_LOGIN_URL, status.HTTP_302_FOUND)
         start_session(response, user_id)
     return response
 
