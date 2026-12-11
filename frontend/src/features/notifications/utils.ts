@@ -1,3 +1,4 @@
+import { KYIV_TIME_ZONE } from '@/lib/kyiv-time'
 import { pluralUk } from '@/lib/plural'
 import type {
   NotificationAudience,
@@ -146,16 +147,18 @@ export const describeUnreadElsewhere = (items: UnreadElsewhere[]) =>
 export const listSeparator = (index: number, length: number) =>
   index === 0 ? '' : index === length - 1 ? ' і ' : ', '
 
-/** 2026-11-18T10:42:00Z → «18.11.2026» і «12:42» (час користувача) */
+/** 2026-11-18T10:42:00Z → «18.11.2026» і «12:42» (за київським часом, як решта інтерфейсу) */
 export const formatNotificationDate = (iso: string) => {
   const date = new Date(iso)
   return {
     date: date.toLocaleDateString('uk-UA', {
+      timeZone: KYIV_TIME_ZONE,
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
     }),
     time: date.toLocaleTimeString('uk-UA', {
+      timeZone: KYIV_TIME_ZONE,
       hour: '2-digit',
       minute: '2-digit',
     }),

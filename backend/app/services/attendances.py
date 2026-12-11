@@ -237,6 +237,10 @@ async def confirm_attendances(
     _require_finished(project)
 
     volunteer_ids = [entry.user_id for entry in data.entries]
+    # Свої години підтверджує інший організатор: інакше учасник із credit_hours, який сам
+    # подав заявку, нарахував би собі будь-які години (а з ними й рівень)
+    if user_id in volunteer_ids:
+        raise errors.attendance_about_self()
     # Лише схвалені учасники; решту перелічуємо всіх одразу, щоб виправити за одну спробу
     accepted = set(
         await db_session.scalars(
@@ -332,6 +336,8 @@ async def update_attendance(
         errors.not_attendance_manager,
     )
     _require_finished(project)
+    if volunteer_id == user_id:
+        raise errors.attendance_about_self()
 
     attendance = await db_session.scalar(
         select(Attendance)

@@ -10,7 +10,7 @@ export const SHOWCASE_SIZE = 3
 /** Лічильники платформи; дані змінюються повільно, тож кешуємо на хвилину */
 export const useStats = () =>
   useQuery({
-    queryKey: ['stats'],
+    queryKey: ['home', 'stats'],
     queryFn: fetchStats,
     staleTime: 60 * 1000,
   })

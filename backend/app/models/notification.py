@@ -19,9 +19,11 @@ class NotificationTypeEnum(enum.StrEnum):
     # Типи join_request_* спільні для заявок на вступ до організації (JoinRequest.target =
     # organization) і на участь у проєкті (target = project): заявку на проєкт видно з
     # project_id у payload.
-    # Власнику організації: волонтер подав заявку на вступ чи на проєкт (R-23)
+    # Учасникам організації з правом review_requests: волонтер подав заявку на вступ чи
+    # на проєкт (R-23)
     join_request_received = enum.auto()
-    # Власнику організації: волонтер скасував заявку на проєкт до початку події (R-23)
+    # Учасникам організації з правом review_requests: волонтер скасував заявку на проєкт
+    # до початку події (R-23)
     join_request_cancelled = enum.auto()
     # Волонтеру: організація розглянула його заявку на вступ чи на проєкт (R-24)
     join_request_accepted = enum.auto()

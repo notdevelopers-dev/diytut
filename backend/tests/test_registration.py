@@ -170,6 +170,8 @@ def test_phone_is_normalized(client: TestClient, form: dict, phone: str) -> None
         ("phone", "+48123456789"),
         ("phone", "067123456"),
         ("phone", "+3806712345678"),
+        ("phone", "+380067123456"),
+        ("phone", "0067123456"),
         ("first_name", "Тарас1"),
         ("first_name", "   "),
         ("last_name", "-Шевченко"),

@@ -205,6 +205,36 @@ def test_only_volunteer_reviews_of_visible_projects_count(
     assert (item["average_rating"], item["reviews_count"]) == (2.0, 1)
 
 
+def test_review_stops_counting_when_hours_are_corrected_to_zero(
+    client: TestClient, db, make_org, make_project, add_feedback
+) -> None:
+    org_id = make_org()
+    project_id = make_project(org_id)
+    no_show_review = add_feedback(project_id, 1)
+    add_feedback(project_id, 5)
+
+    async def set_hours(session, hours: str) -> None:
+        feedback = await session.get(Feedback, no_show_review)
+        attendance = await session.get(Attendance, feedback.attendance_id)
+        attendance.hours = Decimal(hours)
+
+    # Організатор виправив години на 0: волонтер не прийшов, тож його відгук не рахується
+    db(lambda session: set_hours(session, "0"))
+
+    item = list_item(client, org_id)
+    feedbacks = client.get(f"/api/organizations/{org_id}/feedbacks").json()
+    project_feedbacks = client.get(f"/api/projects/{project_id}/feedbacks").json()
+    assert (item["average_rating"], item["reviews_count"]) == (5.0, 1)
+    assert (feedbacks["average_rating"], feedbacks["total"]) == (5.0, 1)
+    assert feedbacks["rating_distribution"]["1"] == 0
+    assert [review["rating"] for review in feedbacks["items"]] == [5]
+    assert (project_feedbacks["average_rating"], project_feedbacks["total"]) == (5.0, 1)
+
+    # Години повернули — відгук знову враховується
+    db(lambda session: set_hours(session, "2"))
+    assert list_item(client, org_id)["reviews_count"] == 2
+
+
 def test_ratings_are_per_organization(
     client: TestClient, make_org, make_project, add_feedback
 ) -> None:

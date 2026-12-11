@@ -33,7 +33,8 @@ MAX_AGE = 120
 MAX_INT32 = 2**31 - 1
 # Найбільше значення bigint: id користувачів, організацій, проєктів та решти таблиць
 MAX_BIGINT = 2**63 - 1
-PHONE_DIGITS = re.compile(r"^(?:\+?38)?0(\d{9})$")
+# Код оператора чи міста після «0» не починається з нуля: +3800… не існує
+PHONE_DIGITS = re.compile(r"^(?:\+?38)?0([1-9]\d{8})$")
 KYIV_TIMEZONE = ZoneInfo("Europe/Kyiv")
 
 

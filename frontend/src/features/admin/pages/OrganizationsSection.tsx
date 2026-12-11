@@ -254,7 +254,7 @@ export const OrganizationsSection: React.FC = () => {
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex flex-wrap gap-2">
-                    {org.status === 'pending' ? (
+                    {org.status === 'pending' && (
                       <>
                         <button
                           type="button"
@@ -273,15 +273,15 @@ export const OrganizationsSection: React.FC = () => {
                           Відхилити
                         </button>
                       </>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setViewing(org)}
-                        className="rounded-md border border-main bg-white px-3 py-1 text-xs font-bold transition hover:bg-main-light"
-                      >
-                        Переглянути
-                      </button>
                     )}
+                    {/* І до рішення: сайт, соцмережі й домен пошти допомагають перевірити */}
+                    <button
+                      type="button"
+                      onClick={() => setViewing(org)}
+                      className="rounded-md border border-main bg-white px-3 py-1 text-xs font-bold transition hover:bg-main-light"
+                    >
+                      Переглянути
+                    </button>
                     {org.status === 'approved' && (
                       <button
                         type="button"

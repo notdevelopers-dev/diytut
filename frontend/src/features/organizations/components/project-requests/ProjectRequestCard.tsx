@@ -12,7 +12,8 @@ export type PendingAction = 'accept' | 'reject' | 'ignore' | null
  * Заявка на проєкт за макетом Figma «Requests»: аватар, ім’я, нікнейм і місто,
  * рівень і години (R-27) та супровідний лист праворуч — там, де в макеті
  * «Біографія». Контактів організатор не бачить (бекенд їх не віддає).
- * Кнопки — лише для заявок на розгляді.
+ * Кнопки — лише для заявок на розгляді й не для власної заявки організатора: її
+ * розглядає інший (бекенд: cannot_review_own_request).
  */
 export const ProjectRequestCard = ({
   request,
@@ -20,6 +21,7 @@ export const ProjectRequestCard = ({
   acceptHint,
   pendingAction,
   isBusy,
+  isOwn = false,
   onAccept,
   onReject,
   onIgnore,
@@ -32,6 +34,8 @@ export const ProjectRequestCard = ({
   pendingAction: PendingAction
   /** Триває будь-яке рішення на сторінці: інші кнопки теж чекають */
   isBusy: boolean
+  /** Заявку подав сам поточний користувач: розглянути її він не може */
+  isOwn?: boolean
   onAccept: () => void
   onReject: () => void
   onIgnore: () => void
@@ -49,6 +53,8 @@ export const ProjectRequestCard = ({
     .filter(Boolean)
     .join(' · ')
   const isPending = request.status === 'pending'
+  // Рішення — лише щодо чужої заявки на розгляді
+  const canDecide = isPending && !isOwn
   const canAccept = acceptHint === null
 
   return (
@@ -61,7 +67,7 @@ export const ProjectRequestCard = ({
             {/* Картка волонтера (SCRUM-154); для заявки на розгляді — з кнопками рішення */}
             <Link
               to={
-                isPending
+                canDecide
                   ? `/volunteers/${request.user.id}?request=${request.id}&project=${request.project_id}`
                   : `/volunteers/${request.user.id}`
               }
@@ -105,7 +111,16 @@ export const ProjectRequestCard = ({
           )}
         </div>
 
-        {isPending && (
+        {isPending && isOwn && (
+          <p
+            data-testid="project-request-own"
+            className="text-[11px] text-[#5F6F82]"
+          >
+            Це ваша заявка: її розглядає інший організатор.
+          </p>
+        )}
+
+        {canDecide && (
           <div className="flex flex-col gap-2">
             <div className="grid grid-cols-2 gap-2">
               <button

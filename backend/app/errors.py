@@ -89,6 +89,7 @@ class ErrorCode(StrEnum):
     PARTICIPANTS_MISS_REQUIREMENTS = "participants_miss_requirements"
     ENDS_BEFORE_START = "ends_before_start"
     STARTS_IN_PAST = "starts_in_past"
+    DATE_OUT_OF_RANGE = "date_out_of_range"
     LOCATION_REQUIRED = "location_required"
     TOO_MANY_CATEGORIES = "too_many_categories"
     TOO_MANY_TAGS = "too_many_tags"
@@ -111,6 +112,7 @@ class ErrorCode(StrEnum):
     NOT_JOIN_REQUEST_REVIEWER = "not_join_request_reviewer"
     JOIN_REQUEST_ALREADY_REVIEWED = "join_request_already_reviewed"
     JOIN_REQUEST_CANCELLED = "join_request_cancelled"
+    CANNOT_REVIEW_OWN_REQUEST = "cannot_review_own_request"
     IGNORE_REQUIRES_REJECTION = "ignore_requires_rejection"
     ROLE_REQUIRES_ACCEPTANCE = "role_requires_acceptance"
 
@@ -139,6 +141,7 @@ class ErrorCode(StrEnum):
     NOT_ACCEPTED_PARTICIPANTS = "not_accepted_participants"
     ATTENDANCE_ALREADY_CONFIRMED = "attendance_already_confirmed"
     DUPLICATE_USERS = "duplicate_users"
+    ATTENDANCE_ABOUT_SELF = "attendance_about_self"
 
     # Ролі й склад організації
     NOT_ROLE_MANAGER = "not_role_manager"
@@ -409,6 +412,16 @@ def invalid_period() -> HTTPException:
         ErrorCode.INVALID_PERIOD,
         "date_from must not be later than date_to",
         loc=["query", "date_from"],
+    )
+
+
+def date_out_of_range(field: str, min_year: int, max_year: int) -> HTTPException:
+    return api_error(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        ErrorCode.DATE_OUT_OF_RANGE,
+        f"Date must be between {min_year} and {max_year}",
+        loc=["query", field],
+        ctx={"min_year": min_year, "max_year": max_year},
     )
 
 
@@ -708,6 +721,22 @@ def join_request_already_reviewed() -> HTTPException:
         status.HTTP_409_CONFLICT,
         ErrorCode.JOIN_REQUEST_ALREADY_REVIEWED,
         "Join request has already been reviewed",
+    )
+
+
+def cannot_review_own_request() -> HTTPException:
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.CANNOT_REVIEW_OWN_REQUEST,
+        "You cannot review your own join request",
+    )
+
+
+def attendance_about_self() -> HTTPException:
+    return api_error(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.ATTENDANCE_ABOUT_SELF,
+        "You cannot confirm or correct your own hours",
     )
 
 

@@ -28,6 +28,14 @@ from app.services.volunteer_visibility import can_view_volunteer
 UNIQUE_FEEDBACK_CONSTRAINT = "uq_feedbacks_attendance_id_target"
 
 
+def feedback_counts() -> ColumnElement[bool]:
+    """Відгук рахується й показується, лише поки за участь нараховано години: залишити його
+    можна тільки за hours > 0, а після виправлення годин на 0 (волонтер не прийшов) він
+    зникає з рейтингів і списків. Повернуть години — відгук знову врахується.
+    Запит має приєднати Attendance."""
+    return Attendance.hours > 0
+
+
 async def create_feedback(
     db_session: AsyncSession, user_id: int, attendance_id: int, data: FeedbackCreate
 ) -> Feedback:
@@ -135,7 +143,7 @@ async def feedback_summary(
             select(func.count(Feedback.id), func.avg(Feedback.rating))
             .select_from(Feedback)
             .join(Feedback.attendance)
-            .where(*filters)
+            .where(feedback_counts(), *filters)
         )
     ).one()
     return rounded_average(avg_rating), total
@@ -158,7 +166,7 @@ async def feedback_summary_and_items(
             select(Feedback)
             .join(Feedback.attendance)
             .options(*load_options)
-            .where(*filters)
+            .where(feedback_counts(), *filters)
             .order_by(Feedback.created_at.desc(), Feedback.id.desc())
             .limit(limit)
             .offset(offset)

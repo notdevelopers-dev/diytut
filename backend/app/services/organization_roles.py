@@ -10,7 +10,7 @@
 (app.services.organization_members.transfer_ownership): попередній стає адміністратором.
 """
 
-from sqlalchemy import func, select, update
+from sqlalchemy import exists, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -243,6 +243,14 @@ async def delete_role(
     check_within_actor(actor, role)
 
     base_role = await get_system_role(db_session, organization_id, OrgMemberRoleEnum.member)
+    # Учасники ролі переходять на базову, а її права власник міг розширити: без цієї
+    # перевірки видалення ролі (зокрема власної) видавало б права, яких у виконавця немає.
+    # Роль без учасників нікому прав не додає, тож її видалити можна
+    has_members = await db_session.scalar(
+        select(exists().where(OrganizationMember.role_id == role.id))
+    )
+    if has_members:
+        check_within_actor(actor, base_role)
     moved = await db_session.scalars(
         update(OrganizationMember)
         .where(OrganizationMember.role_id == role.id)

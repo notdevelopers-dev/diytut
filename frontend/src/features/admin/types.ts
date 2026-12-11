@@ -37,7 +37,17 @@ export interface HourlyLogins {
 export interface OrganizationRequest {
   id: number
   name: string
+  /** Пошта організації: її домен порівнюється з сайтом (email_domain_matches_website) */
+  email: string
   edrpou: string | null
+  /** Сайт і соцмережі допомагають перевірити організацію; посилання лише http(s) */
+  website: string | null
+  social_links: string[]
+  /**
+   * Підказка для перевірки: домен пошти організації збігається з доменом сайту (піддомени
+   * теж). null — сайту немає; безкоштовна пошта (gmail.com тощо) не збігається ні з яким
+   */
+  email_domain_matches_website: boolean | null
   status: OrgStatus
   created_at: string
   review_comment: string | null

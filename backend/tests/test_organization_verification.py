@@ -2,6 +2,7 @@
 видалення відхиленої організації (issue #130)."""
 
 from datetime import date
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -483,6 +484,35 @@ def test_owner_deletes_rejected_organization(
         return [tuple(row) for row in rows]
 
     assert db(log) == [(None, "Добрі справи")]
+
+
+def test_deleting_organization_removes_draft_covers(
+    client: TestClient, db, make_user, owner_id: int, organization_id: int, media_root: Path
+) -> None:
+    sign_in(client, make_user(RoleEnum.admin))
+    client.post(
+        f"/api/admin/organizations/{organization_id}/review",
+        json={"decision": "rejected", "comment": "Не волонтерська організація"},
+    )
+    sign_in(client, owner_id)
+    draft = client.post(
+        "/api/projects",
+        json={"title": "Толока", "status": "draft", "organization_id": organization_id},
+    )
+    cover_key = "projects/cover.webp"
+    cover = media_root / cover_key
+    cover.parent.mkdir(parents=True)
+    cover.write_bytes(b"webp")
+
+    async def set_cover(session) -> None:
+        project = await session.get(Project, draft.json()["id"])
+        project.cover_key = cover_key
+
+    db(set_cover)
+
+    assert delete_organization(client, organization_id).status_code == 204
+    # Інакше обкладинка лишилася б доступною з /media без жодного проєкту
+    assert not cover.exists()
 
 
 def test_deleted_organization_frees_edrpou(

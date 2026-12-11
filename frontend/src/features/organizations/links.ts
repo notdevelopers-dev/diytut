@@ -29,3 +29,23 @@ export const getUrlError = (raw: string): string | null => {
 export const cleanLinks = (links: string[]) => [
   ...new Set(links.map((link) => link.trim()).filter(Boolean)),
 ]
+
+/**
+ * Чи показувати посилання клікабельним: лише абсолютні адреси http(s). Бекенд інших не
+ * приймає, але javascript: чи data: зі старих даних не мають ставати посиланням
+ */
+export const isHttpUrl = (value: string): boolean => {
+  try {
+    const { protocol } = new URL(value)
+    return protocol === 'http:' || protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+/** Коротший підпис посилання: без http(s)://, www. і кінцевої «/» */
+export const displayUrl = (value: string) =>
+  value
+    .replace(/^https?:\/\//i, '')
+    .replace(/^www\./i, '')
+    .replace(/\/$/, '')

@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
-from app import errors
+from app import errors, storage
 from app.db import search_filter, violated_constraint
 from app.models import (
     NotificationTypeEnum,
@@ -387,6 +387,13 @@ async def delete_organization(db_session: AsyncSession, user_id: int, organizati
     """
     await _lock_own_rejected_organization(db_session, user_id, organization_id)
 
+    cover_keys = list(
+        await db_session.scalars(
+            select(Project.cover_key).where(
+                Project.organization_id == organization_id, Project.cover_key.is_not(None)
+            )
+        )
+    )
     # Залежні записи першими: зовнішні ключі на організацію без каскаду
     await db_session.execute(delete(Project).where(Project.organization_id == organization_id))
     await db_session.execute(
@@ -397,6 +404,10 @@ async def delete_organization(db_session: AsyncSession, user_id: int, organizati
     )
     await db_session.execute(delete(Organization).where(Organization.id == organization_id))
     await db_session.commit()
+    # Обкладинки чернеток nginx роздає прямо з диска, тож без цього вони лишилися б доступними
+    # за адресою. Видаляються після збереження, як і в moderation.delete_project
+    for cover_key in cover_keys:
+        await storage.delete(cover_key)
 
 
 async def resubmit_organization(

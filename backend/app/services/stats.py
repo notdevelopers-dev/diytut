@@ -17,8 +17,10 @@ _public_cache: tuple[float, PlatformStatsRead] | None = None
 
 
 def _is_active_project() -> ColumnElement[bool]:
-    """Проєкт у каталозі: опублікований і ще не завершився (active_project_filters)."""
-    return and_(*active_project_filters())
+    """Проєкт у каталозі: опублікований, ще не завершився (active_project_filters) і належить
+    схваленій організації — проєкти заблокованих каталог не показує, тож і тут не рахуємо."""
+    approved = select(Organization.id).where(Organization.status == OrgStatusEnum.approved)
+    return and_(*active_project_filters(), Project.organization_id.in_(approved))
 
 
 def _count(entity, *conditions: ColumnElement[bool]) -> Select[tuple[int]]:

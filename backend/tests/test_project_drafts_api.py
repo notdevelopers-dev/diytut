@@ -374,6 +374,62 @@ def test_values_beyond_column_limits_422(
     assert field_errors(response.json()["detail"]) == {field: error_type}
 
 
+@pytest.mark.parametrize("status", ["draft", "published"])
+@pytest.mark.parametrize(
+    "starts_at",
+    [
+        # Раніше такий час падав з 500 (OverflowError) і ламав каталог для всіх
+        "9999-12-31T22:30:00Z",
+        "9999-12-31T23:00:00-05:00",
+        "2100-01-01T00:00:00Z",
+        "1999-12-31T23:59:59Z",
+    ],
+)
+def test_event_dates_out_of_range_422(client: TestClient, org, status: str, starts_at: str) -> None:
+    sign_in(client, org["owner"])
+    payload = {"title": "Толока", "status": status} | COMPLETE_FIELDS | {"starts_at": starts_at}
+
+    response = client.post("/api/projects", json=payload)
+
+    assert response.status_code == 422
+    assert field_errors(response.json()["detail"])["starts_at"] == "date_out_of_range"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("title", "Толока\x00"), ("description", "Опис\x00"), ("address", "вул. Січова\x00")],
+)
+def test_nul_character_in_text_422(client: TestClient, org, field: str, value: str) -> None:
+    # Postgres не приймає NUL у тексті: раніше це було 500
+    sign_in(client, org["owner"])
+    payload = {"title": "Толока", "status": "draft"} | {field: value}
+
+    response = client.post("/api/projects", json=payload)
+
+    assert response.status_code == 422
+    assert field_errors(response.json()["detail"]) == {field: "nul_character"}
+
+
+def test_blank_address_does_not_count_as_location(client: TestClient, org, city_id: int) -> None:
+    sign_in(client, org["owner"])
+    fields = COMPLETE_FIELDS | {"is_online": False, "city_id": city_id}
+
+    blank = client.post("/api/projects", json={"title": "Толока"} | fields | {"address": "   "})
+    too_long = client.post(
+        "/api/projects", json={"title": "Толока"} | fields | {"address": "а" * 501}
+    )
+    saved = client.post(
+        "/api/projects", json={"title": "Толока"} | fields | {"address": "  вул. Січова, 1  "}
+    )
+
+    assert blank.status_code == 422
+    assert model_errors(blank.json()["detail"]) == [OFFLINE_ERROR]
+    assert too_long.status_code == 422
+    assert field_errors(too_long.json()["detail"]) == {"address": "string_too_long"}
+    assert saved.status_code == 201
+    assert saved.json()["address"] == "вул. Січова, 1"
+
+
 def test_values_at_column_limits_are_saved(client: TestClient, org) -> None:
     sign_in(client, org["owner"])
     payload = {"title": "Толока"} | COMPLETE_FIELDS

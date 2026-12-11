@@ -325,6 +325,10 @@ async def review_join_request(
         raise errors.join_request_cancelled()
     if join_request.status != JoinRequestStatusEnum.pending:
         raise errors.join_request_already_reviewed()
+    # Заборону подавати заявку тим, хто їх розглядає, перевіряє лише подання: учасник, який
+    # отримав право review_requests уже після подання, не вирішує долю власної заявки
+    if join_request.user_id == user_id:
+        raise errors.cannot_review_own_request()
 
     if project is not None:
         if data.role_id is not None:

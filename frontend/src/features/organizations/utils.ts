@@ -51,6 +51,21 @@ export const canEditOrganization = (org: MembershipRights): boolean =>
 export const canManageProjects = (org: MembershipRights): boolean =>
   canChange(org, 'manage_projects')
 
+/**
+ * Кабінет організації: з organization_id він робить саме її активною (useOrganizationFromUrl),
+ * тож зі сторінки проєкту чужої зараз організації повертаємося в її кабінет
+ */
+export const organizationDashboardPath = (
+  organizationId?: number | null,
+): string =>
+  organizationId && organizationId > 0
+    ? `/organization/dashboard?organization_id=${organizationId}`
+    : '/organization/dashboard'
+
+/** Чи можна скасовувати проєкти організації (окреме право, не потребує manage_projects) */
+export const canCancelProjects = (org: MembershipRights): boolean =>
+  canChange(org, 'cancel_projects')
+
 /** Назви полів форми організації для помилок бекенду поза полем (getApiErrorMessage) */
 export const ORGANIZATION_FIELD_LABELS: Partial<Record<string, string>> = {
   name: 'Назва організації',

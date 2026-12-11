@@ -7,15 +7,24 @@ import type {
   ProjectJoinRequest,
 } from '@/types/project'
 
-/** Вкладки сторінки заявок: три статуси заявок і список ігнору */
-export type RequestsTab = 'pending' | 'accepted' | 'rejected' | 'ignored'
+/**
+ * Вкладки сторінки заявок: статуси заявок і список ігнору. Скасовані — ті, що відкликав
+ * волонтер чи закрило скасування проєкту: сюди веде сповіщення join_request_cancelled
+ */
+export type RequestsTab =
+  'pending' | 'accepted' | 'rejected' | 'cancelled' | 'ignored'
 
 export const REQUEST_TABS: { id: RequestsTab; label: string }[] = [
   { id: 'pending', label: 'На розгляді' },
   { id: 'accepted', label: 'Прийняті' },
   { id: 'rejected', label: 'Відхилені' },
+  { id: 'cancelled', label: 'Скасовані' },
   { id: 'ignored', label: 'Ігноровані' },
 ]
+
+/** Вкладка з адреси (?tab=…); невідома чи порожня — «На розгляді» */
+export const parseRequestsTab = (value: string | null): RequestsTab =>
+  REQUEST_TABS.find((tab) => tab.id === value)?.id ?? 'pending'
 
 export const REQUEST_STATUS_META: Record<
   JoinRequestStatus,
@@ -69,6 +78,8 @@ export const reviewErrorText = (err: unknown): string =>
       not_join_request_reviewer:
         'Розглядати заявки можуть лише учасники організації з таким правом.',
       join_request_not_found: 'Заявку не знайдено. Список оновлено.',
+      cannot_review_own_request:
+        'Власну заявку розглядає інший організатор. Список оновлено.',
     },
   })
 

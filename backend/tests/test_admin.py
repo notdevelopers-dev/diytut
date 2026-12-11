@@ -552,3 +552,19 @@ def test_default_period_is_last_30_days(client: TestClient, db, admin_id: int) -
 )
 def test_invalid_period(client: TestClient, params: dict) -> None:
     assert client.get("/api/admin/stats/logins", params=params).status_code == 422
+
+
+@pytest.mark.usefixtures("admin_id")
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"date_from": "9999-12-31", "date_to": "9999-12-31"},
+        {"date_from": "0001-01-01", "date_to": "0001-01-01"},
+        {"date_to": "0001-01-01"},
+    ],
+)
+def test_extreme_period_dates_are_rejected(client: TestClient, params: dict) -> None:
+    response = client.get("/api/admin/stats/logins", params=params)
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["type"] == "date_out_of_range"

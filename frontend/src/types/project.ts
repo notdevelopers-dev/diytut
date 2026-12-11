@@ -124,6 +124,10 @@ export interface MyProjectJoinRequest extends JoinRequest, ProjectCancelWindow {
 export interface ProjectDetail extends Project {
   /** Скільки місць зайнято схваленими заявками; вільних — capacity - accepted_count */
   accepted_count: number
+  /** Чому організація скасувала проєкт; null, якщо його не скасовано */
+  cancel_reason: string | null
+  /** Коли проєкт скасовано (ISO); null, якщо його не скасовано */
+  cancelled_at: string | null
 }
 
 /** Заявка на проєкт у кабінеті організації (ProjectJoinRequestRead) */

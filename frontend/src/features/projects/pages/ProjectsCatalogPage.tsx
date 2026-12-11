@@ -23,12 +23,14 @@ import {
   useProjects,
 } from '@/features/projects/hooks'
 import { EXPERIENCE_LABELS } from '@/features/projects/utils'
+import { useReviewerOrganizationIds } from '@/features/users/profileMode'
 import { useDebounce } from '@/hooks/useDebounce'
 import {
   useFiltersRemountKey,
   useWriteFiltersToUrl,
 } from '@/hooks/useFiltersRemountKey'
 import { kyivToIso } from '@/lib/kyiv-time'
+import { SEARCH_MAX_LENGTH } from '@/lib/search'
 import type { ExperienceLevel, ProjectCategory } from '@/types/project'
 
 /**
@@ -176,6 +178,8 @@ const ProjectsCatalog = () => {
   const joinStatuses = useMyProjectRequestStatuses(
     projects.map((project) => project.id),
   )
+  // На проєкти організацій, де користувач розглядає заявки, він не подає їх сам
+  const reviewerOrganizationIds = useReviewerOrganizationIds()
 
   const categoryNames = useMemo(
     () => new Map(categoryItems.map((item) => [item.key, item.name])),
@@ -244,6 +248,7 @@ const ProjectsCatalog = () => {
             data-testid="project-search"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
+            maxLength={SEARCH_MAX_LENGTH}
             placeholder="Пошук або #хештег"
             aria-describedby="project-search-hint"
             className={inputClass('md')}
@@ -472,6 +477,9 @@ const ProjectsCatalog = () => {
                       onCategoryClick={handleCategoryClick}
                       joinStatus={joinStatuses.statuses.get(project.id)}
                       isJoinStatusLoading={joinStatuses.isLoading}
+                      isOrganizer={reviewerOrganizationIds.has(
+                        project.organization_id,
+                      )}
                       organizationName={project.organization.name}
                       cityName={
                         project.city_id !== null

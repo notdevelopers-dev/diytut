@@ -1,3 +1,4 @@
+import type { RequestsTab } from '@/features/organizations/components/project-requests/utils'
 import type { DashboardTab } from '@/features/organizations/pages/OrganizationDashboardPage'
 import { NOTIFICATION_TYPES } from './types'
 import type {
@@ -25,7 +26,7 @@ const organizationPage: PathBuilder = ({ organization_id }) =>
  * стосується сповіщення: кабінет і редагування роблять її активною (useOrganizationFromUrl).
  */
 const organizationCabinet =
-  (path: string, tab?: DashboardTab): PathBuilder =>
+  (path: string, tab?: DashboardTab | RequestsTab): PathBuilder =>
   ({ organization_id }) => {
     if (!organization_id) return null
     const params = new URLSearchParams()
@@ -37,13 +38,19 @@ const organizationCabinet =
 const dashboard = (tab?: DashboardTab) =>
   organizationCabinet('/organization/dashboard', tab)
 
-/** Заявки на проєкт у кабінеті (SCRUM-164); без project_id — розділ заявок кабінету */
-const projectJoinRequests: PathBuilder = (payload) =>
-  payload.project_id
-    ? organizationCabinet(
-        `/organization/projects/${payload.project_id}/join-requests`,
-      )(payload)
-    : dashboard('requests')(payload)
+/**
+ * Заявки на проєкт у кабінеті (SCRUM-164) на потрібній вкладці (за замовчуванням — «На
+ * розгляді»); без project_id — розділ заявок кабінету
+ */
+const projectJoinRequests =
+  (tab?: RequestsTab): PathBuilder =>
+  (payload) =>
+    payload.project_id
+      ? organizationCabinet(
+          `/organization/projects/${payload.project_id}/join-requests`,
+          tab,
+        )(payload)
+      : dashboard('requests')(payload)
 
 /** Підтвердження участі й години проєкту (SCRUM-162); без project_id — кабінет */
 const projectAttendances: PathBuilder = (payload) =>
@@ -55,8 +62,9 @@ const projectAttendances: PathBuilder = (payload) =>
 
 /** Кожен тип мусить мати шлях: новий тип без запису тут не збереться */
 const PATHS: Record<NotificationType, PathBuilder> = {
-  join_request_received: projectJoinRequests,
-  join_request_cancelled: projectJoinRequests,
+  join_request_received: projectJoinRequests(),
+  // Скасованої заявки на вкладці «На розгляді» вже немає
+  join_request_cancelled: projectJoinRequests('cancelled'),
   // Рішення щодо заявки: на проєкт — його сторінка, на вступ — сторінка організації
   join_request_accepted: (payload) =>
     payload.project_id ? projectPage(payload) : organizationPage(payload),
