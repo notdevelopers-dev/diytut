@@ -1,12 +1,28 @@
 import { Link } from 'react-router-dom'
 import type { OrganizationJoinRequest } from '@/types/organization'
-import { applicantName, formatDateTime, JOIN_REQUEST_GRID } from './format'
+import {
+  applicantName,
+  formatDateTime,
+  JOIN_REQUEST_GRID,
+  reviewerName,
+} from './format'
 import { UserAvatar } from '@/components/ui/UserAvatar'
+
+/** Підпис і колір статусу заявки на вступ (cancelled буває лише в заявок на проєкт) */
+const STATUS_BADGES: Record<
+  OrganizationJoinRequest['status'],
+  { label: string; className: string }
+> = {
+  pending: { label: 'На розгляді', className: 'bg-info text-black' },
+  accepted: { label: 'Схвалено', className: 'bg-[#B5F291] text-black' },
+  rejected: { label: 'Відхилено', className: 'bg-[#E14848] text-white' },
+  cancelled: { label: 'Скасовано', className: 'bg-[#C2D4EA] text-black' },
+}
 
 /**
  * Заявка на вступ: волонтер і контакт, супровідний лист («Переглянути»), дата
  * подачі, статус і кнопки «Схвалити» / «Відхилити». Поки запит до бекенду триває,
- * кнопки неактивні.
+ * кнопки неактивні. У розглянутої заявки замість кнопок — коли й хто ухвалив рішення.
  */
 export const JoinRequestCard = ({
   request,
@@ -35,16 +51,27 @@ export const JoinRequestCard = ({
     .join(' · ')
   const isBusy = pendingAction !== null
   const name = applicantName(request)
+  const isPending = request.status === 'pending'
+  const badge = STATUS_BADGES[request.status]
+  const reviewedAt = request.reviewed_at
+    ? formatDateTime(request.reviewed_at).date
+    : null
+  const reviewer = reviewerName(request)
 
   return (
     <li className="flex flex-col">
       <div
-        className={`relative grid grid-cols-1 gap-2 bg-[#F3F8FF] px-3 py-3 text-sm ${JOIN_REQUEST_GRID}`}
+        className={`relative grid grid-cols-1 gap-2 px-3 py-3 text-sm ${JOIN_REQUEST_GRID} ${
+          isPending ? 'bg-[#F3F8FF]' : 'bg-white'
+        }`}
       >
-        <span
-          aria-hidden="true"
-          className="absolute inset-y-0 left-0 w-[3px] bg-main"
-        />
+        {/* Заявки, що чекають рішення, виділені */}
+        {isPending && (
+          <span
+            aria-hidden="true"
+            className="absolute inset-y-0 left-0 w-[3px] bg-main"
+          />
+        )}
         <div className="flex min-w-0 items-center gap-2">
           <UserAvatar userId={request.user.id} size={36} />
           <div className="flex min-w-0 flex-col">
@@ -76,31 +103,42 @@ export const JoinRequestCard = ({
           <span>{date}</span>
           <span>{time}</span>
         </div>
-        <div>
-          <span className="inline-flex h-6 items-center rounded-[5px] bg-info px-3 text-xs text-black">
-            На розгляді
+        <div className="flex flex-col items-start gap-1">
+          <span
+            className={`inline-flex h-6 items-center rounded-[5px] px-3 text-xs ${badge.className}`}
+          >
+            {badge.label}
           </span>
+          {reviewedAt && (
+            <span className="text-xs text-black">{reviewedAt}</span>
+          )}
         </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={onAccept}
-            disabled={isBusy}
-            aria-label={`Схвалити заявку: ${name}`}
-            className="h-6 cursor-pointer rounded-[5px] bg-[#B5F291] px-3 text-xs text-black hover:brightness-95 disabled:cursor-wait disabled:opacity-60"
-          >
-            {pendingAction === 'accepted' ? 'Схвалення…' : 'Схвалити'}
-          </button>
-          <button
-            type="button"
-            onClick={onReject}
-            disabled={isBusy}
-            aria-label={`Відхилити заявку: ${name}`}
-            className="h-6 cursor-pointer rounded-[5px] bg-[#E14848] px-3 text-xs text-white hover:brightness-95 disabled:cursor-wait disabled:opacity-60"
-          >
-            {pendingAction === 'rejected' ? 'Відхилення…' : 'Відхилити'}
-          </button>
-        </div>
+        {isPending ? (
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={onAccept}
+              disabled={isBusy}
+              aria-label={`Схвалити заявку: ${name}`}
+              className="h-6 cursor-pointer rounded-[5px] bg-[#B5F291] px-3 text-xs text-black hover:brightness-95 disabled:cursor-wait disabled:opacity-60"
+            >
+              {pendingAction === 'accepted' ? 'Схвалення…' : 'Схвалити'}
+            </button>
+            <button
+              type="button"
+              onClick={onReject}
+              disabled={isBusy}
+              aria-label={`Відхилити заявку: ${name}`}
+              className="h-6 cursor-pointer rounded-[5px] bg-[#E14848] px-3 text-xs text-white hover:brightness-95 disabled:cursor-wait disabled:opacity-60"
+            >
+              {pendingAction === 'rejected' ? 'Відхилення…' : 'Відхилити'}
+            </button>
+          </div>
+        ) : (
+          <span className="text-xs text-black">
+            {reviewer ? `Рішення: ${reviewer}` : 'Рішення ухвалено'}
+          </span>
+        )}
       </div>
       {isMessageOpen && request.message && (
         <div className="bg-white px-3 py-3 text-sm whitespace-pre-wrap text-black">

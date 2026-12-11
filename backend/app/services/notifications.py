@@ -4,9 +4,11 @@ from sqlalchemy import ColumnElement, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import errors
+from app.db import search_filter
 from app.models import Notification, OrganizationMember
 from app.schemas.notifications import (
     NotificationAudienceEnum,
+    NotificationsSort,
     OrganizationUnreadCount,
     UnreadCount,
 )
@@ -55,17 +57,58 @@ async def list_notifications(
     limit: int,
     offset: int,
 ) -> list[Notification]:
-    """Сповіщення користувача, нові спершу; з unread — лише непрочитані."""
+    """Сповіщення користувача, свіжіші спершу; з unread — лише непрочитані."""
+    filters = _list_filters(user_id, audience, unread=unread, search=None)
+    return await _notifications(
+        db_session, filters, NotificationsSort.newest, limit=limit, offset=offset
+    )
+
+
+async def list_notifications_page(
+    db_session: AsyncSession,
+    user_id: int,
+    audience: Audience | None,
+    *,
+    unread: bool,
+    search: str | None,
+    sort: NotificationsSort,
+    limit: int,
+    offset: int,
+) -> tuple[list[Notification], int]:
+    """Сторінка сповіщень і скільки їх усього під фільтрами; з unread — лише непрочитані,
+    з search — лише ті, де запит є в заголовку чи тексті."""
+    filters = _list_filters(user_id, audience, unread=unread, search=search)
+    total = await db_session.scalar(select(func.count()).select_from(Notification).where(*filters))
+    items = await _notifications(db_session, filters, sort, limit=limit, offset=offset)
+    return items, total or 0
+
+
+def _list_filters(
+    user_id: int, audience: Audience | None, *, unread: bool, search: str | None
+) -> list[ColumnElement[bool]]:
     filters = _filters(user_id, audience)
     if unread:
         filters.append(Notification.is_read.is_(False))
-    query = (
-        select(Notification)
-        .where(*filters)
-        .order_by(Notification.created_at.desc(), Notification.id.desc())
-        .limit(limit)
-        .offset(offset)
+    matches = search_filter(search, Notification.title, Notification.message)
+    if matches is not None:
+        filters.append(matches)
+    return filters
+
+
+async def _notifications(
+    db_session: AsyncSession,
+    filters: list[ColumnElement[bool]],
+    sort: NotificationsSort,
+    *,
+    limit: int,
+    offset: int,
+) -> list[Notification]:
+    order = (
+        (Notification.created_at.desc(), Notification.id.desc())
+        if sort == NotificationsSort.newest
+        else (Notification.created_at, Notification.id)
     )
+    query = select(Notification).where(*filters).order_by(*order).limit(limit).offset(offset)
     return list(await db_session.scalars(query))
 
 

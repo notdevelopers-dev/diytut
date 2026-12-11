@@ -10,7 +10,7 @@ import type {
   Project,
   ProjectCategory,
   ProjectDetail,
-  ProjectJoinRequest,
+  ProjectJoinRequestPage,
   ProjectJoinRequestStatus,
   ProjectParticipantAttendance,
   TagSuggestion,
@@ -140,17 +140,26 @@ export const fetchProject = async (
 export const PROJECT_REQUESTS_PAGE_SIZE = 20
 
 /**
- * Заявки на проєкт для його організації (owner і admin), давніші першими, з рівнем
- * і годинами волонтера. Без статусу бекенд віддає ті, що на розгляді.
+ * Сторінка заявок на проєкт для його організації (з правом review_requests), давніші
+ * першими, з рівнем і годинами волонтера: заявки, total під статусом і пошуком і
+ * лічильники статусів. Пошук (ім'я, нікнейм, текст заявки) — на бекенді.
  */
 export const fetchProjectJoinRequests = async (
   projectId: number,
   status: JoinRequestStatus,
   offset: number,
-): Promise<ProjectJoinRequest[]> => {
-  const { data } = await apiClient.get<ProjectJoinRequest[]>(
-    `/projects/${projectId}/join-requests`,
-    { params: { status, limit: PROJECT_REQUESTS_PAGE_SIZE, offset } },
+  search = '',
+): Promise<ProjectJoinRequestPage> => {
+  const { data } = await apiClient.get<ProjectJoinRequestPage>(
+    `/projects/${projectId}/join-requests/page`,
+    {
+      params: {
+        status,
+        ...(search ? { search } : {}),
+        limit: PROJECT_REQUESTS_PAGE_SIZE,
+        offset,
+      },
+    },
   )
   return data
 }

@@ -1028,3 +1028,134 @@ def test_started_project_has_no_reapply_time(client, db, make_project, setup) ->
     sign_in(client, setup["volunteer"])
 
     assert client.get(status_url(project_id)).json()["can_reapply_at"] is None
+
+
+# --- сторінки заявок на проєкт і ігнору ---
+
+IGNORED_PAGE_URL = "/api/organizations/me/ignored-users/page"
+
+
+def requests_page_url(project_id: int) -> str:
+    return f"/api/projects/{project_id}/join-requests/page"
+
+
+def set_names(db, user_id: int, first_name: str, last_name: str) -> None:
+    async def update(session) -> None:
+        user = await session.get(User, user_id)
+        user.first_name, user.last_name = first_name, last_name
+
+    db(update)
+
+
+def nickname_of(db, user_id: int) -> str:
+    async def read(session) -> str:
+        return (await session.get(User, user_id)).nickname
+
+    return db(read)
+
+
+def test_requests_page_items_total_and_counts(client, db, make_user, setup) -> None:
+    pending = [add_request(db, setup["org"], setup["project"], make_user()) for _ in range(3)]
+    add_request(
+        db, setup["org"], setup["project"], make_user(), status=JoinRequestStatusEnum.accepted
+    )
+    for status in (JoinRequestStatusEnum.rejected, JoinRequestStatusEnum.cancelled):
+        add_request(db, setup["org"], setup["project"], make_user(), status=status)
+    sign_in(client, setup["owner"])
+
+    body = client.get(requests_page_url(setup["project"]), params={"limit": 2}).json()
+
+    # Давніші спершу; total — усі на розгляді, а не лише на сторінці
+    assert [item["id"] for item in body["items"]] == pending[:2]
+    assert body["total"] == 3
+    assert body["counts"] == {"pending": 3, "accepted": 1, "rejected": 1, "cancelled": 1}
+    assert body["items"][0]["user"]["experience_level"] == "novice"
+
+
+def test_requests_page_search(client, db, make_user, setup) -> None:
+    by_name, by_message, by_nickname, other = (make_user() for _ in range(4))
+    set_names(db, by_name, "Марія", "Коваль_100%")
+    ids = {
+        by_name: add_request(db, setup["org"], setup["project"], by_name),
+        by_message: add_request(
+            db, setup["org"], setup["project"], by_message, message="Знайомий КОВАЛЬ порадив"
+        ),
+        by_nickname: add_request(db, setup["org"], setup["project"], by_nickname),
+        other: add_request(
+            db, setup["org"], setup["project"], other, status=JoinRequestStatusEnum.accepted
+        ),
+    }
+    sign_in(client, setup["owner"])
+    url = requests_page_url(setup["project"])
+
+    found = client.get(url, params={"search": " коваль "}).json()
+    literal = client.get(url, params={"search": "_100%"}).json()
+    nickname = client.get(url, params={"search": nickname_of(db, by_nickname).upper()}).json()
+    full_name = client.get(url, params={"search": "марія коваль"}).json()
+
+    # Без урахування регістру, за ім'ям, текстом заявки й нікнеймом, лише під статусом
+    assert [item["id"] for item in found["items"]] == [ids[by_name], ids[by_message]]
+    assert found["total"] == 2
+    # Лічильники вкладок — без пошуку
+    assert found["counts"]["pending"] == 3
+    assert [item["id"] for item in literal["items"]] == [ids[by_name]]
+    assert [item["id"] for item in nickname["items"]] == [ids[by_nickname]]
+    # Ім'я й прізвище разом, як їх показує список
+    assert [item["id"] for item in full_name["items"]] == [ids[by_name]]
+
+
+@pytest.mark.parametrize("params", [{"status": "unknown"}, {"limit": 101}, {"search": "x" * 201}])
+def test_requests_page_validation(client, setup, params) -> None:
+    sign_in(client, setup["owner"])
+
+    assert client.get(requests_page_url(setup["project"]), params=params).status_code == 422
+
+
+def test_requests_page_permissions(client, db, make_user, setup) -> None:
+    member_id = make_user()
+    add_member(db, setup["org"], member_id, OrgMemberRoleEnum.member)
+
+    sign_in(client, member_id)
+    member = client.get(requests_page_url(setup["project"]))
+    sign_in(client, setup["volunteer"])
+    outsider = client.get(requests_page_url(setup["project"]))
+
+    assert member.status_code == 403
+    assert outsider.status_code == 404
+
+
+def ignore(client, db, setup, user_id: int, project_id: int) -> None:
+    request_id = add_request(db, setup["org"], project_id, user_id)
+    response = client.patch(review_url(request_id), json={"status": "rejected", "ignore": True})
+    assert response.status_code == 200
+
+
+def test_ignored_page_total_and_search(client, db, make_project, make_user, setup) -> None:
+    sign_in(client, setup["owner"])
+    users = [make_user() for _ in range(3)]
+    set_names(db, users[1], "Олег", "Мороз")
+    for user_id in users:
+        ignore(client, db, setup, user_id, make_project(setup["org"]))
+
+    page = client.get(IGNORED_PAGE_URL, params={"limit": 2}).json()
+    found = client.get(IGNORED_PAGE_URL, params={"search": "мороз"}).json()
+    full_name = client.get(IGNORED_PAGE_URL, params={"search": "Мороз Олег"}).json()
+    nickname = client.get(IGNORED_PAGE_URL, params={"search": nickname_of(db, users[2])}).json()
+
+    # Свіжіші спершу; total — усі в ігнорі, а не лише на сторінці
+    assert [item["user"]["id"] for item in page["items"]] == users[:0:-1]
+    assert page["total"] == 3
+    assert [item["user"]["id"] for item in found["items"]] == [users[1]]
+    assert found["total"] == 1
+    # Ім'я й прізвище разом, у будь-якому порядку
+    assert [item["user"]["id"] for item in full_name["items"]] == [users[1]]
+    assert [item["user"]["id"] for item in nickname["items"]] == [users[2]]
+
+
+def test_ignored_page_permissions(client, db, make_user, setup) -> None:
+    member_id = make_user()
+    add_member(db, setup["org"], member_id, OrgMemberRoleEnum.member)
+    sign_in(client, member_id)
+
+    assert client.get(IGNORED_PAGE_URL).status_code == 403
+    assert client.get(IGNORED_PAGE_URL, params={"search": "x" * 201}).status_code == 422

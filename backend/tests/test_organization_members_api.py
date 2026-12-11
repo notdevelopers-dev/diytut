@@ -212,7 +212,8 @@ def test_any_member_lists_members_without_contacts(client: TestClient, org) -> N
     assert "email" not in owner["user"] and "phone" not in owner["user"]
 
 
-@pytest.mark.parametrize("search", ["мельник", "MELNYK", "мель"])
+# Повне ім'я — в будь-якому порядку, як його показує список
+@pytest.mark.parametrize("search", ["мельник", "MELNYK", "мель", "Іван Мельник", "мельник іван"])
 def test_members_search(client: TestClient, org, search: str) -> None:
     sign_in(client, org["owner"])
 

@@ -1,4 +1,4 @@
-import type { JoinRequest } from '@/types/organization'
+import type { JoinRequest, JoinRequestStatus } from '@/types/organization'
 
 /** Рівень досвіду (app.models.experience.ExperienceLevelEnum), від нижчого до вищого */
 export type ExperienceLevel =
@@ -142,6 +142,15 @@ export interface ProjectJoinRequest extends JoinRequest {
     confirmed_hours: string
     experience_level: ExperienceLevel
   }
+}
+
+/** GET /api/projects/{id}/join-requests/page (ProjectJoinRequestPage) */
+export interface ProjectJoinRequestPage {
+  items: ProjectJoinRequest[]
+  /** Скільки заявок під статусом і пошуком */
+  total: number
+  /** Скільки заявок у кожному статусі, без урахування пошуку */
+  counts: Record<JoinRequestStatus, number>
 }
 
 /**

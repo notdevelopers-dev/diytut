@@ -6,9 +6,11 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { AUTH_ME_QUERY_KEY } from '@/features/auth/hooks'
+import type { User } from '@/features/auth/types'
 import { getErrorStatus } from '@/lib/errors'
 import { USER_SCOPED_META } from '@/lib/query-client'
 import type {
+  IncomingJoinRequestsParams,
   OrganizationDraft,
   OrganizationDraftPayload,
   OrganizationRoleInput,
@@ -17,7 +19,7 @@ import { uniqueBy } from '@/lib/unique'
 import type {
   JoinRequestDecision,
   OrganizationInvitation,
-  OrganizationJoinRequest,
+  OrganizationJoinRequestPage,
 } from '@/types/organization'
 import type { ProjectStatus } from '@/types/project'
 import {
@@ -368,34 +370,80 @@ export const useCreateJoinRequest = (organizationId: number) => {
 const incomingRequestsKey = (organizationId: number | undefined) =>
   ['organizations', 'incoming-requests', organizationId] as const
 
-/** Заявки на вступ, що чекають розгляду (кабінет організації) */
+/**
+ * Вигляд «Вхідних запитів» за замовчуванням. З ним же кабінет рахує заявки на розгляді
+ * для бейджа на вкладці учасників: той самий ключ, тож при переході на вкладку запитів
+ * повторного запиту немає.
+ */
+export const DEFAULT_INCOMING_REQUESTS_PARAMS: IncomingJoinRequestsParams = {
+  status: 'all',
+  search: '',
+  sort: 'newest',
+  offset: 0,
+}
+
+/** Заявки на вступ до організації в кабінеті: сторінка, total і лічильники вкладок */
 export const useIncomingJoinRequests = (
   organizationId: number | undefined,
+  params: IncomingJoinRequestsParams,
   enabled: boolean,
 ) =>
   useQuery({
-    queryKey: incomingRequestsKey(organizationId),
-    queryFn: () => fetchIncomingJoinRequests(organizationId as number),
+    queryKey: [...incomingRequestsKey(organizationId), params],
+    queryFn: () => fetchIncomingJoinRequests(organizationId as number, params),
     // Заявки бачать лише власник і адміністратори: після виходу прибираємо з кешу
     meta: USER_SCOPED_META,
     enabled: enabled && Boolean(organizationId),
+    // Під час перемикання вкладок, пошуку й сторінок таблиця не блимає порожнечею. Але
+    // лише в межах однієї організації: заявки попередньої з активними кнопками рішення
+    // не показуємо
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === organizationId ? previous : undefined,
     // Учаснику без прав бекенд відповідає 403 — повторювати немає сенсу
     retry: false,
   })
 
 /**
- * Схвалити або відхилити заявку на вступ. Після успіху заявка зникає зі списку
- * (показуємо лише pending), а дані організації оновлюються — у ній новий учасник.
+ * Схвалити або відхилити заявку на вступ. Після успіху заявка одразу показує новий
+ * статус, а списки й лічильники заявок і дані організації (у ній новий учасник)
+ * оновлюються з бекенду.
  */
 export const useReviewJoinRequest = (organizationId: number | undefined) => {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, status }: { id: number; status: JoinRequestDecision }) =>
       reviewJoinRequest(id, status),
-    onSuccess: (_data, { id }) => {
-      queryClient.setQueryData<OrganizationJoinRequest[]>(
-        incomingRequestsKey(organizationId),
-        (old) => old?.filter((r) => r.id !== id),
+    onSuccess: (reviewed) => {
+      // Поки списки оновлюються з бекенду: новий статус, рецензент — поточний користувач,
+      // заявка переходить із «На розгляді» до «Опрацьованих» у лічильниках
+      const me = queryClient.getQueryData<User | null>(AUTH_ME_QUERY_KEY)
+      const reviewer = me?.id
+        ? {
+            id: Number(me.id),
+            first_name: me.firstName ?? null,
+            last_name: me.lastName ?? '',
+          }
+        : null
+      queryClient.setQueriesData<OrganizationJoinRequestPage>(
+        { queryKey: incomingRequestsKey(organizationId) },
+        (old) =>
+          old && {
+            ...old,
+            items: old.items.map((r) =>
+              r.id === reviewed.id
+                ? {
+                    ...r,
+                    status: reviewed.status,
+                    reviewed_at: reviewed.reviewed_at,
+                    reviewer,
+                  }
+                : r,
+            ),
+            counts: {
+              pending: Math.max(0, old.counts.pending - 1),
+              processed: old.counts.processed + 1,
+            },
+          },
       )
     },
     // І після помилки (заявку вже розглянув інший адмін) — свіжий список із бекенду
@@ -407,14 +455,32 @@ export const useReviewJoinRequest = (organizationId: number | undefined) => {
 const ignoredUsersKey = (organizationId: number | undefined) =>
   ['organizations', 'ignored-users', organizationId] as const
 
-/** Ігноровані волонтери організації (бачать власник і адміністратори) */
+/**
+ * Ігноровані волонтери організації (бачать ті, хто розглядає заявки) з пошуком на
+ * бекенді; «Показати ще» довантажує наступні 20. `total` — скільки всього під пошуком.
+ */
 export const useIgnoredUsers = (
   organizationId: number | undefined,
+  search: string,
   enabled: boolean,
 ) =>
-  useQuery({
-    queryKey: ignoredUsersKey(organizationId),
-    queryFn: () => fetchIgnoredUsers(organizationId as number),
+  useInfiniteQuery({
+    queryKey: [...ignoredUsersKey(organizationId), search],
+    queryFn: ({ pageParam }) =>
+      fetchIgnoredUsers(organizationId as number, {
+        offset: pageParam,
+        search,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, pages) => {
+      const loaded = pages.reduce((sum, page) => sum + page.items.length, 0)
+      return lastPage.items.length > 0 && loaded < lastPage.total
+        ? loaded
+        : undefined
+    },
+    // Поки шукаємо, лишаємо попередній список тієї самої організації
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === organizationId ? previous : undefined,
     enabled: enabled && Boolean(organizationId),
     meta: USER_SCOPED_META,
     retry: false,

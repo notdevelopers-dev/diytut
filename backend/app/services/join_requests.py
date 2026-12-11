@@ -1,12 +1,12 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import errors
-from app.db import violated_constraint
+from app.db import search_filter, violated_constraint
 from app.models import (
     JoinRequest,
     JoinRequestStatusEnum,
@@ -20,8 +20,15 @@ from app.models import (
     ProjectStatusEnum,
     User,
 )
+from app.models.user import USER_SEARCH_COLUMNS
 from app.notifications import create_notification, delete_organization_notifications
-from app.schemas.join_requests import JoinRequestCreate, JoinRequestReview
+from app.schemas.join_requests import (
+    JoinRequestCounts,
+    JoinRequestCreate,
+    JoinRequestReview,
+    JoinRequestsSort,
+    OrganizationJoinRequestsFilter,
+)
 from app.services import project_join_requests
 from app.services.organization_invitations import (
     close_pending_invitations,
@@ -167,22 +174,77 @@ async def get_join_request(
     return join_request
 
 
-async def list_pending_requests(
-    db_session: AsyncSession, organization_id: int, *, limit: int, offset: int
-) -> list[JoinRequest]:
-    """Заявки на розгляді для кабінету організації: давніші спершу, щоб ніхто не чекав вічно."""
-    query = (
-        _organization_requests()
-        .options(joinedload(JoinRequest.user, innerjoin=True))
-        .where(
-            JoinRequest.organization_id == organization_id,
-            JoinRequest.status == JoinRequestStatusEnum.pending,
+# Заявки на вступ, які організація вже розглянула. cancelled буває лише в заявок на проєкт
+PROCESSED_STATUSES = (JoinRequestStatusEnum.accepted, JoinRequestStatusEnum.rejected)
+
+FILTER_STATUSES = {
+    OrganizationJoinRequestsFilter.pending: (JoinRequestStatusEnum.pending,),
+    OrganizationJoinRequestsFilter.processed: PROCESSED_STATUSES,
+    OrganizationJoinRequestsFilter.all: (JoinRequestStatusEnum.pending, *PROCESSED_STATUSES),
+}
+
+
+async def list_organization_requests(
+    db_session: AsyncSession,
+    organization_id: int,
+    *,
+    status: OrganizationJoinRequestsFilter,
+    search: str | None,
+    sort: JoinRequestsSort,
+    limit: int,
+    offset: int,
+) -> tuple[list[JoinRequest], int, JoinRequestCounts]:
+    """Заявки на вступ для кабінету організації: сторінка під фільтром, total і лічильники.
+
+    Лічильники pending і processed не залежать ні від фільтра, ні від пошуку: вкладки
+    показують їх завжди. total — скільки заявок під фільтром і пошуком, для пагінації.
+    """
+    base = _organization_requests().where(JoinRequest.organization_id == organization_id)
+    counts = dict(
+        (
+            await db_session.execute(
+                base.with_only_columns(JoinRequest.status, func.count()).group_by(
+                    JoinRequest.status
+                )
+            )
+        ).all()
+    )
+
+    query = base.where(JoinRequest.status.in_(FILTER_STATUSES[status]))
+    matches = search_filter(search, *USER_SEARCH_COLUMNS, JoinRequest.message)
+    if matches is not None:
+        query = query.join(User, User.id == JoinRequest.user_id).where(matches)
+        total = await db_session.scalar(select(func.count()).select_from(query.subquery()))
+    else:
+        total = sum(counts.get(value, 0) for value in FILTER_STATUSES[status])
+
+    # Розглянуті — за датою рішення, щоб щойно схвалена давня заявка була на початку
+    # «нових»; решта — за датою подачі (черга на розгляд за замовчуванням давніші спершу,
+    # щоб ніхто не чекав вічно)
+    column = (
+        JoinRequest.reviewed_at
+        if status == OrganizationJoinRequestsFilter.processed
+        else JoinRequest.created_at
+    )
+    order = (
+        (column.desc().nulls_last(), JoinRequest.id.desc())
+        if sort == JoinRequestsSort.newest
+        else (column.asc().nulls_last(), JoinRequest.id)
+    )
+    items = await db_session.scalars(
+        query.options(
+            joinedload(JoinRequest.user, innerjoin=True),
+            joinedload(JoinRequest.reviewer),
         )
-        .order_by(JoinRequest.created_at, JoinRequest.id)
+        .order_by(*order)
         .limit(limit)
         .offset(offset)
     )
-    return list(await db_session.scalars(query))
+    tab_counts = JoinRequestCounts(
+        pending=counts.get(JoinRequestStatusEnum.pending, 0),
+        processed=sum(counts.get(value, 0) for value in PROCESSED_STATUSES),
+    )
+    return list(items), total or 0, tab_counts
 
 
 async def _lock_join_request(db_session: AsyncSession, join_request_id: int) -> JoinRequest | None:

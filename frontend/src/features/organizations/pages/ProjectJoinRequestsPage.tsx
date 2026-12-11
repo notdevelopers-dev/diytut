@@ -45,14 +45,14 @@ import {
   useReviewProjectJoinRequest,
 } from '@/features/projects/hooks'
 import { useActivateOrganization } from '@/features/users/profileMode'
+import { useLastKnown } from '@/hooks/useLastKnown'
+import { useSearchQuery } from '@/hooks/useSearchQuery'
 import { getErrorStatus } from '@/lib/errors'
 import { pluralUk } from '@/lib/plural'
+import { SEARCH_MAX_LENGTH } from '@/lib/search'
 import type { ProjectJoinRequest } from '@/types/project'
 
 type Feedback = { tone: 'success' | 'error'; text: string }
-
-const matches = (query: string, values: (string | null | undefined)[]) =>
-  !query || values.some((value) => (value ?? '').toLowerCase().includes(query))
 
 /**
  * Заявки на проєкт (SCRUM-164, /organization/projects/:id/join-requests; сюди ведуть і
@@ -78,6 +78,8 @@ export const ProjectJoinRequestsPage = () => {
   }
   const { user: currentUser } = useAuth()
   const [search, setSearch] = useState('')
+  // Пошук — на бекенді, по всіх заявках і всьому ігнору, а не лише завантажених
+  const query = useSearchQuery(search)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [rejectTarget, setRejectTarget] = useState<{
     request: ProjectJoinRequest
@@ -97,30 +99,39 @@ export const ProjectJoinRequestsPage = () => {
   const requestsQuery = useProjectJoinRequests(
     projectId,
     tab === 'ignored' ? 'pending' : tab,
+    query,
     tab !== 'ignored' && Boolean(project),
   )
-  const ignoredQuery = useIgnoredUsers(organizationId, tab === 'ignored')
+  const ignoredQuery = useIgnoredUsers(organizationId, query, tab === 'ignored')
+  // Лічильник вкладки «Ігноровані» — без пошуку; без пошуку на цій вкладці це той самий
+  // запит, що й список
+  const ignoredTotal = useIgnoredUsers(
+    organizationId,
+    '',
+    Boolean(project),
+  ).data?.pages.at(-1)?.total
   const review = useReviewProjectJoinRequest(projectId)
   const unignore = useUnignoreUser(organizationId)
 
-  const query = search.trim().toLowerCase()
   const requests = useMemo(
-    () =>
-      (requestsQuery.data?.pages.flat() ?? []).filter((r) =>
-        matches(query, [applicantName(r), r.user.nickname, r.message]),
-      ),
-    [requestsQuery.data, query],
+    () => requestsQuery.data?.pages.flatMap((page) => page.items) ?? [],
+    [requestsQuery.data],
   )
   const ignored = useMemo(
-    () =>
-      (ignoredQuery.data ?? []).filter((item) =>
-        matches(query, [
-          [item.user.first_name, item.user.last_name].filter(Boolean).join(' '),
-          item.user.nickname,
-        ]),
-      ),
-    [ignoredQuery.data, query],
+    () => ignoredQuery.data?.pages.flatMap((page) => page.items) ?? [],
+    [ignoredQuery.data],
   )
+  // Лічильники статусів — без пошуку, з останньої завантаженої сторінки. Поки список іншої
+  // вкладки вантажиться чи відкрито «Ігноровані», — останні відомі для цього проєкту
+  const counts = useLastKnown(
+    requestsQuery.data?.pages.at(-1)?.counts,
+    projectId,
+  )
+  const tabs = REQUEST_TABS.map((t) => ({
+    ...t,
+    count: t.id === 'ignored' ? ignoredTotal : counts?.[t.id],
+  }))
+  const activeQuery = tab === 'ignored' ? ignoredQuery : requestsQuery
 
   const decide = (
     request: ProjectJoinRequest,
@@ -284,7 +295,7 @@ export const ProjectJoinRequestsPage = () => {
             {/* Фільтри списку разом: статус ліворуч, пошук праворуч, якщо картка досить широка */}
             <div className="flex flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:justify-between">
               <PillTabs
-                tabs={REQUEST_TABS}
+                tabs={tabs}
                 value={tab}
                 onChange={setTab}
                 label="Заявки за статусом"
@@ -301,6 +312,7 @@ export const ProjectJoinRequestsPage = () => {
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Ім’я чи текст листа"
                   aria-label="Пошук серед заявок"
+                  maxLength={SEARCH_MAX_LENGTH}
                   className="h-full min-w-0 flex-1 bg-transparent text-sm text-black placeholder:text-muted-strong focus:outline-none"
                 />
               </label>
@@ -310,7 +322,11 @@ export const ProjectJoinRequestsPage = () => {
               role="tabpanel"
               id={pillTabPanelId('requests')}
               aria-labelledby={pillTabId('requests', tab)}
-              className="flex flex-col gap-4"
+              aria-busy={activeQuery.isPlaceholderData}
+              // Поки вантажиться новий пошук, попередній список приглушений
+              className={`flex flex-col gap-4 transition-opacity ${
+                activeQuery.isPlaceholderData ? 'opacity-50' : ''
+              }`}
             >
               {isListLoading ? (
                 <p className="py-8 text-center text-sm text-muted-strong">
@@ -336,54 +352,68 @@ export const ProjectJoinRequestsPage = () => {
                     text="Сюди потрапляють волонтери, чиї заявки відхилено з ігнором. Вони не можуть подавати заявки на проєкти вашої організації."
                   />
                 ) : (
-                  <ul className={cardListClass}>
-                    {ignored.map((item) => {
-                      const name = [item.user.first_name, item.user.last_name]
-                        .filter(Boolean)
-                        .join(' ')
-                      const since = formatDateTime(item.created_at)
-                      const isThis =
-                        unignore.isPending &&
-                        unignore.variables === item.user.id
-                      return (
-                        <li
-                          key={item.user.id}
-                          className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
-                        >
-                          <div className="flex min-w-0 items-center gap-3">
-                            <UserAvatar
-                              userId={item.user.id}
-                              size={44}
-                              className="shrink-0"
-                            />
-                            <div className="flex min-w-0 flex-col">
-                              <Link
-                                to={`/volunteers/${item.user.id}`}
-                                className="truncate text-base font-medium text-black no-underline hover:underline"
-                              >
-                                {name}
-                              </Link>
-                              <span className="truncate text-xs text-muted-strong">
-                                {item.user.nickname
-                                  ? `@${item.user.nickname} · `
-                                  : ''}
-                                в ігнорі з {since.date}
-                              </span>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => removeIgnore(item.user.id, name)}
-                            disabled={unignore.isPending}
-                            aria-label={`Зняти ігнор: ${name}`}
-                            className="h-9 w-fit cursor-pointer rounded-full border border-main/40 bg-white px-4 text-sm font-medium text-black transition hover:bg-main-light disabled:cursor-not-allowed disabled:opacity-50"
+                  <>
+                    <ul className={cardListClass}>
+                      {ignored.map((item) => {
+                        const name = [item.user.first_name, item.user.last_name]
+                          .filter(Boolean)
+                          .join(' ')
+                        const since = formatDateTime(item.created_at)
+                        const isThis =
+                          unignore.isPending &&
+                          unignore.variables === item.user.id
+                        return (
+                          <li
+                            key={item.user.id}
+                            className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
                           >
-                            {isThis ? 'Зняття…' : 'Зняти ігнор'}
-                          </button>
-                        </li>
-                      )
-                    })}
-                  </ul>
+                            <div className="flex min-w-0 items-center gap-3">
+                              <UserAvatar
+                                userId={item.user.id}
+                                size={44}
+                                className="shrink-0"
+                              />
+                              <div className="flex min-w-0 flex-col">
+                                <Link
+                                  to={`/volunteers/${item.user.id}`}
+                                  className="truncate text-base font-medium text-black no-underline hover:underline"
+                                >
+                                  {name}
+                                </Link>
+                                <span className="truncate text-xs text-muted-strong">
+                                  {item.user.nickname
+                                    ? `@${item.user.nickname} · `
+                                    : ''}
+                                  в ігнорі з {since.date}
+                                </span>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => removeIgnore(item.user.id, name)}
+                              disabled={unignore.isPending}
+                              aria-label={`Зняти ігнор: ${name}`}
+                              className="h-9 w-fit cursor-pointer rounded-full border border-main/40 bg-white px-4 text-sm font-medium text-black transition hover:bg-main-light disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {isThis ? 'Зняття…' : 'Зняти ігнор'}
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                    {ignoredQuery.hasNextPage && (
+                      <button
+                        type="button"
+                        onClick={() => void ignoredQuery.fetchNextPage()}
+                        disabled={ignoredQuery.isFetchingNextPage}
+                        className="mx-auto h-9 cursor-pointer rounded-full border border-main bg-white px-5 text-sm text-black hover:bg-main-faint disabled:opacity-60"
+                      >
+                        {ignoredQuery.isFetchingNextPage
+                          ? 'Завантаження…'
+                          : 'Показати ще'}
+                      </button>
+                    )}
+                  </>
                 )
               ) : requests.length === 0 ? (
                 <EmptyNote

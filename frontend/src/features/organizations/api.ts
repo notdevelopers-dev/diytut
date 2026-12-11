@@ -11,7 +11,9 @@ import type {
   OrganizationFeedbackPage,
   OrganizationListItem,
   OrganizationMember,
-  OrganizationJoinRequest,
+  OrganizationJoinRequestPage,
+  OrganizationJoinRequestsFilter,
+  JoinRequestsSort,
   OrganizationRole,
   OrgAvatar,
   OrgPermission,
@@ -316,22 +318,37 @@ export const createJoinRequest = async (
   return data
 }
 
-/** Максимум заявок за раз (ліміт бекенду) */
-export const INCOMING_REQUESTS_LIMIT = 100
+/** Заявок на сторінці «Вхідних запитів» кабінету */
+export const INCOMING_REQUESTS_PAGE_SIZE = 10
+
+export interface IncomingJoinRequestsParams {
+  status: OrganizationJoinRequestsFilter
+  /** Пошук за ім'ям, нікнеймом волонтера чи текстом заявки; порожній — без пошуку */
+  search: string
+  sort: JoinRequestsSort
+  offset: number
+}
 
 /**
- * Заявки на вступ, що чекають розгляду (лише pending; доступно owner і admin).
- * organization_id — бо користувач може бути в кількох організаціях.
+ * Заявки на вступ до організації для кабінету (доступно з правом review_requests):
+ * сторінка під фільтром, total для пагінації й лічильники вкладок. Фільтр, пошук і
+ * пагінація — на бекенді. Розглянуті заявки впорядковані за датою рішення, решта — за
+ * датою подачі. organization_id — бо користувач може бути в кількох організаціях.
  */
 export const fetchIncomingJoinRequests = async (
   organizationId: number,
-): Promise<OrganizationJoinRequest[]> => {
-  const { data } = await apiClient.get<OrganizationJoinRequest[]>(
-    '/organizations/me/join-requests',
+  { status, search, sort, offset }: IncomingJoinRequestsParams,
+): Promise<OrganizationJoinRequestPage> => {
+  const { data } = await apiClient.get<OrganizationJoinRequestPage>(
+    '/organizations/me/join-requests/page',
     {
       params: {
         organization_id: organizationId,
-        limit: INCOMING_REQUESTS_LIMIT,
+        status,
+        search: search || undefined,
+        sort,
+        limit: INCOMING_REQUESTS_PAGE_SIZE,
+        offset,
       },
     },
   )
@@ -355,13 +372,26 @@ export const reviewJoinRequest = async (
   return data
 }
 
-/** Волонтери, яких організація ігнорує: заявок на її проєкти вони не подають */
+export const IGNORED_USERS_PAGE_SIZE = 20
+
+/**
+ * Волонтери, яких організація ігнорує (заявок на її проєкти вони не подають), свіжіші
+ * першими, і скільки їх усього під пошуком. Пошук (ім'я, нікнейм) — на бекенді.
+ */
 export const fetchIgnoredUsers = async (
   organizationId: number,
-): Promise<IgnoredUser[]> => {
-  const { data } = await apiClient.get<IgnoredUser[]>(
-    '/organizations/me/ignored-users',
-    { params: { organization_id: organizationId, limit: 100 } },
+  { offset = 0, search = '' }: { offset?: number; search?: string } = {},
+): Promise<Page<IgnoredUser>> => {
+  const { data } = await apiClient.get<Page<IgnoredUser>>(
+    '/organizations/me/ignored-users/page',
+    {
+      params: {
+        organization_id: organizationId,
+        ...(search ? { search } : {}),
+        limit: IGNORED_USERS_PAGE_SIZE,
+        offset,
+      },
+    },
   )
   return data
 }

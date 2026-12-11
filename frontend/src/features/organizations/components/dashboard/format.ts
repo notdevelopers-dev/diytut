@@ -23,8 +23,14 @@ export const formatDateTime = (iso: string) => {
 }
 
 /** Ім’я волонтера із заявки: «Марія Коваль» */
-export const applicantName = (r: OrganizationJoinRequest) =>
+export const applicantName = (r: Pick<OrganizationJoinRequest, 'user'>) =>
   [r.user.first_name, r.user.last_name].filter(Boolean).join(' ')
+
+/** Хто з учасників організації розглянув заявку; null — ще на розгляді чи невідомо */
+export const reviewerName = (r: OrganizationJoinRequest) =>
+  r.reviewer
+    ? [r.reviewer.first_name, r.reviewer.last_name].filter(Boolean).join(' ')
+    : null
 
 /** Колонки заявки: табличний рядок на десктопі й картка на телефоні (Figma «Сповіщення організації») */
 export const JOIN_REQUEST_GRID =

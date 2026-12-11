@@ -1,12 +1,15 @@
 import { Check } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
+import { useLastKnown } from '@/hooks/useLastKnown'
+import { useSearchQuery } from '@/hooks/useSearchQuery'
 import { pluralUk } from '@/lib/plural'
+import { SEARCH_MAX_LENGTH } from '@/lib/search'
 import { useMarkAllRead, useNotifications, useUnreadCount } from '../hooks'
 import { NotificationItem } from '../components/NotificationItem'
 import { UnreadElsewhereLinks } from '../components/UnreadElsewhereLinks'
+import type { NotificationsSort } from '../types'
 
 type Tab = 'all' | 'unread'
-type Sort = 'newest' | 'oldest'
 
 /** «1 нове сповіщення», «2 нові сповіщення», «5 нових сповіщень» */
 const pluralNew = (n: number) =>
@@ -19,52 +22,54 @@ const pluralNew = (n: number) =>
  */
 export const NotificationsPage = () => {
   const [tab, setTab] = useState<Tab>('all')
-  // Кожен список вантажиться й опитується, лише поки відкрита його вкладка; дані іншої
-  // лишаються в кеші (для лічильника «Усі»)
-  const all = useNotifications({ enabled: tab === 'all' })
+  const [search, setSearch] = useState('')
+  const searchQuery = useSearchQuery(search)
+  const [sort, setSort] = useState<NotificationsSort>('newest')
+  // Пошук і порядок — на бекенді, по всіх сповіщеннях кабінету. Кожен список вантажиться
+  // й опитується, лише поки відкрита його вкладка
+  const all = useNotifications({
+    enabled: tab === 'all',
+    search: searchQuery,
+    sort,
+  })
   // «Непрочитані» фільтрує бекенд: серед перших 50 завантажених їх може й не бути
-  const unread = useNotifications({ unread: true, enabled: tab === 'unread' })
+  const unread = useNotifications({
+    unread: true,
+    enabled: tab === 'unread',
+    search: searchQuery,
+    sort,
+  })
   const {
     items,
     isLoading,
     isError,
+    isPlaceholderData,
     refetch,
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,
   } = tab === 'unread' ? unread : all
   const { audience } = all
+  // Лічильник «Усі» — без пошуку, тож береться зі списку «Усі», коли пошуку немає (порядок
+  // на кількість не впливає). Під пошуком і на вкладці «Непрочитані» — останній відомий для
+  // цього кабінету: окремого запиту на лічильник немає
+  const allTotal = useLastKnown(
+    searchQuery === '' && !all.isPlaceholderData ? all.total : undefined,
+    audience.kind === 'personal'
+      ? 'personal'
+      : `org-${audience.organizationId}`,
+  )
   const { current, elsewhere } = useUnreadCount()
   // Поки лічильник невідомий (вантажиться чи запит не вдався) — хоча б із завантаженого
   const unreadCount = current ?? all.items.filter((n) => !n.is_read).length
   const { mutate: markAllRead, isPending } = useMarkAllRead()
-  const [search, setSearch] = useState('')
-  const [sort, setSort] = useState<Sort>('newest')
-
-  const visible = useMemo(() => {
-    const query = search.trim().toLowerCase()
-    const filtered = query
-      ? items.filter(
-          (n) =>
-            n.title.toLowerCase().includes(query) ||
-            n.message.toLowerCase().includes(query),
-        )
-      : items
-    // Бекенд віддає нові спершу
-    return sort === 'newest' ? filtered : [...filtered].reverse()
-  }, [items, search, sort])
 
   const title =
     audience.kind === 'organization' ? 'Сповіщення організації' : 'Сповіщення'
 
-  const tabs: { id: Tab; label: string; count: string }[] = [
-    // Скільки всього, бекенд не каже: «50+», якщо завантажено не все
-    {
-      id: 'all',
-      label: 'Усі',
-      count: `${all.items.length}${all.hasNextPage ? '+' : ''}`,
-    },
-    { id: 'unread', label: 'Непрочитані', count: String(unreadCount) },
+  const tabs: { id: Tab; label: string; count: number | undefined }[] = [
+    { id: 'all', label: 'Усі', count: allTotal },
+    { id: 'unread', label: 'Непрочитані', count: unreadCount },
   ]
 
   return (
@@ -115,13 +120,16 @@ export const NotificationsPage = () => {
             }`}
           >
             {t.label}
-            <span
-              className={`rounded-full px-1.5 text-xs ${
-                tab === t.id ? 'bg-white text-main' : 'bg-white text-black'
-              }`}
-            >
-              {t.count}
-            </span>
+            {/* Поки кількість невідома, не показуємо нуль */}
+            {t.count !== undefined && (
+              <span
+                className={`rounded-full px-1.5 text-xs ${
+                  tab === t.id ? 'bg-white text-main' : 'bg-white text-black'
+                }`}
+              >
+                {t.count}
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -134,11 +142,12 @@ export const NotificationsPage = () => {
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Пошук у сповіщеннях"
           aria-label="Пошук у сповіщеннях"
+          maxLength={SEARCH_MAX_LENGTH}
           className="h-10 w-full rounded-full border border-main bg-[#DCECFF] px-5 text-sm text-black placeholder:text-[#8B99AA] focus:ring-2 focus:ring-main/40 focus:outline-none sm:flex-1"
         />
         <select
           value={sort}
-          onChange={(e) => setSort(e.target.value as Sort)}
+          onChange={(e) => setSort(e.target.value as NotificationsSort)}
           aria-label="Сортування"
           className="h-10 rounded-full border border-main bg-white px-4 text-sm text-black focus:ring-2 focus:ring-main/40 focus:outline-none"
         >
@@ -166,17 +175,23 @@ export const NotificationsPage = () => {
               Спробувати знову
             </button>
           </div>
-        ) : visible.length === 0 ? (
+        ) : items.length === 0 ? (
           <p className="px-4 py-10 text-center text-sm text-[#8B99AA]">
-            {search.trim()
+            {searchQuery
               ? 'Нічого не знайдено'
               : tab === 'unread'
                 ? 'Усі сповіщення прочитано'
                 : 'Сповіщень поки немає'}
           </p>
         ) : (
-          <div className="divide-y divide-[#EEF4FB]">
-            {visible.map((n) => (
+          // Поки вантажиться новий пошук чи порядок, попередній список приглушений
+          <div
+            aria-busy={isPlaceholderData}
+            className={`divide-y divide-[#EEF4FB] transition-opacity ${
+              isPlaceholderData ? 'opacity-50' : ''
+            }`}
+          >
+            {items.map((n) => (
               <NotificationItem key={n.id} notification={n} />
             ))}
           </div>

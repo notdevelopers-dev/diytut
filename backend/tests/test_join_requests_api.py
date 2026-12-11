@@ -33,6 +33,11 @@ def status_url(organization_id: int) -> str:
 
 
 DASHBOARD_URL = "/api/organizations/me/join-requests"
+PAGE_URL = "/api/organizations/me/join-requests/page"
+
+
+def review_url(request_id: int) -> str:
+    return f"/api/join-requests/{request_id}"
 
 
 @pytest.fixture
@@ -512,3 +517,178 @@ def test_dashboard_without_organization(client, make_user) -> None:
 
 def test_dashboard_requires_auth(client) -> None:
     assert client.get(DASHBOARD_URL).status_code == 401
+
+
+# GET /organizations/me/join-requests/page
+
+
+def nickname_of(db, user_id: int) -> str:
+    async def read(session) -> str:
+        return (await session.get(User, user_id)).nickname
+
+    return db(read)
+
+
+def submit_requests(client, organization_id: int, user_ids) -> list[int]:
+    ids = []
+    for user_id in user_ids:
+        sign_in(client, user_id)
+        ids.append(client.post(join_url(organization_id), json={}).json()["id"])
+    return ids
+
+
+def test_page_lists_pending_by_default(client, make_org, make_user, db) -> None:
+    org_id, owner_id = make_org()
+    other_org, _ = make_org()
+    first, second, reviewed = submit_requests(client, org_id, [make_user() for _ in range(3)])
+    submit_requests(client, other_org, [make_user()])
+    set_status(db, reviewed, JoinRequestStatusEnum.accepted)
+
+    sign_in(client, owner_id)
+    response = client.get(PAGE_URL)
+
+    assert response.status_code == 200
+    body = response.json()
+    # Без фільтра — лише заявки на розгляді до своєї організації, давніші спершу
+    assert [item["id"] for item in body["items"]] == [first, second]
+    assert body["total"] == 2
+    # Лічильники вкладок — по всій організації
+    assert body["counts"] == {"pending": 2, "processed": 1}
+    assert body["items"][0]["reviewer"] is None
+    assert "email" not in body["items"][0]["user"]
+
+
+def test_page_lists_processed_by_decision_date(client, make_org, make_user, db) -> None:
+    org_id, owner_id = make_org()
+    admin_id = make_user()
+    add_member(db, org_id, admin_id, OrgMemberRoleEnum.admin)
+    older, newer, pending = submit_requests(client, org_id, [make_user() for _ in range(3)])
+    # Новішу заявку розглянули першою, давнішу — потім
+    sign_in(client, admin_id)
+    client.patch(review_url(newer), json={"status": "rejected"})
+    sign_in(client, owner_id)
+    client.patch(review_url(older), json={"status": "accepted"})
+
+    newest = client.get(PAGE_URL, params={"status": "processed", "sort": "newest"}).json()
+    oldest = client.get(PAGE_URL, params={"status": "processed"}).json()
+
+    # Розглянуті — за датою рішення: щойно схвалена давня заявка перша серед «нових»
+    assert [(item["id"], item["status"]) for item in newest["items"]] == [
+        (older, "accepted"),
+        (newer, "rejected"),
+    ]
+    assert [item["id"] for item in oldest["items"]] == [newer, older]
+    assert newest["total"] == 2
+    assert newest["counts"] == {"pending": 1, "processed": 2}
+    assert newest["items"][0]["reviewer"] == {
+        "id": owner_id,
+        "first_name": "Тарас",
+        "last_name": "Шевченко",
+    }
+    assert newest["items"][1]["reviewer"]["id"] == admin_id
+    assert newest["items"][0]["reviewed_at"] is not None
+    assert pending not in [item["id"] for item in newest["items"]]
+
+
+def test_page_lists_all_newest_first(client, make_org, make_user) -> None:
+    org_id, owner_id = make_org()
+    created = submit_requests(client, org_id, [make_user() for _ in range(3)])
+    sign_in(client, owner_id)
+    client.patch(review_url(created[0]), json={"status": "rejected"})
+
+    body = client.get(PAGE_URL, params={"status": "all", "sort": "newest"}).json()
+
+    # Усі — за датою подачі, хоч одну з них уже розглянуто
+    assert [item["id"] for item in body["items"]] == created[::-1]
+    assert body["total"] == 3
+    assert body["counts"] == {"pending": 2, "processed": 1}
+
+
+def test_page_search(client, make_org, make_user, db) -> None:
+    org_id, owner_id = make_org()
+    by_name, by_message, by_nickname = (make_user() for _ in range(3))
+
+    async def rename(session) -> None:
+        user = await session.get(User, by_name)
+        user.last_name = "Коваль_100%"
+        return user.first_name
+
+    first_name = db(rename)
+    ids = {}
+    for user_id, message in (
+        (by_name, None),
+        (by_message, "Рекомендує пан КОВАЛЬ"),
+        (by_nickname, ""),
+    ):
+        sign_in(client, user_id)
+        ids[user_id] = client.post(join_url(org_id), json={"message": message}).json()["id"]
+
+    sign_in(client, owner_id)
+    found = client.get(PAGE_URL, params={"search": " коваль "}).json()
+    literal = client.get(PAGE_URL, params={"search": "_100%"}).json()
+    nickname = client.get(PAGE_URL, params={"search": nickname_of(db, by_nickname).upper()})
+    full_name = client.get(PAGE_URL, params={"search": f"{first_name} коваль"}).json()
+
+    # Без урахування регістру, за прізвищем і текстом заявки; лічильники вкладок — без пошуку
+    assert [item["id"] for item in found["items"]] == [ids[by_name], ids[by_message]]
+    assert found["total"] == 2
+    assert found["counts"] == {"pending": 3, "processed": 0}
+    # % і _ шукаються буквально
+    assert [item["id"] for item in literal["items"]] == [ids[by_name]]
+    assert [item["id"] for item in nickname.json()["items"]] == [ids[by_nickname]]
+    # Ім'я й прізвище разом, як їх показує список
+    assert [item["id"] for item in full_name["items"]] == [ids[by_name]]
+
+
+def test_page_pagination(client, make_org, make_user) -> None:
+    org_id, owner_id = make_org()
+    created = submit_requests(client, org_id, [make_user() for _ in range(3)])
+
+    sign_in(client, owner_id)
+    page = client.get(PAGE_URL, params={"limit": 2, "offset": 1}).json()
+
+    assert [item["id"] for item in page["items"]] == created[1:]
+    # total — усі заявки під фільтром, а не лише на сторінці
+    assert page["total"] == 3
+
+
+@pytest.mark.parametrize(
+    "params",
+    [{"status": "cancelled"}, {"sort": "random"}, {"limit": 101}, {"search": "x" * 201}],
+)
+def test_page_validation(client, make_org, params) -> None:
+    _, owner_id = make_org()
+    sign_in(client, owner_id)
+
+    assert client.get(PAGE_URL, params=params).status_code == 422
+
+
+def test_page_empty(client, make_org) -> None:
+    _, owner_id = make_org()
+    sign_in(client, owner_id)
+
+    response = client.get(PAGE_URL)
+
+    assert response.json() == {"items": [], "total": 0, "counts": {"pending": 0, "processed": 0}}
+
+
+def test_page_forbidden_for_member(client, make_org, make_user, db) -> None:
+    org_id, _ = make_org()
+    member_id = make_user()
+    add_member(db, org_id, member_id, OrgMemberRoleEnum.member)
+    sign_in(client, member_id)
+
+    response = client.get(PAGE_URL)
+
+    assert response.status_code == 403
+    assert error_type(response) == "not_join_request_reviewer"
+
+
+def test_page_foreign_organization(client, make_org) -> None:
+    _, owner_id = make_org()
+    other_org, _ = make_org()
+    sign_in(client, owner_id)
+
+    response = client.get(PAGE_URL, params={"organization_id": other_org})
+
+    assert response.status_code == 404

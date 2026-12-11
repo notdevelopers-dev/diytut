@@ -45,6 +45,19 @@ class NotificationRead(BaseModel):
     created_at: datetime
 
 
+class NotificationsSort(enum.StrEnum):
+    """Порядок сповіщень за часом створення."""
+
+    newest = enum.auto()
+    oldest = enum.auto()
+
+
+class NotificationPage(BaseModel):
+    items: list[NotificationRead]
+    # Скільки сповіщень під фільтрами й пошуком, для пагінації й лічильника вкладки
+    total: int
+
+
 class OrganizationUnreadCount(BaseModel):
     organization_id: int
     count: int
