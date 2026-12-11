@@ -30,8 +30,10 @@ import { getErrorStatus } from '@/lib/errors'
 import { hasOrgPermission } from '@/types/organization'
 
 /** Сайт і соцмережі в смузі контактів: такі самі «пігулки», як пошта й телефон */
-const externalLinkClass =
-  'truncate rounded-[5px] border border-main bg-[#DCECFF] px-4 py-0.5 text-center text-xs font-medium text-black/70 no-underline hover:text-black sm:max-w-[275px]'
+/** Контакт унизу сторінки: та сама пласка плашка, що й у контактах на сторінці проєкту */
+const contactClass =
+  'truncate rounded-[5px] border border-[#DCECFF] bg-[#F7FBFF] px-3 text-xs leading-[24px] font-medium text-[#5F6F82] no-underline hover:border-main hover:text-black'
+const externalLinkClass = `${contactClass} sm:max-w-[275px]`
 
 /** Публічна сторінка організації за макетом Figma («Public org page»). */
 export const OrganizationViewPage = () => {
@@ -346,24 +348,17 @@ export const OrganizationViewPage = () => {
 
       <OrganizationReviews organizationId={organization.id} />
 
-      {/* Контакти: у макеті смуга внизу сторінки; за ними сайт і соцмережі */}
+      {/* Контакти внизу сторінки, як на сторінці проєкту: підпис і пласкі плашки; за
+          поштою й телефоном — сайт і соцмережі */}
       <section
         aria-label="Контакти"
         className="mt-8 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3"
       >
-        <p className="rounded-[5px] border border-main bg-[#DCECFF] px-4 py-0.5 text-center text-xs font-medium text-black sm:w-[163px]">
-          Контакти
-        </p>
-        <a
-          href={`mailto:${organization.email}`}
-          className="truncate rounded-[5px] border border-main bg-[#DCECFF] px-4 py-0.5 text-center text-xs font-medium text-black/70 no-underline hover:text-black sm:min-w-[275px]"
-        >
+        <h2 className="text-sm font-medium text-black sm:mr-2">Контакти</h2>
+        <a href={`mailto:${organization.email}`} className={contactClass}>
           {organization.email}
         </a>
-        <a
-          href={`tel:${organization.phone}`}
-          className="rounded-[5px] border border-main bg-[#DCECFF] px-4 py-0.5 text-center text-xs font-medium text-black/70 no-underline hover:text-black sm:min-w-[147px]"
-        >
+        <a href={`tel:${organization.phone}`} className={contactClass}>
           {organization.phone}
         </a>
         {organization.website && (
