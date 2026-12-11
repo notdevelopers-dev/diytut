@@ -143,7 +143,8 @@ export const MyRequestActions = ({
             onConfirm={handleCancel}
             onCancel={() => setIsCancelOpen(false)}
           >
-            Ви точно впевнені, що хочете скасувати заявку на «{project.title}»?
+            Ви впевнені, що хочете скасувати{' '}
+            {isAccepted ? 'участь у проєкті' : 'заявку на'} «{project.title}»?
             Організатор отримає сповіщення про зміну ваших планів.
           </ConfirmDialog>
         )}
