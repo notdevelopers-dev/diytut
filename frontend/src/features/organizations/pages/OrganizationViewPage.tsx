@@ -205,39 +205,43 @@ export const OrganizationViewPage = () => {
       data-testid="organization-view-page"
       className="mx-auto w-full max-w-5xl px-3 py-4 sm:px-4 sm:py-6"
     >
-      {/* Профіль: назва, перевірка, місто, опис і кнопка вступу */}
+      {/* Профіль: аватарка з назвою й перевіркою, місто, опис і кнопка вступу */}
       <section aria-labelledby="organization-name">
-        <div className="mx-auto mb-4 w-full max-w-[405px] text-center">
-          <h1
-            id="organization-name"
-            className="rounded-[11px] border border-[#DCECFF] px-4 py-1.5 font-head text-2xl font-normal break-words text-black"
-          >
-            {organization.name}
-          </h1>
-          <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5">
-            {/* Сторінку бачать лише схвалені організації, тож статус завжди «перевірена» */}
-            <p className="inline-flex items-center gap-1 rounded-[5px] bg-[#B5F291] px-2 py-0.5 text-[11px] text-black">
-              <Check aria-hidden="true" className="size-3" />
-              Перевірена організація
-            </p>
-            {/* Без відгуків оцінки не показуємо: нуль виглядав би як погана оцінка */}
-            {organization.average_rating !== null &&
-              organization.reviews_count > 0 && (
-                <a
-                  href="#organization-reviews"
-                  data-testid="organization-rating"
-                  className="inline-flex items-center gap-1 rounded-[5px] border border-[#DCECFF] bg-white px-2 py-0.5 text-[11px] text-black no-underline hover:border-main"
-                >
-                  <Star
-                    aria-hidden="true"
-                    width={11}
-                    height={11}
-                    className="fill-[#F8B26C] text-[#F8B26C]"
-                  />
-                  {formatRating(organization.average_rating)} ·{' '}
-                  {reviewsLabel(organization.reviews_count)}
-                </a>
-              )}
+        {/* Аватарка зліва зверху, назва праворуч від неї, по центру за висотою аватарки */}
+        <div className="mb-4 flex items-center gap-4">
+          <OrganizationAvatar avatar={organization.avatar} size={72} />
+          <div className="flex min-w-0 flex-col items-start gap-1">
+            <h1
+              id="organization-name"
+              className="max-w-full rounded-[11px] border border-[#DCECFF] px-4 py-1.5 font-head text-2xl font-normal break-words text-black"
+            >
+              {organization.name}
+            </h1>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {/* Сторінку бачать лише схвалені організації, тож статус завжди «перевірена» */}
+              <p className="inline-flex items-center gap-1 rounded-[5px] bg-[#B5F291] px-2 py-0.5 text-[11px] text-black">
+                <Check aria-hidden="true" className="size-3" />
+                Перевірена організація
+              </p>
+              {/* Без відгуків оцінки не показуємо: нуль виглядав би як погана оцінка */}
+              {organization.average_rating !== null &&
+                organization.reviews_count > 0 && (
+                  <a
+                    href="#organization-reviews"
+                    data-testid="organization-rating"
+                    className="inline-flex items-center gap-1 rounded-[5px] border border-[#DCECFF] bg-white px-2 py-0.5 text-[11px] text-black no-underline hover:border-main"
+                  >
+                    <Star
+                      aria-hidden="true"
+                      width={11}
+                      height={11}
+                      className="fill-[#F8B26C] text-[#F8B26C]"
+                    />
+                    {formatRating(organization.average_rating)} ·{' '}
+                    {reviewsLabel(organization.reviews_count)}
+                  </a>
+                )}
+            </div>
           </div>
         </div>
 
@@ -247,12 +251,6 @@ export const OrganizationViewPage = () => {
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-8">
           <div className="flex flex-col gap-3 sm:w-[192px] sm:shrink-0">
-            {/* Аватарка над містом; назва організації — у заголовку вище */}
-            <OrganizationAvatar
-              avatar={organization.avatar}
-              size={96}
-              className="self-center"
-            />
             <p className="rounded-[5px] border border-[#DCECFF] px-2 text-center text-[11px] text-black">
               {cityName ?? 'Місто не вказано'}
             </p>
