@@ -207,10 +207,13 @@ export const OrganizationViewPage = () => {
     >
       {/* Профіль: аватарка з назвою й перевіркою, місто, опис і кнопка вступу */}
       <section aria-labelledby="organization-name">
-        {/* Аватарка зліва зверху; назва з перевіркою — по центру між нею й правим краєм
-            і по центру за висотою аватарки */}
-        <div className="mb-4 flex items-center gap-4">
-          <OrganizationAvatar avatar={organization.avatar} size={72} />
+        {/* Аватарка зверху, по центру над колонкою з містом і кнопкою вступу (та сама ширина
+            й відступ, що в ряду нижче); назва з перевіркою — по центру простору праворуч і по
+            центру за висотою аватарки */}
+        <div className="mb-4 flex items-center gap-4 sm:gap-8">
+          <div className="flex shrink-0 justify-center sm:w-[192px]">
+            <OrganizationAvatar avatar={organization.avatar} size={72} />
+          </div>
           <div className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
             <h1
               id="organization-name"
