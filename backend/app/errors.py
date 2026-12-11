@@ -44,6 +44,8 @@ class ErrorCode(StrEnum):
     ORGANIZATION_NOT_FOUND = "organization_not_found"
     ORGANIZATION_DRAFT_NOT_FOUND = "organization_draft_not_found"
     TOO_MANY_ORGANIZATION_DRAFTS = "too_many_organization_drafts"
+    TOO_MANY_ORGANIZATIONS = "too_many_organizations"
+    TOO_MANY_PENDING_ORGANIZATIONS = "too_many_pending_organizations"
     EDRPOU_TAKEN = "edrpou_taken"
     INVALID_EMAIL = "invalid_email"
     INVALID_EDRPOU = "invalid_edrpou"
@@ -130,6 +132,7 @@ class ErrorCode(StrEnum):
     APPLICANT_NOT_ADULT = "applicant_not_adult"
     APPLICANT_LEVEL_TOO_LOW = "applicant_level_too_low"
     APPLICANT_ALREADY_MEMBER = "applicant_already_member"
+    APPLICANT_TOO_MANY_ORGANIZATIONS = "applicant_too_many_organizations"
 
     # Підтвердження участі
     NOT_ATTENDANCE_MANAGER = "not_attendance_manager"
@@ -392,6 +395,25 @@ def not_organization_owner() -> HTTPException:
         status.HTTP_403_FORBIDDEN,
         ErrorCode.NOT_ORGANIZATION_OWNER,
         "Only the organization owner can do this",
+    )
+
+
+def too_many_organizations(limit: int) -> HTTPException:
+    # Створення організації, заявка на вступ чи прийняте запрошення понад ліміт членств
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.TOO_MANY_ORGANIZATIONS,
+        f"User cannot belong to more than {limit} organizations",
+        ctx={"limit": limit},
+    )
+
+
+def too_many_pending_organizations(limit: int) -> HTTPException:
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.TOO_MANY_PENDING_ORGANIZATIONS,
+        f"User cannot have more than {limit} organizations pending review",
+        ctx={"limit": limit},
     )
 
 
@@ -837,6 +859,17 @@ def applicant_already_member() -> HTTPException:
         status.HTTP_409_CONFLICT,
         ErrorCode.APPLICANT_ALREADY_MEMBER,
         "Volunteer is already a member of this organization",
+    )
+
+
+def applicant_too_many_organizations(limit: int) -> HTTPException:
+    # Розгляд заявки на вступ: волонтер уже в стількох організаціях, тож прийняти не можна,
+    # лише відхилити
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.APPLICANT_TOO_MANY_ORGANIZATIONS,
+        f"Volunteer already belongs to {limit} organizations",
+        ctx={"limit": limit},
     )
 
 

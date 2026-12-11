@@ -27,6 +27,13 @@ from app.schemas.organizations import REVIEWED_FIELDS, OrganizationCreate, Organ
 from app.services.cities import ensure_city_exists
 from app.services.project_visibility import projects_with_details
 
+# Скільки організацій може бути в користувача (членств з будь-якою роллю): усі вони
+# приходять одним запитом GET /api/users/me/organizations (до 100) для перемикача й
+# профілю. І скільки його організацій можуть водночас чекати на перевірку адміністратора:
+# так один користувач не заповнить чергу адмінки
+MAX_ORGANIZATIONS_PER_USER = 35
+MAX_PENDING_ORGANIZATIONS = 2
+
 # Вбудовані ролі нової організації: назва й права. Ті самі ролі міграція 0288e417c1ea
 # створила організаціям, що вже були. Права власника не зберігаються: він має всі
 DEFAULT_ROLES: dict[OrgMemberRoleEnum, tuple[str, tuple[OrgPermissionEnum, ...]]] = {
@@ -279,11 +286,68 @@ async def require_permission(
     return membership
 
 
+async def lock_user(db_session: AsyncSession, user_id: int) -> User | None:
+    """Блокує рядок користувача, щоб перевірки його лімітів організацій ішли по черзі.
+
+    Створення організації, повторна подача, прийняття заявки на вступ і запрошення спершу
+    блокують користувача, а вже потім рахують, тож паралельні запити не перевищать ліміт.
+    FOR NO KEY UPDATE не конфліктує з перевірками зовнішніх ключів на users, які роблять
+    вставки в інші таблиці (сповіщення тощо). Організацію, якщо її блокують, блокують раніше
+    за користувача: так усі ці шляхи беруть блокування в одному порядку.
+    """
+    return await db_session.scalar(
+        select(User)
+        .where(User.id == user_id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    )
+
+
+async def ensure_organization_limit(
+    db_session: AsyncSession,
+    user_id: int,
+    too_many: Callable[[int], HTTPException] = errors.too_many_organizations,
+) -> None:
+    """Чи може користувач стати учасником ще однієї організації: членств (з будь-якою роллю,
+    у будь-якому статусі організації) менше за MAX_ORGANIZATIONS_PER_USER, інакше too_many.
+
+    Остаточна перевірка — під lock_user: без нього паралельні вступи порахують одне й те саме.
+    """
+    count = await db_session.scalar(
+        select(func.count()).where(OrganizationMember.user_id == user_id)
+    )
+    if (count or 0) >= MAX_ORGANIZATIONS_PER_USER:
+        raise too_many(MAX_ORGANIZATIONS_PER_USER)
+
+
+async def _ensure_pending_limit(db_session: AsyncSession, user_id: int) -> None:
+    """Організацій на перевірці, якими користувач володіє, менше за MAX_PENDING_ORGANIZATIONS.
+
+    Саме за роллю власника, як і owner_ids: не created_by, бо власність можна передати.
+    Викликати під lock_user.
+    """
+    pending = await db_session.scalar(
+        select(func.count())
+        .select_from(OrganizationMember)
+        .join(OrganizationRole, OrganizationRole.id == OrganizationMember.role_id)
+        .join(Organization, Organization.id == OrganizationMember.organization_id)
+        .where(
+            OrganizationMember.user_id == user_id,
+            OrganizationRole.system_key == OrgMemberRoleEnum.owner,
+            Organization.status == OrgStatusEnum.pending,
+        )
+    )
+    if (pending or 0) >= MAX_PENDING_ORGANIZATIONS:
+        raise errors.too_many_pending_organizations(MAX_PENDING_ORGANIZATIONS)
+
+
 async def ensure_can_create_organization(db_session: AsyncSession, user_id: int) -> None:
     # Токен сесії живе тиждень і переживає видалення акаунта: без цієї перевірки
     # такий запит упав би з 500 на зовнішньому ключі created_by
-    if await db_session.get(User, user_id) is None:
+    if await lock_user(db_session, user_id) is None:
         raise errors.not_authenticated()
+    await ensure_organization_limit(db_session, user_id)
+    await _ensure_pending_limit(db_session, user_id)
 
 
 async def create_organization(
@@ -409,6 +473,9 @@ async def resubmit_organization(
     """
     membership = await _lock_own_rejected_organization(db_session, user_id, organization_id)
     organization = membership.organization
+    # Користувача блокуємо після організації, як і під час прийняття заявки на вступ
+    await lock_user(db_session, user_id)
+    await _ensure_pending_limit(db_session, user_id)
 
     # reviewed_* лишаються: адміністратор бачить попереднє рішення й причину відмови
     organization.status = OrgStatusEnum.pending
