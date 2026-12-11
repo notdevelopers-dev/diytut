@@ -23,6 +23,7 @@ import {
   useMyProjectRequestStatuses,
   useProjects,
 } from '@/features/projects/hooks'
+import { useReviewerOrganizationIds } from '@/features/users/profileMode'
 import { RetryNotice } from '@/components/feedback'
 import { pluralUk } from '@/lib/plural'
 import { SEARCH_MAX_LENGTH, withSearchQuery } from '@/lib/search'
@@ -107,6 +108,8 @@ const ProjectResults = ({ query }: { query: string }) => {
   const joinStatuses = useMyProjectRequestStatuses(
     projects.map((project) => project.id),
   )
+  // На проєкти організацій, де користувач розглядає заявки, він не подає їх сам
+  const reviewerOrganizationIds = useReviewerOrganizationIds()
 
   return (
     <ResultsSection
@@ -145,6 +148,9 @@ const ProjectResults = ({ query }: { query: string }) => {
                     categoryNames={categoryNames}
                     joinStatus={joinStatuses.statuses.get(project.id)}
                     isJoinStatusLoading={joinStatuses.isLoading}
+                    isOrganizer={reviewerOrganizationIds.has(
+                      project.organization_id,
+                    )}
                     organizationName={project.organization.name}
                     cityName={
                       project.city_id !== null

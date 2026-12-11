@@ -1,4 +1,5 @@
 import { EXPERIENCE_LABELS, isProjectCategory } from '@/features/projects/utils'
+import { SEARCH_MAX_LENGTH } from '@/lib/search'
 import type { ExperienceLevel, ProjectCategory } from '@/types/project'
 
 /** Межа проміжку з полів форми: «2026-12-05» і «10:00» (час необов'язковий) */
@@ -75,7 +76,8 @@ export const parseCatalogFilters = (
   const adult = params.get('is_adult_only')
   const level = params.get('experience_level') ?? ''
   return {
-    query: params.get('q')?.trim() ?? '',
+    // Довший запит бекенд відхилив би з 422: обрізаємо, як поле пошуку (maxLength)
+    query: params.get('q')?.trim().slice(0, SEARCH_MAX_LENGTH) ?? '',
     cityId:
       Number.isInteger(cityId) && cityId > 0 && cityId <= MAX_INT32
         ? cityId

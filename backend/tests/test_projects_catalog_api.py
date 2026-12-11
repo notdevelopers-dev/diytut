@@ -506,3 +506,15 @@ def test_tag_suggestions_skip_unapproved_organizations(
 @pytest.mark.parametrize("query", ["limit=0", "limit=21", f"q={'т' * 101}"])
 def test_tag_suggestions_validation(client: TestClient, query: str) -> None:
     assert client.get(f"/api/projects/tags?{query}").status_code == 422
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["date_from=9999-12-31T23:00:00-05:00", "date_to=0001-01-01T00:30:00%2B01:00"],
+)
+def test_catalog_date_outside_supported_range_422(client: TestClient, query: str) -> None:
+    # Раніше переведення такого часу в UTC падало з 500
+    response = client.get(f"/api/projects?{query}")
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["type"] == "date_out_of_range"

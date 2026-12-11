@@ -19,11 +19,15 @@ apiClient.interceptors.response.use(
   (error: AxiosError) => {
     // 401 від /auth/me означає просто «не увійшов», його обробляє useAuth
     if (error.response?.status === 401 && error.config?.url !== '/auth/me') {
-      if (
-        window.location.pathname !== '/login' &&
-        window.location.pathname !== '/register/complete'
-      ) {
-        window.location.href = '/login'
+      const { pathname, search, hash } = window.location
+      if (pathname !== '/login' && pathname !== '/register/complete') {
+        // Сторінка, де скінчилась сесія: LoginPage передасть її бекенду, і після входу
+        // користувач повернеться сюди
+        const next = `${pathname}${search}${hash}`
+        window.location.href =
+          next === '/'
+            ? '/login'
+            : `/login?${new URLSearchParams({ next }).toString()}`
       }
     }
     return Promise.reject(error)

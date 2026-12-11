@@ -90,8 +90,8 @@ const useModerationMutation = <TVariables, TData>(
           ADMIN_PROJECTS_QUERY_KEY,
           ['organizations'],
           ['projects'],
+          // Вітрина й лічильники головної (['home', 'stats'])
           ['home'],
-          ['stats'],
           AUTH_ME_QUERY_KEY,
         ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
       ),

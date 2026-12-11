@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Search } from 'lucide-react'
 import {
   actionButtonClass,
@@ -14,6 +14,7 @@ import {
   PillTabs,
   UserAvatar,
 } from '@/components/ui'
+import { useAuth } from '@/features/auth/hooks'
 import { useCities } from '@/features/cities/hooks'
 import { ConfirmRejectDialog } from '@/features/organizations/components/dashboard/ConfirmRejectDialog'
 import {
@@ -28,6 +29,7 @@ import {
 import {
   acceptBlockReason,
   applicantBlockReason,
+  parseRequestsTab,
   REQUEST_TABS,
   reviewErrorText,
   type RequestsTab,
@@ -36,11 +38,13 @@ import {
   useIgnoredUsers,
   useUnignoreUser,
 } from '@/features/organizations/hooks'
+import { organizationDashboardPath } from '@/features/organizations/utils'
 import {
   useProject,
   useProjectJoinRequests,
   useReviewProjectJoinRequest,
 } from '@/features/projects/hooks'
+import { useActivateOrganization } from '@/features/users/profileMode'
 import { getErrorStatus } from '@/lib/errors'
 import { pluralUk } from '@/lib/plural'
 import type { ProjectJoinRequest } from '@/types/project'
@@ -53,7 +57,8 @@ const matches = (query: string, values: (string | null | undefined)[]) =>
 /**
  * Заявки на проєкт (SCRUM-164, /organization/projects/:id/join-requests; сюди ведуть і
  * сповіщення, notifications/paths.ts). Місця x/y, «Прийняти» (не більше, ніж місць, R-24),
- * «Відхилити», «Відхилити й ігнорувати» та список ігнорованих зі зняттям ігнору.
+ * «Відхилити», «Відхилити й ігнорувати» та список ігнорованих зі зняттям ігнору. Вкладка —
+ * в адресі (?tab=…): сповіщення про скасовану заявку відкриває «Скасовані».
  */
 export const ProjectJoinRequestsPage = () => {
   const projectId = Number(useParams().id) || 0
@@ -63,7 +68,15 @@ export const ProjectJoinRequestsPage = () => {
     [cities],
   )
 
-  const [tab, setTab] = useState<RequestsTab>('pending')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tab = parseRequestsTab(searchParams.get('tab'))
+  const setTab = (next: RequestsTab) => {
+    const params = new URLSearchParams(searchParams)
+    if (next === 'pending') params.delete('tab')
+    else params.set('tab', next)
+    setSearchParams(params, { replace: true })
+  }
+  const { user: currentUser } = useAuth()
   const [search, setSearch] = useState('')
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [rejectTarget, setRejectTarget] = useState<{
@@ -77,6 +90,10 @@ export const ProjectJoinRequestsPage = () => {
     error: projectError,
   } = useProject(projectId)
   const organizationId = project?.organization_id
+  // Сторінка — частина кабінету організації проєкту: робимо її активною (шапка, ланцюжок).
+  // Поки проєкт вантажиться — ту, що названа в посиланні сповіщення
+  const urlOrganizationId = Number(searchParams.get('organization_id')) || 0
+  useActivateOrganization(organizationId ?? urlOrganizationId)
   const requestsQuery = useProjectJoinRequests(
     projectId,
     tab === 'ignored' ? 'pending' : tab,
@@ -171,6 +188,7 @@ export const ProjectJoinRequestsPage = () => {
           project={undefined}
           cityName={null}
           isLoading={false}
+          organizationId={urlOrganizationId}
         />
         <div className={`${pageContainerClass} py-5`}>
           <div className={cardClass}>
@@ -187,7 +205,7 @@ export const ProjectJoinRequestsPage = () => {
               }
             >
               <Link
-                to="/organization/dashboard"
+                to={organizationDashboardPath(urlOrganizationId)}
                 className="text-sm text-black underline"
               >
                 До панелі організації
@@ -220,7 +238,9 @@ export const ProjectJoinRequestsPage = () => {
       ? 'Нових заявок немає'
       : tab === 'accepted'
         ? 'Прийнятих заявок ще немає'
-        : 'Відхилених заявок немає'
+        : tab === 'cancelled'
+          ? 'Скасованих заявок немає'
+          : 'Відхилених заявок немає'
 
   return (
     <div className="flex flex-col">
@@ -391,6 +411,7 @@ export const ProjectJoinRequestsPage = () => {
                         }
                         pendingAction={pendingActionFor(r.id)}
                         isBusy={review.isPending}
+                        isOwn={String(r.user.id) === currentUser?.id}
                         onAccept={() => decide(r, 'accept')}
                         onReject={() =>
                           setRejectTarget({ request: r, ignore: false })

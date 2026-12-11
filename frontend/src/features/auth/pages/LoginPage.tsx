@@ -1,9 +1,56 @@
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { Logo } from '@/components/ui/Logo'
 
+/**
+ * Куди повернутися після входу, якщо це шлях цього сайту, інакше null. Те саме перевіряє
+ * бекенд (safe_next_path у app/routers/auth.py): один «/» на початку і без «\» (адресу
+ * «//host» чи «/\host» браузер відкрив би на іншому сайті), без пробілів і керівних символів
+ * (табуляцію й перенос рядка браузер вирізає, і «/\t/host» стає «//host»), не довше
+ * MAX_NEXT_LENGTH і не /api, /login чи /register: після входу ці сторінки нічого не дадуть.
+ */
+const MAX_NEXT_LENGTH = 2000
+
+const safeNextPath = (value: string | null) =>
+  value !== null &&
+  value.length <= MAX_NEXT_LENGTH &&
+  /^\/(?![/\\])/.test(value) &&
+  // oxlint-disable-next-line no-control-regex -- керівні символи тут і шукаємо
+  !/[\\\s\u0000-\u001f\u007f]/.test(value) &&
+  !/^\/(?:api|login|register)(?:[/?#]|$)/.test(value)
+    ? value
+    : null
+
+/** Адреса зі state.from, куди ProtectedRoute відправив гостя: шлях, ?query і #hash */
+const pathFromState = (state: unknown) => {
+  const from: unknown =
+    typeof state === 'object' && state !== null && 'from' in state
+      ? state.from
+      : null
+  if (typeof from !== 'object' || from === null) return null
+  const { pathname, search, hash } = from as Record<string, unknown>
+  return typeof pathname === 'string'
+    ? `${pathname}${typeof search === 'string' ? search : ''}${typeof hash === 'string' ? hash : ''}`
+    : null
+}
+
 export const LoginPage = () => {
+  const location = useLocation()
+  const [searchParams] = useSearchParams()
+  // Сторінка, звідки відправили на вхід: від ProtectedRoute (state.from) чи з адреси
+  // ?next= (перехоплювач 401 у api-client робить повне перезавантаження, і state губиться)
+  const next =
+    safeNextPath(pathFromState(location.state)) ??
+    safeNextPath(searchParams.get('next'))
+  // Бекенд веде сюди з ?error=google, коли вхід через Google скасовано чи не вдався або
+  // пошту акаунта Google не підтверджено
+  const hasGoogleError = searchParams.get('error') === 'google'
+
   const handleGoogleSignIn = () => {
-    // Бекенд веде на Google і після входу ставить httpOnly cookie сесії
-    window.location.href = '/api/auth/google/login'
+    // Бекенд веде на Google і після входу ставить httpOnly cookie сесії; наявного
+    // користувача потім повертає на next, нового — на /register/complete
+    window.location.href = next
+      ? `/api/auth/google/login?${new URLSearchParams({ next }).toString()}`
+      : '/api/auth/google/login'
   }
 
   return (
@@ -23,6 +70,15 @@ export const LoginPage = () => {
 
       {/* Центральна частина: Кнопка "Продовжити через Google" */}
       <div className="my-auto flex w-full flex-col items-center justify-center px-4 py-12">
+        {hasGoogleError && (
+          <p
+            role="alert"
+            className="mb-6 w-full max-w-[348px] rounded-xl border border-danger/40 bg-white px-4 py-3 text-center text-sm text-black"
+          >
+            Не вдалося увійти через Google: вхід скасовано або пошту акаунта не
+            підтверджено. Спробуйте ще раз або оберіть інший акаунт Google.
+          </p>
+        )}
         <button
           type="button"
           onClick={handleGoogleSignIn}

@@ -7,6 +7,7 @@
 //
 // Запуск: npm run check:error-codes (потрібна вся тека репозиторію, не лише frontend).
 import { readFileSync } from 'node:fs'
+import { readPythonEnum, readTsStringList } from './parse-lists.mjs'
 
 const repo = new URL('../../', import.meta.url)
 const read = (path) => readFileSync(new URL(path, repo), 'utf8')
@@ -14,24 +15,18 @@ const read = (path) => readFileSync(new URL(path, repo), 'utf8')
 const backendFile = 'backend/app/errors.py'
 const frontendFile = 'frontend/src/lib/api-error-codes.ts'
 
-// Тіло класу — рядки з відступом після «class ErrorCode», до першого рядка без нього
-const enumBody = read(backendFile).match(
-  /^class ErrorCode\b.*\n((?:[ \t].*\n|\s*\n)*)/m,
-)?.[1]
-const listBody = read(frontendFile).match(
-  /API_ERROR_CODES = \[([\s\S]*?)\] as const/,
-)?.[1]
-if (!enumBody || !listBody) {
+// Члени enum з будь-якими іменами й значеннями (рядок чи auto()); незрозумілий рядок класу
+// валить перевірку, а не випадає зі списку мовчки
+let backend, frontend
+try {
+  backend = readPythonEnum(read(backendFile), 'ErrorCode')
+  frontend = readTsStringList(read(frontendFile), 'API_ERROR_CODES')
+} catch (error) {
   console.error(
-    `Не вдалося знайти ErrorCode у ${backendFile} чи API_ERROR_CODES у ${frontendFile}`,
+    `Не вдалося розібрати ErrorCode у ${backendFile} чи API_ERROR_CODES у ${frontendFile}: ${error.message}`,
   )
   process.exit(1)
 }
-
-const backend = [...enumBody.matchAll(/^\s+[A-Z_]+ = "(\w+)"/gm)].map(
-  (m) => m[1],
-)
-const frontend = [...listBody.matchAll(/'(\w+)'/g)].map((m) => m[1])
 
 const missing = backend.filter((code) => !frontend.includes(code))
 const extra = frontend.filter((code) => !backend.includes(code))

@@ -9,7 +9,7 @@ from sqlalchemy.orm import joinedload
 
 from app.models import Attendance, Feedback, FeedbackTargetEnum, Project, ProjectStatusEnum
 from app.schemas.organizations import OrganizationReputation
-from app.services.feedbacks import feedback_summary_and_items, rounded_average
+from app.services.feedbacks import feedback_counts, feedback_summary_and_items, rounded_average
 from app.services.organizations import get_approved_organization
 
 RATINGS = range(1, 6)
@@ -40,6 +40,7 @@ async def organization_reputation(
         .where(
             Project.organization_id.in_(ids),
             counts_for_reputation(),
+            feedback_counts(),
             Feedback.target == FeedbackTargetEnum.project,
         )
         .group_by(Project.organization_id)
@@ -102,7 +103,7 @@ async def list_organization_feedbacks(
             select(Feedback.rating, func.count())
             .select_from(Feedback)
             .join(Feedback.attendance)
-            .where(*filters)
+            .where(feedback_counts(), *filters)
             .group_by(Feedback.rating)
         )
         distribution.update({rating: count for rating, count in rows})

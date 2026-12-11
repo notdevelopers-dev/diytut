@@ -9,6 +9,7 @@ import {
 import avatarIcon from '@/assets/icons/menu/avatar.svg'
 import { RetryNotice, useToast } from '@/components/feedback'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { useAuth } from '@/features/auth/hooks'
 import { RatingStars } from '@/features/organizations/components/OrganizationReviews'
 import { formatHours } from '@/features/organizations/components/project-requests/utils'
 import { useReviewJoinRequest } from '@/features/organizations/hooks'
@@ -86,7 +87,11 @@ export const VolunteerCardPage = () => {
   const isLookupForbidden = lookupStatus === 403
   const isLookupFailed =
     pendingRequest.isError && !isLookupForbidden && lookupStatus !== 404
+  // Власну заявку розглядає інший організатор (бекенд: cannot_review_own_request)
+  const { user: currentUser } = useAuth()
+  const isOwnRequest = String(userId) === currentUser?.id
   const canDecide =
+    !isOwnRequest &&
     pendingRequest.data?.user_id === userId &&
     pendingRequest.data.status === 'pending' &&
     pendingRequest.data.project_id === (isProjectRequest ? projectId : null)
@@ -404,6 +409,13 @@ export const VolunteerCardPage = () => {
               onRetry={() => void pendingRequest.refetch()}
               isRetrying={pendingRequest.isFetching}
             />
+          ) : isOwnRequest && pendingRequest.data?.status === 'pending' ? (
+            <p
+              data-testid="card-request-own"
+              className="rounded-[5px] border border-[#DCECFF] bg-white px-4 py-3 text-sm text-black"
+            >
+              Це ваша заявка: її розглядає інший організатор.
+            </p>
           ) : !canDecide ? (
             <p
               data-testid="card-request-closed"

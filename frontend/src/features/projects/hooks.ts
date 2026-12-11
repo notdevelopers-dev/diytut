@@ -146,7 +146,7 @@ export const useProjects = (
 /** Сфери для фільтра й підписів на картках */
 export const useCategories = () =>
   useQuery({
-    queryKey: ['categories'],
+    queryKey: ['projects', 'categories'],
     queryFn: fetchCategories,
     // Список змінюється лише з деплоєм
     staleTime: Infinity,
@@ -393,7 +393,10 @@ export const useUpdateAttendance = (projectId: number) =>
       updateAttendance(projectId, userId, hours),
   )
 
-/** Скасувати проєкт; оновлює проєкти й кабінет організації (дані під ['organizations']) */
+/**
+ * Скасувати проєкт; оновлює проєкти, кабінет організації (дані під ['organizations']) і
+ * лічильники на головній
+ */
 export const useCancelProject = (projectId: number) => {
   const queryClient = useQueryClient()
   return useMutation({
@@ -402,6 +405,7 @@ export const useCancelProject = (projectId: number) => {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ['projects'] }),
         queryClient.invalidateQueries({ queryKey: ['organizations'] }),
+        queryClient.invalidateQueries({ queryKey: ['home'] }),
       ]),
   })
 }

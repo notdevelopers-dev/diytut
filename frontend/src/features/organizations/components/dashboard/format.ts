@@ -1,15 +1,24 @@
+import { KYIV_TIME_ZONE } from '@/lib/kyiv-time'
 import type { OrganizationJoinRequest } from '@/types/organization'
 
-/** 2026-11-18T10:42:00Z → { date: «18.11.2026», time: «12:42» } */
+/**
+ * 2026-11-18T10:42:00Z → { date: «18.11.2026», time: «12:42» } за київським часом, а не
+ * поясом браузера: волонтер у «Моїх заявках» бачить ту саму дату й годину
+ */
 export const formatDateTime = (iso: string) => {
   const d = new Date(iso)
   return {
     date: d.toLocaleDateString('uk-UA', {
+      timeZone: KYIV_TIME_ZONE,
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
     }),
-    time: d.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }),
+    time: d.toLocaleTimeString('uk-UA', {
+      timeZone: KYIV_TIME_ZONE,
+      hour: '2-digit',
+      minute: '2-digit',
+    }),
   }
 }
 

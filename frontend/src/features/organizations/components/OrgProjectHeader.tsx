@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Breadcrumbs, PageHeader, pageHeaderMutedClass } from '@/components/ui'
+import { organizationDashboardPath } from '@/features/organizations/utils'
 import { formatEventMeta } from '@/features/projects/utils'
 import type { ProjectDetail } from '@/types/project'
 
@@ -8,7 +9,7 @@ import type { ProjectDetail } from '@/types/project'
  * Шапка сторінок проєкту в кабінеті організації (заявки, участь і години): ланцюжок
  * «Проєкти організації › …», назва проєкту з посиланням на його сторінку, позначки
  * й рядок про подію. Поки проєкт вантажиться — «Завантаження…», а якщо його немає —
- * назва самої сторінки.
+ * назва самої сторінки. Ланцюжок веде в кабінет саме організації проєкту.
  */
 export const OrgProjectHeader = ({
   page,
@@ -16,6 +17,7 @@ export const OrgProjectHeader = ({
   cityName,
   isLoading,
   chips,
+  organizationId,
 }: {
   /** Назва сторінки в ланцюжку: «Вхідні запити», «Участь і години» */
   page: string
@@ -24,13 +26,20 @@ export const OrgProjectHeader = ({
   isLoading: boolean
   /** Позначки поруч із назвою проєкту (статус, місця) */
   chips?: ReactNode
+  /** Організація з посилання (?organization_id=), поки проєкту немає */
+  organizationId?: number
 }) => {
   const eventMeta = project ? formatEventMeta(project, cityName) : ''
   return (
     <PageHeader>
       <Breadcrumbs
         items={[
-          { label: 'Проєкти організації', to: '/organization/dashboard' },
+          {
+            label: 'Проєкти організації',
+            to: organizationDashboardPath(
+              project?.organization_id ?? organizationId,
+            ),
+          },
           { label: page },
         ]}
       />

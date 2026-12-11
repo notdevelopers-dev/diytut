@@ -7,6 +7,7 @@ import { useAuth } from '@/features/auth/hooks'
 import { useCities } from '@/features/cities/hooks'
 import { JoinButton } from '@/features/organizations/components/JoinButton'
 import type { JoinState } from '@/features/organizations/components/JoinButton'
+import { ExternalLink } from '@/features/organizations/components/ExternalLink'
 import { InvitationBanner } from '@/features/organizations/components/InvitationBanner'
 import { JoinRequestModal } from '@/features/organizations/components/JoinRequestModal'
 import { OrganizationReviews } from '@/features/organizations/components/OrganizationReviews'
@@ -26,6 +27,11 @@ import {
 } from '@/features/projects/hooks'
 import { setActiveOrganization } from '@/features/users/profileMode'
 import { getErrorStatus } from '@/lib/errors'
+import { hasOrgPermission } from '@/types/organization'
+
+/** Сайт і соцмережі в смузі контактів: такі самі «пігулки», як пошта й телефон */
+const externalLinkClass =
+  'truncate rounded-[5px] border border-main bg-[#DCECFF] px-4 py-0.5 text-center text-xs font-medium text-black/70 no-underline hover:text-black sm:max-w-[275px]'
 
 /** Публічна сторінка організації за макетом Figma («Public org page»). */
 export const OrganizationViewPage = () => {
@@ -54,7 +60,8 @@ export const OrganizationViewPage = () => {
   const canHaveRequests = isAuthenticated && isProfileComplete
   const { data: memberships, isLoading: isMembershipsLoading } =
     useMyOrganizations(canHaveRequests)
-  const isMember = Boolean(memberships?.some((m) => m.id === organizationId))
+  const membership = memberships?.find((m) => m.id === organizationId)
+  const isMember = Boolean(membership)
   // Учасникові статус заявки не потрібен: без заявки бекенд відповідає 404
   const { data: joinRequest, isLoading: isJoinRequestLoading } =
     useMyJoinRequest(
@@ -89,19 +96,19 @@ export const OrganizationViewPage = () => {
 
   // Створювати проєкти може учасник з правом manage_projects саме в цій організації.
   // Перехід до форми робить її активною: форма створює проєкт від імені активної
-  const canCreateProject = canManageProjects(
-    memberships?.find((m) => m.id === organizationId),
-  )
+  const canCreateProject = canManageProjects(membership)
+  // Хто розглядає заявки організації, на її проєкти заявок не подає (organizer_cannot_apply)
+  const isOrganizer = hasOrgPermission(membership, 'review_requests')
 
   const joinState: JoinState = (() => {
     // Кеш попереднього користувача не показуємо тому, хто вийшов
     if (!canHaveRequests) return 'default'
     if (isMember) return 'member'
+    // Прийнята заявка лишається accepted і після виходу чи видалення з організації: учасник
+    // лише той, хто є в списку членств (вище), а колишній може подати заявку знову
     switch (joinRequest?.status) {
       case 'pending':
         return 'pending'
-      case 'accepted':
-        return 'member'
       case 'rejected':
         return 'rejected'
       default:
@@ -324,6 +331,7 @@ export const OrganizationViewPage = () => {
                   categoryNames={categoryNames}
                   joinStatus={projectJoinStatuses.statuses.get(project.id)}
                   isJoinStatusLoading={projectJoinStatuses.isLoading}
+                  isOrganizer={isOrganizer}
                   cityName={
                     project.city_id !== null
                       ? cityNames.get(project.city_id)
@@ -338,10 +346,10 @@ export const OrganizationViewPage = () => {
 
       <OrganizationReviews organizationId={organization.id} />
 
-      {/* Контакти: у макеті смуга внизу сторінки */}
+      {/* Контакти: у макеті смуга внизу сторінки; за ними сайт і соцмережі */}
       <section
         aria-label="Контакти"
-        className="mt-8 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3"
+        className="mt-8 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3"
       >
         <p className="rounded-[5px] border border-main bg-[#DCECFF] px-4 py-0.5 text-center text-xs font-medium text-black sm:w-[163px]">
           Контакти
@@ -358,6 +366,21 @@ export const OrganizationViewPage = () => {
         >
           {organization.phone}
         </a>
+        {organization.website && (
+          <ExternalLink
+            url={organization.website}
+            label="Сайт"
+            className={externalLinkClass}
+          />
+        )}
+        {organization.social_links.map((link) => (
+          <ExternalLink
+            key={link}
+            url={link}
+            label="Соцмережа"
+            className={externalLinkClass}
+          />
+        ))}
       </section>
 
       {isModalOpen && (

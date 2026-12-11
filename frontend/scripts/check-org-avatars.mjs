@@ -7,6 +7,7 @@
 //
 // Запуск: npm run check:org-avatars (потрібна вся тека репозиторію, не лише frontend).
 import { readFileSync } from 'node:fs'
+import { readPythonEnum, readTsStringList } from './parse-lists.mjs'
 
 const repo = new URL('../../', import.meta.url)
 const read = (path) => readFileSync(new URL(path, repo), 'utf8')
@@ -14,24 +15,18 @@ const read = (path) => readFileSync(new URL(path, repo), 'utf8')
 const backendFile = 'backend/app/models/organization.py'
 const frontendFile = 'frontend/src/types/organization.ts'
 
-// Тіло класу — рядки з відступом після «class OrgAvatarEnum», до першого рядка без нього
-const enumBody = read(backendFile).match(
-  /^class OrgAvatarEnum\b.*\n((?:[ \t].*\n|\s*\n)*)/m,
-)?.[1]
-const listBody = read(frontendFile).match(
-  /ORG_AVATARS = \[([\s\S]*?)\] as const/,
-)?.[1]
-if (!enumBody || !listBody) {
+// Члени enum з будь-якими іменами й значеннями (рядок чи auto()); незрозумілий рядок класу
+// валить перевірку, а не випадає зі списку мовчки
+let backend, frontend
+try {
+  backend = readPythonEnum(read(backendFile), 'OrgAvatarEnum')
+  frontend = readTsStringList(read(frontendFile), 'ORG_AVATARS')
+} catch (error) {
   console.error(
-    `Не вдалося знайти OrgAvatarEnum у ${backendFile} чи ORG_AVATARS у ${frontendFile}`,
+    `Не вдалося розібрати OrgAvatarEnum у ${backendFile} чи ORG_AVATARS у ${frontendFile}: ${error.message}`,
   )
   process.exit(1)
 }
-
-const backend = [...enumBody.matchAll(/^\s+(\w+) = enum\.auto\(\)/gm)].map(
-  (m) => m[1],
-)
-const frontend = [...listBody.matchAll(/'(\w+)'/g)].map((m) => m[1])
 
 const missing = backend.filter((avatar) => !frontend.includes(avatar))
 const extra = frontend.filter((avatar) => !backend.includes(avatar))

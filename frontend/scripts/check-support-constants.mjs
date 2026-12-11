@@ -17,14 +17,25 @@ const NAMES = ['SUPPORT_EMAIL', 'REVIEW_TERM']
 const backend = read(backendFile)
 const frontend = read(frontendFile)
 let failed = false
+// Рядок у будь-яких лапках, з анотацією типу чи без («NAME: Final = "…"»). Значення іншого
+// виду (вираз, кілька рядків) не знайдеться, і перевірка впаде, а не пройде мовчки
+const STRING = `(?:"([^"\\\\\n]*)"|'([^'\\\\\n]*)')`
 for (const name of NAMES) {
-  const backendValue = backend.match(
-    new RegExp(`^${name} = "([^"]*)"`, 'm'),
-  )?.[1]
-  const frontendValue = frontend.match(
-    new RegExp(`^export const ${name} = '([^']*)'`, 'm'),
-  )?.[1]
-  if (backendValue === undefined || frontendValue === undefined) {
+  const backendMatch = backend.match(
+    new RegExp(
+      `^${name}(?:\\s*:[^=\\n]*)?\\s*=\\s*${STRING}\\s*(?:#.*)?$`,
+      'm',
+    ),
+  )
+  const frontendMatch = frontend.match(
+    new RegExp(
+      `^export const ${name}(?:\\s*:[^=\\n]*)?\\s*=\\s*${STRING}`,
+      'm',
+    ),
+  )
+  const backendValue = backendMatch && (backendMatch[1] ?? backendMatch[2])
+  const frontendValue = frontendMatch && (frontendMatch[1] ?? frontendMatch[2])
+  if (backendValue === null || frontendValue === null) {
     console.error(
       `Не вдалося знайти ${name} у ${backendFile} чи ${frontendFile}`,
     )

@@ -9,7 +9,11 @@ import {
   ProjectCard,
   ProjectCardSkeleton,
 } from '@/features/projects/components/ProjectCard'
-import { useCategories } from '@/features/projects/hooks'
+import {
+  useCategories,
+  useMyProjectRequestStatuses,
+} from '@/features/projects/hooks'
+import { useReviewerOrganizationIds } from '@/features/users/profileMode'
 import { FAQ_ITEMS } from '../faq'
 import {
   SHOWCASE_SIZE,
@@ -83,6 +87,12 @@ export const HomePage = () => {
 
   const { data: stats, isError: isStatsError } = useStats()
   const projectsQuery = useShowcaseProjects()
+  // Стани кнопок вітрини — одним запитом на всі картки, як у каталозі
+  const joinStatuses = useMyProjectRequestStatuses(
+    projectsQuery.data?.map((project) => project.id) ?? [],
+  )
+  // На проєкти організацій, де користувач розглядає заявки, він не подає їх сам
+  const reviewerOrganizationIds = useReviewerOrganizationIds()
   const organizationsQuery = useShowcaseOrganizations()
   const { cities } = useCities()
   const { data: categoryItems = [] } = useCategories()
@@ -193,6 +203,11 @@ export const HomePage = () => {
                   project={project}
                   organizationName={project.organization.name}
                   categoryNames={categoryNames}
+                  joinStatus={joinStatuses.statuses.get(project.id)}
+                  isJoinStatusLoading={joinStatuses.isLoading}
+                  isOrganizer={reviewerOrganizationIds.has(
+                    project.organization_id,
+                  )}
                   cityName={
                     project.city_id !== null
                       ? cityNames.get(project.city_id)

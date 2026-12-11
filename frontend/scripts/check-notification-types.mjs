@@ -6,6 +6,7 @@
 //
 // Запуск: npm run check:notification-types (потрібна вся тека репозиторію, не лише frontend).
 import { readFileSync } from 'node:fs'
+import { readPythonEnum, readTsStringList } from './parse-lists.mjs'
 
 const repo = new URL('../../', import.meta.url)
 const read = (path) => readFileSync(new URL(path, repo), 'utf8')
@@ -13,24 +14,18 @@ const read = (path) => readFileSync(new URL(path, repo), 'utf8')
 const backendFile = 'backend/app/models/notification.py'
 const frontendFile = 'frontend/src/features/notifications/types.ts'
 
-// Тіло класу — рядки з відступом після «class NotificationTypeEnum», до першого рядка без нього
-const enumBody = read(backendFile).match(
-  /^class NotificationTypeEnum\b.*\n((?:[ \t].*\n|\s*\n)*)/m,
-)?.[1]
-const listBody = read(frontendFile).match(
-  /NOTIFICATION_TYPES = \[([\s\S]*?)\] as const/,
-)?.[1]
-if (!enumBody || !listBody) {
+// Члени enum з будь-якими іменами й значеннями (рядок чи auto()); незрозумілий рядок класу
+// валить перевірку, а не випадає зі списку мовчки
+let backend, frontend
+try {
+  backend = readPythonEnum(read(backendFile), 'NotificationTypeEnum')
+  frontend = readTsStringList(read(frontendFile), 'NOTIFICATION_TYPES')
+} catch (error) {
   console.error(
-    `Не вдалося знайти NotificationTypeEnum у ${backendFile} чи NOTIFICATION_TYPES у ${frontendFile}`,
+    `Не вдалося розібрати NotificationTypeEnum у ${backendFile} чи NOTIFICATION_TYPES у ${frontendFile}: ${error.message}`,
   )
   process.exit(1)
 }
-
-const backend = [...enumBody.matchAll(/^\s+(\w+) = enum\.auto\(\)/gm)].map(
-  (m) => m[1],
-)
-const frontend = [...listBody.matchAll(/'(\w+)'/g)].map((m) => m[1])
 
 const missing = backend.filter((type) => !frontend.includes(type))
 const extra = frontend.filter((type) => !backend.includes(type))
