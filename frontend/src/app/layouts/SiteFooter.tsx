@@ -16,6 +16,9 @@ const FOOTER_COLUMNS: { title: string; paths: string[] }[] = [
   { title: 'Юридична інформація', paths: ['/terms'] },
 ]
 
+// Пошта команди проєкту, у футері під поштою підтримки
+const TEAM_EMAIL = 'team@notdevelopers.dev'
+
 // Рік для рядка про авторські права (рахуємо один раз, не під час кожного рендеру)
 const CURRENT_YEAR = new Date().getFullYear()
 
@@ -51,6 +54,12 @@ export const SiteFooter = () => (
           className="text-sm break-words text-[#5F6F82] no-underline transition-colors hover:text-main"
         >
           {SUPPORT_EMAIL}
+        </a>
+        <a
+          href={`mailto:${TEAM_EMAIL}`}
+          className="mt-1 text-sm break-words text-[#5F6F82] no-underline transition-colors hover:text-main"
+        >
+          {TEAM_EMAIL}
         </a>
         <p className="text-sm text-[#5F6F82]">© {CURRENT_YEAR} ДійТут</p>
       </div>
