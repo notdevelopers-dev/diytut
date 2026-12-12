@@ -745,7 +745,7 @@ export const ProfilePage = () => {
               onClick={() => void changeAccount()}
               iconSrc={profileIcon}
             >
-              Змінити профіль
+              Увійти іншим акаунтом
             </ActionButton>
             <button
               type="button"
@@ -862,7 +862,7 @@ export const ProfilePage = () => {
               onClick={() => void changeAccount()}
               iconSrc={profileIcon}
             >
-              Змінити профіль
+              Увійти іншим акаунтом
             </ActionButton>
             <button
               type="button"
