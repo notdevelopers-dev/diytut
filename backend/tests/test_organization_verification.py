@@ -361,6 +361,8 @@ def test_owner_resubmits_rejected_organization(
     assert organization.status == OrgStatusEnum.pending
     # Адміністратор бачить, чому заявку відхиляли раніше
     assert organization.review_comment == "Немає сайту"
+    # У черзі адмінки — за часом повторної подачі, а не створення
+    assert organization.submitted_at > organization.created_at
 
 
 @pytest.mark.parametrize(

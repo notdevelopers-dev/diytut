@@ -189,6 +189,26 @@ def test_newest_requests_come_first_and_are_paginated(
 
 
 @pytest.mark.usefixtures("admin_id")
+def test_resubmitted_request_is_ordered_by_resubmission(
+    client: TestClient, db, make_organization
+) -> None:
+    # Відхилену колись організацію подали знову пізніше за нову: вона не губиться в кінці
+    resubmitted_id = make_organization()
+    newer_id = make_organization()
+
+    async def resubmit(session) -> None:
+        organization = await session.get(Organization, resubmitted_id)
+        organization.submitted_at = datetime.now(UTC) + timedelta(minutes=5)
+
+    db(resubmit)
+
+    body = client.get("/api/admin/organizations", params={"status": "pending"}).json()
+
+    assert [item["id"] for item in body["items"]] == [resubmitted_id, newer_id]
+    assert body["items"][0]["submitted_at"] > body["items"][0]["created_at"]
+
+
+@pytest.mark.usefixtures("admin_id")
 def test_searches_by_name_or_edrpou(client: TestClient, make_organization) -> None:
     kind_id = make_organization(name="Добрі Справи Львова", edrpou="12345678")
     other_id = make_organization(name="Зелене місто", edrpou="45670000")

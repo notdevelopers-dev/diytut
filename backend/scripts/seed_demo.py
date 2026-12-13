@@ -613,6 +613,7 @@ class _Seeder:
             reviewed_by=admin.id if reviewed else None,
             reviewed_at=reviewed,
             created_at=created,
+            submitted_at=created,
             updated_at=reviewed or created,
         )
         roles: dict[OrgMemberRoleEnum | str, OrganizationRole] = dict(

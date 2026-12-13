@@ -53,11 +53,12 @@ async def list_organization_requests(
     if (matches := search_filter(search, Organization.name, Organization.edrpou)) is not None:
         filters.append(matches)
     total = await db_session.scalar(select(func.count()).select_from(Organization).where(*filters))
-    # Нові організації першими: щойно подана заявка не губиться в кінці довгого списку
+    # Нові подачі першими: щойно подана заявка не губиться в кінці довгого списку. Повторно
+    # подана відхилена (задача 509) — за часом повторної подачі, а не першої
     query = (
         _with_details(select(Organization))
         .where(*filters)
-        .order_by(Organization.created_at.desc(), Organization.id.desc())
+        .order_by(Organization.submitted_at.desc(), Organization.id.desc())
         .limit(limit)
         .offset(offset)
     )

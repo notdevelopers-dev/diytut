@@ -687,19 +687,24 @@ def submit_project_request(
     organization_id: int,
     user_id: int,
     status: JoinRequestStatusEnum = JoinRequestStatusEnum.pending,
+    *,
+    project_status: ProjectStatusEnum = ProjectStatusEnum.published,
+    starts_in: timedelta = timedelta(days=7),
+    title: str = "Толока в парку",
 ) -> tuple[int, int]:
-    """Опублікований проєкт організації з однією заявкою; повертає (id проєкту, id заявки)."""
+    """Проєкт організації (за замовчуванням опублікований, через тиждень) з однією заявкою;
+    повертає (id проєкту, id заявки)."""
 
     async def create(session) -> tuple[int, int]:
-        starts_at = datetime.now(UTC) + timedelta(days=7)
+        starts_at = datetime.now(UTC) + starts_in
         project = Project(
             organization_id=organization_id,
-            title="Толока в парку",
+            title=title,
             description="Опис",
             is_online=True,
             capacity=10,
             volunteer_hours=Decimal("2"),
-            status=ProjectStatusEnum.published,
+            status=project_status,
             published_at=datetime.now(UTC),
             starts_at=starts_at,
             ends_at=starts_at + timedelta(hours=3),
@@ -763,6 +768,38 @@ def test_page_filters_by_target(client, make_org, make_user, db, target) -> None
         assert project_request in [item["id"] for item in body["items"]]
         assert body["counts"] == {"pending": 1, "processed": 1}
     assert body["total"] == len(body["items"])
+
+
+def test_page_hides_pending_requests_of_closed_projects(client, make_org, make_user, db) -> None:
+    org_id, owner_id = make_org()
+    _, open_request = submit_project_request(db, org_id, make_user())
+    # Заявки на розгляді, яких уже не прийняти: проєкт почався чи прихований адміністратором
+    submit_project_request(db, org_id, make_user(), starts_in=timedelta(hours=-1))
+    submit_project_request(db, org_id, make_user(), project_status=ProjectStatusEnum.hidden)
+    # Розглянута заявка на проєкт, що вже почався, лишається серед опрацьованих
+    _, accepted = submit_project_request(
+        db, org_id, make_user(), JoinRequestStatusEnum.accepted, starts_in=timedelta(hours=-1)
+    )
+
+    sign_in(client, owner_id)
+    body = client.get(PAGE_URL, params={"status": "all", "sort": "oldest"}).json()
+
+    assert [item["id"] for item in body["items"]] == [open_request, accepted]
+    assert body["total"] == 2
+    assert body["counts"] == {"pending": 1, "processed": 1}
+
+
+def test_page_searches_by_project_title(client, make_org, make_user, db) -> None:
+    org_id, owner_id = make_org()
+    submit_requests(client, org_id, [make_user()])
+    _, cleanup = submit_project_request(db, org_id, make_user(), title="Прибирання Дніпра")
+    submit_project_request(db, org_id, make_user(), title="Толока в парку")
+
+    sign_in(client, owner_id)
+    body = client.get(PAGE_URL, params={"search": "дніпр"}).json()
+
+    assert [item["id"] for item in body["items"]] == [cleanup]
+    assert body["total"] == 1
 
 
 def test_deprecated_dashboard_lists_only_organization_requests(

@@ -433,8 +433,19 @@ export const useReviewJoinRequest = (organizationId: number | undefined) => {
             last_name: me.lastName ?? '',
           }
         : null
+      // Лічильники залежать від виду заявок: змінюємо лише сторінки, де ця заявка
+      // рахується, — «Усі запити» й той самий вид (target)
       queryClient.setQueriesData<OrganizationJoinRequestPage>(
-        { queryKey: incomingRequestsKey(organizationId) },
+        {
+          queryKey: incomingRequestsKey(organizationId),
+          predicate: (query) => {
+            const params = query.queryKey[3] as
+              IncomingJoinRequestsParams | undefined
+            return (
+              params?.target === 'all' || params?.target === reviewed.target
+            )
+          },
+        },
         (old) =>
           old && {
             ...old,
