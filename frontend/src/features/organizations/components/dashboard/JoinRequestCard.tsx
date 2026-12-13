@@ -8,7 +8,7 @@ import {
 } from './format'
 import { UserAvatar } from '@/components/ui/UserAvatar'
 
-/** Підпис і колір статусу заявки на вступ (cancelled буває лише в заявок на проєкт) */
+/** Підпис і колір статусу заявки (cancelled буває лише в заявок на проєкт) */
 const STATUS_BADGES: Record<
   OrganizationJoinRequest['status'],
   { label: string; className: string }
@@ -20,7 +20,8 @@ const STATUS_BADGES: Record<
 }
 
 /**
- * Заявка на вступ: волонтер і контакт, супровідний лист («Переглянути»), дата
+ * Заявка на вступ чи на проєкт: волонтер і контакт, запит (для проєкту — його назва з
+ * посиланням на сторінку його заявок), супровідний лист («Переглянути»), дата
  * подачі, статус і кнопки «Схвалити» / «Відхилити». Поки запит до бекенду триває,
  * кнопки неактивні. У розглянутої заявки замість кнопок — коли й хто ухвалив рішення.
  */
@@ -75,9 +76,14 @@ export const JoinRequestCard = ({
         <div className="flex min-w-0 items-center gap-2">
           <UserAvatar userId={request.user.id} size={36} />
           <div className="flex min-w-0 flex-col">
-            {/* Картка волонтера з кнопками рішення (SCRUM-154) */}
+            {/* Картка волонтера з кнопками рішення (SCRUM-154); для заявки на проєкт — з
+                project, щоб картка розглядала її як заявку на проєкт (з ігнором) */}
             <Link
-              to={`/volunteers/${request.user.id}?request=${request.id}`}
+              to={
+                request.project
+                  ? `/volunteers/${request.user.id}?request=${request.id}&project=${request.project.id}`
+                  : `/volunteers/${request.user.id}?request=${request.id}`
+              }
               data-testid="join-request-view"
               className="w-fit text-black underline hover:text-main"
             >
@@ -87,7 +93,21 @@ export const JoinRequestCard = ({
           </div>
         </div>
         <div className="flex flex-col items-start gap-1">
-          <span className="text-black">Вступ до організації</span>
+          {request.project ? (
+            <span className="flex min-w-0 flex-col text-black">
+              Участь у проєкті
+              {/* Сторінка заявок проєкту: рівень і години волонтера, ігнор, місця */}
+              <Link
+                to={`/organization/projects/${request.project.id}/join-requests`}
+                data-testid="join-request-project"
+                className="w-fit text-xs break-words text-black underline hover:text-main"
+              >
+                {request.project.title}
+              </Link>
+            </span>
+          ) : (
+            <span className="text-black">Вступ до організації</span>
+          )}
           {request.message && (
             <button
               type="button"

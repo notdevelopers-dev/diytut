@@ -176,7 +176,7 @@ def test_filters_by_status(client: TestClient, make_organization) -> None:
 
 
 @pytest.mark.usefixtures("admin_id")
-def test_oldest_requests_come_first_and_are_paginated(
+def test_newest_requests_come_first_and_are_paginated(
     client: TestClient, make_organization
 ) -> None:
     ids = [make_organization(name=f"Організація {n}") for n in range(3)]
@@ -185,7 +185,27 @@ def test_oldest_requests_come_first_and_are_paginated(
     second = client.get("/api/admin/organizations", params={"limit": 2, "offset": 2}).json()
 
     assert first["total"] == second["total"] == 3
-    assert [item["id"] for item in first["items"] + second["items"]] == ids
+    assert [item["id"] for item in first["items"] + second["items"]] == ids[::-1]
+
+
+@pytest.mark.usefixtures("admin_id")
+def test_resubmitted_request_is_ordered_by_resubmission(
+    client: TestClient, db, make_organization
+) -> None:
+    # Відхилену колись організацію подали знову пізніше за нову: вона не губиться в кінці
+    resubmitted_id = make_organization()
+    newer_id = make_organization()
+
+    async def resubmit(session) -> None:
+        organization = await session.get(Organization, resubmitted_id)
+        organization.submitted_at = datetime.now(UTC) + timedelta(minutes=5)
+
+    db(resubmit)
+
+    body = client.get("/api/admin/organizations", params={"status": "pending"}).json()
+
+    assert [item["id"] for item in body["items"]] == [resubmitted_id, newer_id]
+    assert body["items"][0]["submitted_at"] > body["items"][0]["created_at"]
 
 
 @pytest.mark.usefixtures("admin_id")
@@ -200,9 +220,9 @@ def test_searches_by_name_or_edrpou(client: TestClient, make_organization) -> No
 
     assert found(search="добрі справи") == [kind_id]
     assert found(search="  ЗЕЛЕНЕ ") == [other_id]
-    assert found(search="4567") == [kind_id, other_id]
+    assert found(search="4567") == [other_id, kind_id]
     assert found(search="4567", status="approved") == []
-    assert found(search="  ") == [kind_id, other_id]
+    assert found(search="  ") == [other_id, kind_id]
 
 
 @pytest.mark.usefixtures("admin_id")

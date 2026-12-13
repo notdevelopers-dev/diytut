@@ -322,7 +322,9 @@ export const useProjectJoinRequests = (
 
 /**
  * Прийняти, відхилити або відхилити й ігнорувати заявку на проєкт. Після рішення
- * (і після відмови бекенду, напр. «місць немає») оновлюємо заявки, місця й ігнор.
+ * (і після відмови бекенду, напр. «місць немає») оновлюємо заявки, місця й ігнор, а
+ * також «Вхідні запити» кабінету: там ця заявка теж є, і без оновлення лишилася б «на
+ * розгляді» з активними кнопками.
  */
 export const useReviewProjectJoinRequest = (projectId: number) => {
   const queryClient = useQueryClient()
@@ -346,6 +348,9 @@ export const useReviewProjectJoinRequest = (projectId: number) => {
         }),
         queryClient.invalidateQueries({
           queryKey: ['organizations', 'ignored-users'],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ['organizations', 'incoming-requests'],
         }),
       ]),
   })

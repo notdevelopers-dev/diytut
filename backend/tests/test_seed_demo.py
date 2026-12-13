@@ -290,7 +290,8 @@ def test_seed_supports_demo_script(client: TestClient, db) -> None:
     ]
     # Заявки на вступ: дві на розгляді з супровідними листами, дві розглянуті
     page = client.get(
-        "/api/organizations/me/join-requests/page", params={"organization_id": eco}
+        "/api/organizations/me/join-requests/page",
+        params={"organization_id": eco, "target": "organization"},
     ).json()
     assert page["counts"] == {"pending": 2, "processed": 2}
     assert all(len(item["message"]) > 50 for item in page["items"])

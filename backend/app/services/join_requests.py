@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -174,7 +174,8 @@ async def get_join_request(
     return join_request
 
 
-# Заявки на вступ, які організація вже розглянула. cancelled буває лише в заявок на проєкт
+# Заявки, які організація вже розглянула. cancelled (буває лише в заявок на проєкт) — це
+# рішення волонтера чи скасування проєкту, а не організації
 PROCESSED_STATUSES = (JoinRequestStatusEnum.accepted, JoinRequestStatusEnum.rejected)
 
 FILTER_STATUSES = {
@@ -189,17 +190,39 @@ async def list_organization_requests(
     organization_id: int,
     *,
     status: OrganizationJoinRequestsFilter,
+    target: JoinRequestTargetEnum | None,
     search: str | None,
     sort: JoinRequestsSort,
     limit: int,
     offset: int,
 ) -> tuple[list[JoinRequest], int, JoinRequestCounts]:
-    """Заявки на вступ для кабінету організації: сторінка під фільтром, total і лічильники.
+    """Заявки для кабінету організації: на вступ і на її проєкти (target — лише одного виду,
+    None — обидва). Сторінка під фільтром, total і лічильники.
 
-    Лічильники pending і processed не залежать ні від фільтра, ні від пошуку: вкладки
-    показують їх завжди. total — скільки заявок під фільтром і пошуком, для пагінації.
+    Лічильники pending і processed залежать лише від target, але не від фільтра й пошуку:
+    вкладки показують їх завжди. total — скільки заявок під фільтром і пошуком, для пагінації.
+    Скасованих волонтером заявок на проєкт тут немає: розглядати їх уже нічого. Немає й
+    заявок на розгляді до проєкту, що вже не приймає учасників (почався, завершився чи
+    прихований адміністратором): прийняти таку заявку не можна, а сама вона не закривається,
+    тож інакше вічно стояла б у черзі й лічильнику. Їх видно на сторінці заявок проєкту.
     """
-    base = _organization_requests().where(JoinRequest.organization_id == organization_id)
+    now = datetime.now(UTC)
+    # Те саме правило, що й project_join_requests.is_open
+    open_projects = select(Project.id).where(
+        Project.organization_id == organization_id,
+        Project.status == ProjectStatusEnum.published,
+        Project.starts_at > now,
+    )
+    base = select(JoinRequest).where(
+        JoinRequest.organization_id == organization_id,
+        or_(
+            JoinRequest.status != JoinRequestStatusEnum.pending,
+            JoinRequest.project_id.is_(None),
+            JoinRequest.project_id.in_(open_projects),
+        ),
+    )
+    if target is not None:
+        base = base.where(JoinRequest.target == target)
     counts = dict(
         (
             await db_session.execute(
@@ -211,9 +234,14 @@ async def list_organization_requests(
     )
 
     query = base.where(JoinRequest.status.in_(FILTER_STATUSES[status]))
-    matches = search_filter(search, *USER_SEARCH_COLUMNS, JoinRequest.message)
+    # Назва проєкту — бо рядок заявки на проєкт її показує
+    matches = search_filter(search, *USER_SEARCH_COLUMNS, JoinRequest.message, Project.title)
     if matches is not None:
-        query = query.join(User, User.id == JoinRequest.user_id).where(matches)
+        query = (
+            query.join(User, User.id == JoinRequest.user_id)
+            .outerjoin(Project, Project.id == JoinRequest.project_id)
+            .where(matches)
+        )
         total = await db_session.scalar(select(func.count()).select_from(query.subquery()))
     else:
         total = sum(counts.get(value, 0) for value in FILTER_STATUSES[status])
@@ -235,6 +263,7 @@ async def list_organization_requests(
         query.options(
             joinedload(JoinRequest.user, innerjoin=True),
             joinedload(JoinRequest.reviewer),
+            joinedload(JoinRequest.project),
         )
         .order_by(*order)
         .limit(limit)

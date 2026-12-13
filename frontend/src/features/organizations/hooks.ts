@@ -377,12 +377,13 @@ const incomingRequestsKey = (organizationId: number | undefined) =>
  */
 export const DEFAULT_INCOMING_REQUESTS_PARAMS: IncomingJoinRequestsParams = {
   status: 'all',
+  target: 'all',
   search: '',
   sort: 'newest',
   offset: 0,
 }
 
-/** Заявки на вступ до організації в кабінеті: сторінка, total і лічильники вкладок */
+/** Заявки на вступ і на проєкти в кабінеті: сторінка, total і лічильники вкладок */
 export const useIncomingJoinRequests = (
   organizationId: number | undefined,
   params: IncomingJoinRequestsParams,
@@ -404,15 +405,23 @@ export const useIncomingJoinRequests = (
   })
 
 /**
- * Схвалити або відхилити заявку на вступ. Після успіху заявка одразу показує новий
- * статус, а списки й лічильники заявок і дані організації (у ній новий учасник)
- * оновлюються з бекенду.
+ * Схвалити або відхилити заявку на вступ чи на проєкт. Після успіху заявка одразу
+ * показує новий статус, а списки й лічильники заявок і дані організації (у ній новий
+ * учасник) оновлюються з бекенду; для заявки на проєкт — і дані проєктів (зайняті місця,
+ * заявки на сторінці проєкту).
  */
 export const useReviewJoinRequest = (organizationId: number | undefined) => {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, status }: { id: number; status: JoinRequestDecision }) =>
-      reviewJoinRequest(id, status),
+    mutationFn: ({
+      id,
+      status,
+    }: {
+      id: number
+      status: JoinRequestDecision
+      /** Проєкт заявки на проєкт: після рішення оновлюються його дані */
+      projectId?: number | null
+    }) => reviewJoinRequest(id, status),
     onSuccess: (reviewed) => {
       // Поки списки оновлюються з бекенду: новий статус, рецензент — поточний користувач,
       // заявка переходить із «На розгляді» до «Опрацьованих» у лічильниках
@@ -424,8 +433,19 @@ export const useReviewJoinRequest = (organizationId: number | undefined) => {
             last_name: me.lastName ?? '',
           }
         : null
+      // Лічильники залежать від виду заявок: змінюємо лише сторінки, де ця заявка
+      // рахується, — «Усі запити» й той самий вид (target)
       queryClient.setQueriesData<OrganizationJoinRequestPage>(
-        { queryKey: incomingRequestsKey(organizationId) },
+        {
+          queryKey: incomingRequestsKey(organizationId),
+          predicate: (query) => {
+            const params = query.queryKey[3] as
+              IncomingJoinRequestsParams | undefined
+            return (
+              params?.target === 'all' || params?.target === reviewed.target
+            )
+          },
+        },
         (old) =>
           old && {
             ...old,
@@ -447,8 +467,11 @@ export const useReviewJoinRequest = (organizationId: number | undefined) => {
       )
     },
     // І після помилки (заявку вже розглянув інший адмін) — свіжий список із бекенду
-    onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ['organizations'] }),
+    onSettled: (_data, _error, { projectId }) => {
+      void queryClient.invalidateQueries({ queryKey: ['organizations'] })
+      if (projectId)
+        void queryClient.invalidateQueries({ queryKey: ['projects'] })
+    },
   })
 }
 

@@ -50,6 +50,8 @@ export interface OrganizationRequest {
   email_domain_matches_website: boolean | null
   status: OrgStatus
   created_at: string
+  /** Коли востаннє подано на перевірку: після повторної подачі — її час */
+  submitted_at: string
   review_comment: string | null
   /** Причина блокування; null, якщо організацію не заблоковано */
   blocked_reason: string | null

@@ -102,7 +102,7 @@ export interface JoinRequest {
   created_at: string
 }
 
-/** Елемент GET /api/organizations/me/join-requests (OrganizationJoinRequestRead) */
+/** Елемент GET /api/organizations/me/join-requests/page (OrganizationJoinRequestRead) */
 export interface OrganizationJoinRequest extends JoinRequest {
   user: {
     id: number
@@ -117,10 +117,12 @@ export interface OrganizationJoinRequest extends JoinRequest {
     first_name: string | null
     last_name: string
   } | null
+  /** Проєкт заявки на проєкт; null — заявка на вступ до організації */
+  project: { id: number; title: string } | null
 }
 
 /**
- * Які заявки на вступ показати в кабінеті (app.schemas.join_requests.OrganizationJoinRequestsFilter):
+ * Які заявки показати в кабінеті (app.schemas.join_requests.OrganizationJoinRequestsFilter):
  * на розгляді, розглянуті (схвалені й відхилені) або всі
  */
 export type OrganizationJoinRequestsFilter = 'pending' | 'processed' | 'all'
@@ -128,12 +130,15 @@ export type OrganizationJoinRequestsFilter = 'pending' | 'processed' | 'all'
 /** Порядок заявок за датою подачі (app.schemas.join_requests.JoinRequestsSort) */
 export type JoinRequestsSort = 'newest' | 'oldest'
 
+/** Вид заявок у «Вхідних запитах» кабінету: параметр target або всі (без нього) */
+export type OrganizationJoinRequestsTarget = JoinRequestTarget | 'all'
+
 /** GET /api/organizations/me/join-requests (OrganizationJoinRequestPage) */
 export interface OrganizationJoinRequestPage {
   items: OrganizationJoinRequest[]
   /** Скільки заявок під фільтром і пошуком, для пагінації */
   total: number
-  /** Лічильники вкладок, без урахування фільтра й пошуку */
+  /** Лічильники вкладок для обраного виду заявок, без урахування фільтра й пошуку */
   counts: { pending: number; processed: number }
 }
 

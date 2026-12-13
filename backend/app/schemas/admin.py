@@ -49,6 +49,8 @@ class OrganizationRequest(OrganizationRead):
     review_comment: str | None
     # Причина блокування (задача 510); null, якщо організацію не заблоковано
     blocked_reason: str | None
+    # Коли організацію востаннє подали на перевірку (після повторної подачі — її час)
+    submitted_at: datetime
     updated_at: datetime
 
     @computed_field
