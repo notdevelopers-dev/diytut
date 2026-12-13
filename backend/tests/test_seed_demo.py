@@ -403,8 +403,9 @@ def test_seed_supports_volunteer_demo(client: TestClient, db) -> None:
     response = client.post(f"/api/organizations/{eco}/join-requests", json={})
     assert response.status_code == 201, response.text
 
-    # «Мої заявки»: усі вкладки непорожні
-    mine = client.get("/api/users/me/project-requests", params={"limit": 100}).json()
+    # «Мої заявки»: перша сторінка таблиці (по 10, як MY_REQUESTS_PAGE_SIZE фронтенду) — уже
+    # після заявки на толоку з каталогу — показує всі чотири статуси
+    mine = client.get("/api/users/me/project-requests", params={"limit": 10}).json()
     by_title: dict[str, list[dict]] = {}
     for item in mine:
         by_title.setdefault(item["project"]["title"], []).append(item)
