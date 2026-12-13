@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy import func, select
 
 from app import auth
@@ -30,6 +31,7 @@ from app.models import (
 from app.models.project import EVENT_TIMEZONE
 from app.schemas.organizations import edrpou_check_digit
 from app.services.organizations import add_default_roles
+from app.storage import MIN_IMAGE_WIDTH
 from scripts.seed_demo import (
     ADMIN_EMAIL,
     DEMO_CODES,
@@ -61,6 +63,11 @@ COUNTED = (
 PENDING_ORGANIZATIONS = {"Добрі сусіди", "Зелені двори", "Теплий дім", "helo"}
 # Подані за останні дві доби: сповіщення адміністратору про них ще непрочитані
 FRESH_ORGANIZATIONS = {"Добрі сусіди", "Зелені двори", "helo"}
+
+
+@pytest.fixture(autouse=True)
+def _covers_in_temp_dir(media_root) -> None:
+    """Засів копіює обкладинки в MEDIA_ROOT: у тестах це тимчасова тека."""
 
 
 def sign_in(client: TestClient, user_id: int) -> None:
@@ -628,6 +635,36 @@ def test_claims_are_checked_before_writing(db, claims, message: str) -> None:
     with pytest.raises(SeedError, match=message):
         db(lambda session: seed(session, claims=claims))
     assert db(_counts) == before
+
+
+def test_seed_adds_covers(client: TestClient, db, media_root) -> None:
+    db(seed)
+
+    async def covers(session) -> dict[str, str]:
+        rows = await session.execute(
+            select(Project.title, Project.cover_key).where(Project.cover_key.is_not(None))
+        )
+        return dict(rows.all())
+
+    keys = db(covers)
+    assert set(keys) == {
+        "Толока в Голосіївському парку",
+        "Сортування вторсировини на екостанції",
+        "Вигул собак у притулку",
+        "Нічне чергування на гарячій лінії",
+    }
+    for key in keys.values():
+        with Image.open(media_root / key) as image:
+            # Обрізані до 2:1 і не менші за мінімум для обкладинки
+            assert image.format == "WEBP"
+            assert image.width == 2 * image.height
+            assert image.width >= MIN_IMAGE_WIDTH
+    # Каталог віддає адресу файлу
+    items = client.get("/api/projects", params={"limit": 50}).json()["items"]
+    assert sum(1 for item in items if item["cover_url"]) == 4
+
+    # --remove повертає ключі файлів, щоб їх видалити
+    assert sorted(db(remove).cover_keys) == sorted(keys.values())
 
 
 def test_remove_leaves_other_data(db) -> None:

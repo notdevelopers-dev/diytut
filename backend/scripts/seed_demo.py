@@ -37,6 +37,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from pathlib import Path
 
 from sqlalchemy import delete, func, or_, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -84,8 +85,12 @@ from app.schemas.organizations import edrpou_check_digit
 from app.services.attendances import LEVEL_LABELS
 from app.services.organizations import add_default_roles, owner_ids, permitted_member_ids
 from app.services.project_join_requests import get_confirmed_hours, reapply_delay
+from app.services.project_photos import COVERS_FOLDER
 
 ADMIN_EMAIL = "demo.admin@example.com"
+# Обкладинки проєктів: уже обрізані до 2:1, як у рамці завантаження, і перекодовані у WebP так
+# само, як app.storage перекодовує завантажені фото
+COVERS_DIR = Path(__file__).parent / "demo_covers"
 MINOR_AGE = 16
 # Сповіщення, свіжіші за це на момент показу, лишаються непрочитаними: їх і видно на демо
 UNREAD_FOR = timedelta(days=2)
@@ -464,7 +469,8 @@ class Removed:
     users: int = 0
     organizations: int = 0
     projects: int = 0
-    # Обкладинки, завантажені під час репетиції: файли видаляються після commit
+    # Обкладинки демо-проєктів (і ті, що засіяв скрипт, і завантажені під час репетиції):
+    # файли видаляються після commit
     cover_keys: list[str] = field(default_factory=list)
 
 
@@ -751,7 +757,13 @@ class _Seeder:
         level: ExperienceLevelEnum = ExperienceLevelEnum.novice,
         cancelled: datetime | None = None,
         cancel_reason: str | None = None,
+        cover: str | None = None,
     ) -> Project:
+        """Проєкт; cover — назва файлу обкладинки в COVERS_DIR без розширення.
+
+        Файл обкладинки зберігається в media_root одразу, ще до commit: якщо засів не
+        збережеться, лишиться зайвий файл, який нікому не заважає.
+        """
         project = Project(
             organization_id=organization.id,
             title=title,
@@ -774,6 +786,9 @@ class _Seeder:
             created_at=created,
             updated_at=cancelled or published or created,
         )
+        if cover:
+            data = (COVERS_DIR / f"{cover}.webp").read_bytes()
+            project.cover_key = await storage.save_image(data, COVERS_FOLDER)
         self.session.add(project)
         await self.session.flush()
         return project
@@ -1375,6 +1390,7 @@ async def seed(
     park = await s.project(
         eco,
         title="Толока в Голосіївському парку",
+        cover="park",
         description="Прибираємо стежки й галявини. Рукавички й мішки видамо на місці.",
         starts=park_starts,
         duration=timedelta(hours=4),
@@ -1389,6 +1405,7 @@ async def seed(
     sorting = await s.project(
         eco,
         title="Сортування вторсировини на екостанції",
+        cover="sorting",
         description="Сортуємо пластик і папір, розповідаємо відвідувачам про переробку.",
         starts=c.next(WEDNESDAY, "17:30", at_least=5),
         duration=timedelta(hours=3),
@@ -1450,6 +1467,7 @@ async def seed(
     dogs = await s.project(
         paws,
         title="Вигул собак у притулку",
+        cover="dogs",
         description="Гуляємо з собаками, які чекають на нових господарів. Підходить і підліткам.",
         starts=c.next(SUNDAY, "11:00", at_least=3),
         duration=timedelta(hours=3),
@@ -1512,6 +1530,7 @@ async def seed(
     night = await s.project(
         edu,
         title="Нічне чергування на гарячій лінії",
+        cover="hotline",
         description="Відповідаємо на дзвінки батьків про евакуацію шкіл. Лише для повнолітніх.",
         starts=c.next(FRIDAY, "22:00", at_least=6),
         duration=timedelta(hours=8),
