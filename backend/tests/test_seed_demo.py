@@ -18,6 +18,7 @@ from app.models import (
     JoinRequestStatusEnum,
     Notification,
     Organization,
+    OrganizationIgnoredUser,
     OrganizationMember,
     OrganizationRole,
     OrgMemberRoleEnum,
@@ -53,7 +54,11 @@ COUNTED = (
     Feedback,
     Notification,
     AdminAction,
+    OrganizationIgnoredUser,
 )
+
+
+PENDING_ORGANIZATIONS = {"Добрі сусіди", "Зелені двори"}
 
 
 def sign_in(client: TestClient, user_id: int) -> None:
@@ -119,8 +124,9 @@ def test_seed_runs_once(db) -> None:
 
     assert db(seed) is not None
     seeded = db(_counts)
-    # Користувачі, організації, учасники організацій, ролі (по 3 вбудовані), проєкти
-    assert [after - was for after, was in zip(seeded, before, strict=True)] == [14, 4, 5, 12, 11]
+    # Користувачі, організації, учасники організацій, ролі (по 3 вбудовані й «Координатор»),
+    # проєкти
+    assert [after - was for after, was in zip(seeded, before, strict=True)] == [18, 5, 9, 16, 11]
 
     # Повторний запуск нічого не додає
     assert db(seed) is None
@@ -170,14 +176,16 @@ def test_seed_matches_app_rules(client: TestClient, db) -> None:
     sign_in(client, users[demo_email("kateryna")])
     assert client.get("/api/users/me").json()["parental_consent"] is True
 
-    # Адміністратор бачить організацію на перевірці; давніші заявки організацій прочитані
+    # Адміністратор бачить організації на перевірці; давніші заявки організацій прочитані
     sign_in(client, users[ADMIN_EMAIL])
     response = client.get("/api/admin/organizations", params={"status": "pending"})
-    assert [item["name"] for item in response.json()["items"]] == ["Добрі сусіди"]
+    assert {item["name"] for item in response.json()["items"]} == PENDING_ORGANIZATIONS
     notifications = client.get("/api/notifications").json()
-    assert [n["type"] for n in notifications] == ["organization_submitted"] * 4
+    assert [n["type"] for n in notifications] == ["organization_submitted"] * 5
     unread = client.get("/api/notifications", params={"unread": True}).json()
-    assert [n["payload"]["organization_id"] for n in unread] == [organizations["Добрі сусіди"]]
+    assert {n["payload"]["organization_id"] for n in unread} == {
+        organizations[name] for name in PENDING_ORGANIZATIONS
+    }
 
     # Власниця бачить у кабінеті непрочитані сповіщення про свіжі заявки на толоку
     async def pending_requests(session) -> set[int]:
@@ -201,7 +209,8 @@ def test_seed_matches_app_rules(client: TestClient, db) -> None:
     ).json()
     received = {n["payload"]["join_request_id"] for n in unread}
     assert db(pending_requests) <= received
-    assert len(db(pending_requests)) == 2
+    # Толока — 3, сортування — 1, вступ до організації — 2
+    assert len(db(pending_requests)) == 6
 
 
 def test_seed_supports_hours_demo(client: TestClient, db) -> None:
@@ -222,6 +231,111 @@ def test_seed_supports_hours_demo(client: TestClient, db) -> None:
         },
     )
     assert response.status_code == 201, response.text
+
+
+def test_seed_supports_demo_script(client: TestClient, db) -> None:
+    """Сценарій показу в кабінеті Олени, власниці «Зелений Київ»: кроки 1–6 з README."""
+    db(seed)
+    users = _user_ids(db)
+    organizations = _ids_by(db, Organization, Organization.name)
+    projects = _ids_by(db, Project, Project.title)
+    eco = organizations["Зелений Київ"]
+    sign_in(client, users[demo_email("olena")])
+
+    # Крок 1: кілька організацій у меню, одна з них на перевірці; за замовчуванням — схвалена
+    mine = client.get("/api/users/me/organizations").json()
+    assert [(o["name"], o["status"], o["role"]) for o in mine] == [
+        ("Зелений Київ", "approved", "owner"),
+        ("Освітній десант", "approved", "member"),
+        ("Зелені двори", "pending", "owner"),
+    ]
+    assert len({o["avatar"] for o in mine}) == 3
+    assert client.get("/api/auth/me").json()["organization"]["id"] == eco
+    # В організації на перевірці проєкт не опублікувати
+    response = client.post(
+        "/api/projects",
+        json={
+            "organization_id": organizations["Зелені двори"],
+            "title": "Висадка кущів",
+            "status": "draft",
+        },
+    )
+    assert response.status_code == 201, response.text
+    response = client.post(f"/api/projects/{response.json()['id']}/publish")
+    assert response.status_code == 403
+
+    # Крок 2: непрочитані сповіщення є і в кабінеті організації, і особисті
+    def unread(**params) -> list[dict]:
+        return client.get("/api/notifications", params={"unread": True, **params}).json()
+
+    assert unread(audience="organization", organization_id=eco)
+    assert [n["type"] for n in unread(audience="personal")] == ["join_request_accepted"]
+
+    # Крок 3: склад з вбудованими й власною роллю
+    members = client.get(f"/api/organizations/{eco}/members").json()["items"]
+    assert [m["role_name"] for m in members] == [
+        "Власник",
+        "Адміністратор",
+        "Координатор",
+        "Учасник",
+    ]
+    # Заявки на вступ: дві на розгляді з супровідними листами, дві розглянуті
+    page = client.get(
+        "/api/organizations/me/join-requests/page", params={"organization_id": eco}
+    ).json()
+    assert page["counts"] == {"pending": 2, "processed": 2}
+    assert all(len(item["message"]) > 50 for item in page["items"])
+    # Картка кандидатки заповнена: години, рівень і відгуки інших організацій
+    sofiia = users[demo_email("sofiia")]
+    card = client.get(f"/api/users/{sofiia}/card").json()
+    assert (card["confirmed_hours"], card["experience_level"]) == ("90.00", "interested")
+    feedbacks = client.get(f"/api/users/{sofiia}/feedbacks").json()["items"]
+    assert len({f["organization"]["id"] for f in feedbacks}) == 3
+    assert len({f["comment"] for f in feedbacks}) == len(feedbacks)
+
+    # Крок 4: на толоці — прийняті, на розгляді, відхилені й ігнор
+    park = projects["Толока в Голосіївському парку"]
+
+    def requests(status: str) -> list[int]:
+        page = client.get(
+            f"/api/projects/{park}/join-requests/page", params={"status": status}
+        ).json()
+        return sorted(item["user"]["id"] for item in page["items"])
+
+    def ids(*keys: str) -> list[int]:
+        return sorted(users[demo_email(key)] for key in keys)
+
+    assert requests("accepted") == ids("dmytro", "yuliia")
+    assert requests("pending") == ids("bohdan", "ivan", "pavlo")
+    assert requests("rejected") == ids("oleksii", "artem")
+    ignored = client.get(
+        "/api/organizations/me/ignored-users/page", params={"organization_id": eco}
+    ).json()
+    assert [item["user"]["id"] for item in ignored["items"]] == ids("artem")
+    # Будь-яку заявку на розгляді можна прийняти просто на демо
+    pending = client.get(f"/api/projects/{park}/join-requests/page").json()["items"]
+    response = client.patch(f"/api/join-requests/{pending[0]['id']}", json={"status": "accepted"})
+    assert response.status_code == 200, response.text
+
+    # Завершений проєкт: Богдану години ще не нараховано, Олена нараховує їх і пише відгук
+    trees = projects["Висадка дерев на Трухановому острові"]
+    items = client.get(f"/api/projects/{trees}/attendances").json()
+    waiting = [item["user"]["id"] for item in items if item["attendance"] is None]
+    assert waiting == ids("bohdan")
+    response = client.post(
+        f"/api/projects/{trees}/attendances", json={"entries": [{"user_id": waiting[0]}]}
+    )
+    assert response.status_code == 201, response.text
+    response = client.post(
+        f"/api/attendances/{response.json()[0]['id']}/feedback",
+        json={"target": "volunteer", "rating": 5, "comment": "Дякуємо за допомогу!"},
+    )
+    assert response.status_code == 201, response.text
+
+    # Крок 6: публічна сторінка організації — рейтинг і різні відгуки волонтерів
+    reviews = client.get(f"/api/organizations/{eco}/feedbacks").json()
+    assert reviews["average_rating"] is not None
+    assert len({item["comment"] for item in reviews["items"]}) == reviews["total"] >= 2
 
 
 # Понеділок о 11:00, неділя пізно ввечері, четвер одразу після півночі, субота зранку за Києвом:
@@ -282,12 +396,27 @@ def test_seed_dates_follow_each_other(db, anchor: datetime) -> None:
         def daytime(moment: datetime) -> bool:
             return 8 <= moment.astimezone(EVENT_TIMEZONE).hour <= 22
 
+        joined = {
+            (m.organization_id, m.user_id): m.joined_at
+            for m in await session.scalars(select(OrganizationMember))
+        }
         for request in await session.scalars(select(JoinRequest)):
-            project = projects[request.project_id]
             # Люди подають і розглядають заявки вдень
             assert daytime(request.created_at), request.created_at
             assert request.reviewed_at is None or daytime(request.reviewed_at)
             assert users[request.user_id].created_at < request.created_at
+            if request.project_id is None:
+                # Заявка на вступ: після схвалення організації, а прийнята — у день вступу
+                org = organizations[request.organization_id]
+                assert org.reviewed_at < request.created_at < anchor
+                if request.reviewed_at:
+                    assert request.created_at < request.reviewed_at < anchor
+                    key = (request.organization_id, request.user_id)
+                    assert request.reviewed_at == joined[key]
+                else:
+                    assert anchor - UNREAD_FOR <= request.created_at
+                continue
+            project = projects[request.project_id]
             assert project.published_at < request.created_at < project.starts_at
             assert request.created_at < anchor
             if request.reviewed_at:
@@ -348,7 +477,7 @@ def test_claims_give_roles_to_real_accounts(client: TestClient, db) -> None:
     # Справжній адміністратор розглядає організацію з черги
     sign_in(client, admin_id)
     response = client.get("/api/admin/organizations", params={"status": "pending"})
-    assert [item["name"] for item in response.json()["items"]] == ["Добрі сусіди"]
+    assert {item["name"] for item in response.json()["items"]} == PENDING_ORGANIZATIONS
 
     # Справжня Софія — волонтерка з годинами, хоч і зареєструвалася вчора
     sign_in(client, sofiia_id)
@@ -422,7 +551,7 @@ def test_remove_leaves_other_data(db) -> None:
     db(seed)
     assert db(_all_counts) != before
     removed = db(remove)
-    assert (removed.users, removed.organizations, removed.projects) == (14, 4, 11)
+    assert (removed.users, removed.organizations, removed.projects) == (18, 5, 11)
     assert db(_all_counts) == before
 
     async def leftovers(session) -> tuple[int, int]:
