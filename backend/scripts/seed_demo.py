@@ -1,14 +1,15 @@
 """Демо-дані для показу MVP (SCRUM-188): організації, проєкти, заявки, години, відгуки й сповіщення.
 
-Додає користувачів, три схвалені організації й дві на перевірці, проєкти в усіх станах
-(опубліковані, чернетка, скасований, завершені з годинами й відгуками, а також минулий, де
-участь ще не підтвердили — для показу нарахування годин), заявки з різними статусами й
-сповіщення про все це. Міста вже є в БД: їх заливає міграція.
+Додає користувачів, організації в усіх станах заявки (схвалені, на перевірці, відхилена),
+проєкти в усіх станах (опубліковані, чернетка, скасований, завершені з годинами й
+відгуками, а також минулий, де участь ще не підтвердили — для показу нарахування годин),
+заявки з різними статусами й сповіщення про все це. Міста вже є в БД: їх заливає міграція.
 
-Сюжет показу (кабінет Олени, власниці «Зелений Київ») описано в backend/README.md, «Демо-дані»:
-кілька організацій у меню, зокрема одна на перевірці; команда з вбудованими й власною роллю;
-заявки на вступ із супровідними листами; заявки на проєкт на розгляді, відхилені й в ігнорі;
-завершений проєкт з відгуками й учасником, якому години ще не нараховано.
+План показу з трьох частин описано в backend/README.md, «Демо-дані»: адмін-панель (черга
+заявок організацій з тестовою «helo» і пагінацією), кабінет Олени — власниці «Зелений Київ»
+(кілька організацій у меню, команда з різними ролями, заявки на вступ і на проєкти, ігнор,
+завершений проєкт з відгуками) — і волонтерка Дарина (заявки в усіх статусах, таймер повторної
+заявки, завершений проєкт, де ще можна залишити відгук).
 
 Дати рахуються від моменту показу (--at, за замовчуванням — момент запуску) за київським
 часом і йдуть одна за одною: реєстрація → організація → схвалення → публікація → заявки →
@@ -73,11 +74,16 @@ from app.models import (
 )
 from app.models.experience import level_for_hours, meets_level
 from app.models.project import EVENT_TIMEZONE
-from app.notifications import NotificationPayload, create_notification
+from app.notifications import (
+    REVIEW_TERM,
+    SUPPORT_EMAIL,
+    NotificationPayload,
+    create_notification,
+)
 from app.schemas.organizations import edrpou_check_digit
 from app.services.attendances import LEVEL_LABELS
 from app.services.organizations import add_default_roles, owner_ids, permitted_member_ids
-from app.services.project_join_requests import get_confirmed_hours
+from app.services.project_join_requests import get_confirmed_hours, reapply_delay
 
 ADMIN_EMAIL = "demo.admin@example.com"
 MINOR_AGE = 16
@@ -256,6 +262,17 @@ USERS = (
         "Київ",
         registered=(70, "20:12"),
     ),
+    # Волонтерка, від імені якої показують частину волонтера: заявки в усіх статусах
+    DemoUser(
+        "daryna",
+        "Дарина",
+        "Савчук",
+        GenderEnum.female,
+        date(2000, 3, 8),
+        "Київ",
+        registered=(130, "20:47"),
+        bio="Студентка-екологиня, люблю толоки й роботу з дітьми.",
+    ),
     # Заявки на толоку: Павло — на розгляді, Артем — в ігнорі організації
     DemoUser(
         "pavlo",
@@ -293,9 +310,7 @@ def edrpou(prefix: str) -> str:
 
 # Коди демо-організацій: за ними --remove знаходить, що прибрати. Вони показуються на
 # публічній сторінці організації, тож не мають збігатися з кодами справжніх юросіб
-DEMO_CODES = tuple(
-    edrpou(prefix) for prefix in ("4999101", "4999102", "4999103", "4999104", "4999105")
-)
+DEMO_CODES = tuple(edrpou(f"49991{n:02d}") for n in range(1, 12))
 
 # Права власної ролі «Координатор» у «Зелений Київ»: веде заявки, проєкти й години, але не
 # змінює профіль організації, її склад і ролі
@@ -318,7 +333,14 @@ MESSAGES = {
     "pavlo": "Живу поруч із парком і щодня бачу, скільки там сміття. Готовий прийти "
     "раніше й допомогти з інвентарем.",
     "yuliia": "Цікавлюся сортуванням, хочу навчитися й розповідати іншим.",
+    "daryna": "Маю досвід роботи з дітьми в літньому таборі, спокійно відповідаю на "
+    "складні дзвінки.",
 }
+
+# Відмови Дарині на «Вигул собак у притулку»: після сьомої пауза перед новою заявкою — майже
+# дві доби (reapply_delay), тож на показі в «Моїх заявках» видно таймер.
+# Дні відмов (за скільки днів до показу): остання — учора
+REJECTION_DAYS = (9, 8, 7, 6, 5, 4, 1)
 
 # Тексти відгуків: різні, щоб на сторінці організації й у картці волонтера вони не
 # повторювалися; за оцінкою, щоб «4» не звучала як «5»
@@ -328,6 +350,10 @@ PROJECT_COMMENTS = {
         "Усе чітко: інструктаж, інвентар і гарячий чай наприкінці.",
         "Відчуття, що робиш справжню справу. Дякую команді!",
         "Організатори весь час на зв'язку, задачі зрозумілі. Прийду ще!",
+        "Познайомилася з чудовими людьми, а результат видно одразу.",
+        "Найкраще організована подія, на якій я волонтерив.",
+        "Дуже тепла атмосфера, усіх новачків одразу ввели в курс справи.",
+        "Усе почалося вчасно, а наприкінці нам подякували кожному особисто.",
     ),
     4: (
         "Трохи затягнули зі стартом, але загалом дуже сподобалося.",
@@ -340,6 +366,10 @@ VOLUNTEER_COMMENTS = {
         "Взяли на себе найважчу ділянку, дуже дякуємо!",
         "Ініціативність і добрий настрій — з такими волонтерами легко.",
         "Допомогли з організацією інших учасників, радо покличемо ще.",
+        "Чудово працює з дітьми, батьки дякували окремо.",
+        "Завжди на зв'язку й готові підмінити, якщо хтось не прийшов.",
+        "Пунктуальність і уважність до деталей на висоті.",
+        "Легко знаходить спільну мову з командою, чекаємо знову.",
     ),
     4: (
         "Добре впоралися із завданням, наступного разу чекаємо раніше.",
@@ -589,12 +619,15 @@ class _Seeder:
         description: str,
         created: datetime,
         reviewed: datetime | None = None,
+        rejected: str | None = None,
+        website: str | None = "https://example.com",
         avatar: OrgAvatarEnum = OrgAvatarEnum.truck,
         custom_roles: tuple[tuple[str, tuple[OrgPermissionEnum, ...], datetime], ...] = (),
         members: tuple[tuple[str, OrgMemberRoleEnum | str, datetime], ...] = (),
     ) -> Organization:
         """Організація: подана в created, схвалена адміністратором у reviewed (або чекає).
 
+        rejected — причина відмови: тоді в reviewed заявку відхилено, а не схвалено.
         members — інші учасники: ключ вбудованої ролі або назва власної з custom_roles і дата
         вступу.
         """
@@ -606,9 +639,16 @@ class _Seeder:
             city_id=self.cities[city],
             description=description,
             edrpou=code,
-            website="https://example.com",
+            website=website,
             avatar=avatar,
-            status=OrgStatusEnum.approved if reviewed else OrgStatusEnum.pending,
+            status=(
+                OrgStatusEnum.pending
+                if reviewed is None
+                else OrgStatusEnum.rejected
+                if rejected
+                else OrgStatusEnum.approved
+            ),
+            review_comment=rejected,
             created_by=self.users[owner].id,
             reviewed_by=admin.id if reviewed else None,
             reviewed_at=reviewed,
@@ -660,21 +700,32 @@ class _Seeder:
             self.session.add(
                 AdminAction(
                     admin_id=admin.id,
-                    action=AdminActionEnum.organization_approved,
+                    action=(
+                        AdminActionEnum.organization_rejected
+                        if rejected
+                        else AdminActionEnum.organization_approved
+                    ),
                     organization_id=organization.id,
                     object_name=name,
+                    reason=rejected,
                     created_at=reviewed,
                 )
             )
+            if rejected:
+                type_, title = NotificationTypeEnum.organization_rejected, "Організацію відхилено"
+                # Текст — як у app/services/admin.py
+                message = (
+                    f"Організацію «{name}» відхилено. Виправте дані й подайте заявку "
+                    f"повторно в профілі організації: повторний розгляд триває {REVIEW_TERM}. "
+                    f"Питання щодо перевірки: {SUPPORT_EMAIL}. Причина: {rejected}"
+                )
+                payload = {"organization_id": organization.id, "reason": rejected}
+            else:
+                type_, title = NotificationTypeEnum.organization_approved, "Організацію схвалено"
+                message = f"Організацію «{name}» перевірено: тепер можна публікувати проєкти."
             for owner_id in await self.session.scalars(owner_ids(organization.id)):
                 self.notify(
-                    owner_id,
-                    NotificationTypeEnum.organization_approved,
-                    "Організацію схвалено",
-                    f"Організацію «{name}» перевірено: тепер можна публікувати проєкти.",
-                    reviewed,
-                    payload,
-                    organization=organization,
+                    owner_id, type_, title, message, reviewed, payload, organization=organization
                 )
         return organization
 
@@ -736,12 +787,14 @@ class _Seeder:
         rejected: tuple[str, ...] = (),
         pending: tuple[str, ...] = (),
         ignored: tuple[str, ...] = (),
+        cancelled: tuple[str, ...] = (),
         fresh: tuple[str, ...] = (),
     ) -> None:
         """Заявки на проєкт між публікацією й подією (або показом, якщо подія попереду).
 
         Розглянуті подано раніше, ніж ті, що чекають: свіжі заявки — останні дві доби.
-        ignored — відхилені з ігнором: волонтер потрапляє в ігнор організації. fresh — ті з
+        ignored — відхилені з ігнором: волонтер потрапляє в ігнор організації. cancelled —
+        заявки, які волонтер сам скасував до розгляду. fresh — ті з
         accepted, кого прийняли за останні дві доби: сповіщення про це ще непрочитане.
         """
         anchor = self.clock.anchor
@@ -760,6 +813,7 @@ class _Seeder:
             (JoinRequestStatusEnum.accepted, accepted),
             (JoinRequestStatusEnum.rejected, rejected + ignored),
             (JoinRequestStatusEnum.pending, pending),
+            (JoinRequestStatusEnum.cancelled, cancelled),
         )
         for status, keys in by_status:
             for key in keys:
@@ -778,8 +832,14 @@ class _Seeder:
                     until = decided_until
                 rng_key = f"{project.title}/{key}"
                 submitted = self.clock.between(f"{rng_key}/submitted", since, until)
-                reviewed = None
-                if status != JoinRequestStatusEnum.pending:
+                reviewed = withdrawn = None
+                if status == JoinRequestStatusEnum.cancelled:
+                    withdrawn = self.clock.between(
+                        f"{rng_key}/cancelled",
+                        submitted + timedelta(hours=1),
+                        min(submitted + timedelta(days=2), review_until),
+                    )
+                elif status != JoinRequestStatusEnum.pending:
                     reviewed = self.clock.between(
                         f"{rng_key}/reviewed",
                         submitted + timedelta(minutes=30),
@@ -802,7 +862,7 @@ class _Seeder:
                     reviewed_by=self.users[reviewer].id if reviewed else None,
                     reviewed_at=reviewed,
                     created_at=submitted,
-                    updated_at=reviewed or submitted,
+                    updated_at=reviewed or withdrawn or submitted,
                 )
                 self.session.add(join_request)
                 if key in ignored:
@@ -831,6 +891,17 @@ class _Seeder:
                         payload,
                         organization=organization,
                     )
+                if withdrawn is not None:
+                    for organizer_id in organizer_ids:
+                        self.notify(
+                            organizer_id,
+                            NotificationTypeEnum.join_request_cancelled,
+                            "Заявку скасовано",
+                            f"Волонтер скасував заявку на проєкт «{project.title}».",
+                            withdrawn,
+                            payload,
+                            organization=organization,
+                        )
                 if reviewed is None:
                     continue
                 subject = f"вашу заявку на проєкт «{project.title}»"
@@ -847,12 +918,13 @@ class _Seeder:
         project: Project,
         organizer: str,
         hours: dict[str, str],
-        reviews: dict[str, tuple[int, int]],
+        reviews: dict[str, tuple[int | None, int]],
         unconfirmed: tuple[str, ...] = (),
     ) -> None:
         """Підтверджена наступного дня після події участь і взаємні відгуки.
 
-        reviews — оцінки волонтера про проєкт і організатора про волонтера. unconfirmed —
+        reviews — оцінки волонтера про проєкт (None — відгуку ще немає, його залишають на
+        показі) і організатора про волонтера. unconfirmed —
         прийняті учасники, яким години ще не нараховано: їх нараховують просто на демо.
         """
         await self.requests(project, organizer, accepted=tuple(hours) + unconfirmed)
@@ -925,8 +997,8 @@ class _Seeder:
                 continue
             about_project, about_volunteer = reviews[key]
             rng_key = f"{project.title}/{key}"
-            self.session.add_all(
-                [
+            if about_project is not None:
+                self.session.add(
                     Feedback(
                         attendance_id=attendance.id,
                         target=FeedbackTargetEnum.project,
@@ -938,7 +1010,10 @@ class _Seeder:
                             confirmed + timedelta(days=1),
                             confirmed + timedelta(days=3),
                         ),
-                    ),
+                    )
+                )
+            self.session.add_all(
+                [
                     Feedback(
                         attendance_id=attendance.id,
                         target=FeedbackTargetEnum.volunteer,
@@ -984,6 +1059,69 @@ class _Seeder:
                 organization=organization,
             )
         await self.session.flush()
+
+    async def repeated_rejections(
+        self, project: Project, reviewer: str, key: str, days_ago: Sequence[int]
+    ) -> None:
+        """Кілька заявок одного волонтера на той самий проєкт, кожну відхилено тієї ж доби.
+
+        Остання відмова — у days_ago[-1]; кожна наступна заявка — щонайменше після паузи
+        reapply_delay, як її рахує застосунок.
+        """
+        organization = self.organizations[project.organization_id]
+        user = self.users[key]
+        organizer_ids = await self._member_ids(organization, OrgPermissionEnum.review_requests)
+        allowed_from = project.published_at
+        for n, days in enumerate(days_ago, start=1):
+            rng_key = f"{project.title}/{key}/{n}"
+            lo = max(self.clock.ago(days, "10:00"), allowed_from + timedelta(minutes=5))
+            submitted = self.clock.between(
+                f"{rng_key}/submitted", lo, self.clock.ago(days, "16:00")
+            )
+            reviewed = self.clock.between(
+                f"{rng_key}/reviewed",
+                submitted + timedelta(minutes=30),
+                submitted + timedelta(hours=3),
+            )
+            allowed_from = reviewed + reapply_delay(n)
+            join_request = JoinRequest(
+                user_id=user.id,
+                target=JoinRequestTargetEnum.project,
+                organization_id=organization.id,
+                project_id=project.id,
+                message=MESSAGES.get(key),
+                status=JoinRequestStatusEnum.rejected,
+                reviewed_by=self.users[reviewer].id,
+                reviewed_at=reviewed,
+                created_at=submitted,
+                updated_at=reviewed,
+            )
+            self.session.add(join_request)
+            await self.session.flush()
+            payload: NotificationPayload = {
+                "organization_id": organization.id,
+                "project_id": project.id,
+                "join_request_id": join_request.id,
+            }
+            for organizer_id in organizer_ids:
+                self.notify(
+                    organizer_id,
+                    NotificationTypeEnum.join_request_received,
+                    "Нова заявка на проєкт",
+                    f"На проєкт «{project.title}» надійшла нова заявка.",
+                    submitted,
+                    payload,
+                    organization=organization,
+                )
+            self.notify(
+                user.id,
+                NotificationTypeEnum.join_request_rejected,
+                "Заявку відхилено",
+                f"Організація «{organization.name}» відхилила вашу заявку на проєкт "
+                f"«{project.title}».",
+                reviewed,
+                payload,
+            )
 
     async def membership_requests(
         self,
@@ -1157,6 +1295,80 @@ async def seed(
         created=c.ago(1, "19:05"),
         avatar=OrgAvatarEnum.home,
     )
+    # Решта черги адміністратора: схвалені давно, відхилена, ще дві на перевірці, серед них
+    # тестова «helo» — на ній пояснюють, навіщо заявки перевіряє людина. Разом 11
+    # організацій: у таблиці заявок (по 10 на сторінку) є друга сторінка
+    await s.organization(
+        "oleksii",
+        name="Ветерани поруч",
+        slug="veterany-poruch",
+        city="Харків",
+        code=DEMO_CODES[5],
+        phone="+380570000006",
+        description="Підтримка ветеранів і їхніх родин: супровід, реабілітація, дозвілля.",
+        created=c.ago(75, "12:20"),
+        reviewed=c.ago(74, "16:05"),
+        avatar=OrgAvatarEnum.shield,
+    )
+    await s.organization(
+        "dmytro",
+        name="Книги для всіх",
+        slug="knyhy-dlia-vsikh",
+        city="Київ",
+        code=DEMO_CODES[6],
+        phone="+380440000007",
+        description="Збираємо книги для шкільних бібліотек і читаємо вголос у лікарнях.",
+        created=c.ago(40, "21:55"),
+        reviewed=c.ago(38, "10:40"),
+        avatar=OrgAvatarEnum.book,
+    )
+    await s.organization(
+        "yuliia",
+        name="Мистецтво без меж",
+        slug="mystetstvo-bez-mezh",
+        city="Київ",
+        code=DEMO_CODES[7],
+        phone="+380440000008",
+        description="Творчі майстер-класи для дітей з інвалідністю та їхніх батьків.",
+        created=c.ago(25, "18:30"),
+        reviewed=c.ago(24, "11:15"),
+        avatar=OrgAvatarEnum.people,
+    )
+    await s.organization(
+        "bohdan",
+        name="Фонд «Світло»",
+        slug="fond-svitlo",
+        city="Львів",
+        code=DEMO_CODES[8],
+        phone="+380320000009",
+        description="Збір коштів на генератори для лікарень.",
+        created=c.ago(12, "14:02"),
+        reviewed=c.ago(11, "12:30"),
+        rejected="Код ЄДРПОУ належить іншій юрособі: перевірте його в реєстрі.",
+        avatar=OrgAvatarEnum.medical,
+    )
+    await s.organization(
+        "nataliia",
+        name="Теплий дім",
+        slug="teplyi-dim",
+        city="Харків",
+        code=DEMO_CODES[9],
+        phone="+380570000010",
+        description="Пункт обігріву й гарячого харчування для людей без житла.",
+        created=c.ago(3, "17:44"),
+        avatar=OrgAvatarEnum.box,
+    )
+    await s.organization(
+        "ivan",
+        name="helo",
+        slug="helo",
+        city="Львів",
+        code=DEMO_CODES[10],
+        phone="+380320000011",
+        description="test",
+        created=c.ago(1, "23:48"),
+        website=None,
+    )
 
     # Зелений Київ
     park_starts = c.next(SATURDAY, "10:00", at_least=2)
@@ -1283,7 +1495,7 @@ async def seed(
     )
 
     # Освітній десант
-    await s.project(
+    tutoring = await s.project(
         edu,
         title="Онлайн-репетиторство з математики для 9 класу",
         description="Готуємо школярів до НМТ: заняття в Zoom двічі на тиждень.",
@@ -1311,6 +1523,23 @@ async def seed(
         categories=(ProjectCategoryEnum.idp, ProjectCategoryEnum.social),
         tags=("гаряча_лінія",),
         adult_only=True,
+    )
+    # Онлайн-подія позавчора: години Дарині нараховано вчора (сповіщення ще непрочитане), а
+    # відгук про проєкт вона залишає просто на показі
+    marathon = await s.project(
+        edu,
+        title="Онлайн-марафон читання для дітей ВПО",
+        description="Читаємо дітям казки в Zoom і обговорюємо прочитане.",
+        starts=c.ago(2, "18:00"),
+        duration=timedelta(hours=3),
+        created=c.ago(12, "20:10"),
+        published=c.ago(11, "09:30"),
+        status=ProjectStatusEnum.completed,
+        online=True,
+        capacity=8,
+        hours="3",
+        categories=(ProjectCategoryEnum.children, ProjectCategoryEnum.education),
+        tags=("читання", "онлайн"),
     )
     camp_starts = c.last(MONDAY, "09:00", at_least=63)
     camp = await s.project(
@@ -1341,10 +1570,17 @@ async def seed(
         ignored=("artem",),
         pending=("bohdan", "ivan", "pavlo"),
     )
-    await s.requests(sorting, "olena", accepted=("dmytro",), pending=("yuliia",))
+    await s.requests(
+        sorting, "olena", accepted=("dmytro",), pending=("yuliia",), cancelled=("daryna",)
+    )
     await s.requests(dogs, "andriy", accepted=("ivan",), pending=("kateryna",))
-    # Особисте непрочитане сповіщення Олени: дзвіночок волонтера відмінний від кабінетного
-    await s.requests(night, "iryna", accepted=("olena",), fresh=("olena",))
+    # Особисте непрочитане сповіщення Олени: дзвіночок волонтера відмінний від кабінетного.
+    # Дарина чекає на розгляд — цю заявку вона скасовує на показі
+    await s.requests(night, "iryna", accepted=("olena",), pending=("daryna",), fresh=("olena",))
+    # Схвалена заявка Дарини на майбутню подію: точний час і посилання для неї відкриті
+    await s.requests(tutoring, "iryna", accepted=("daryna",))
+    # Сім відмов на «Вигул собак», остання вчора: у «Моїх заявках» іде таймер повторної заявки
+    await s.repeated_rejections(dogs, "andriy", "daryna", REJECTION_DAYS)
 
     # Склад «Зелений Київ»: Вікторію й Романа прийняли заявками на вступ (вкладка
     # розглянутих), Софія й Наталія чекають на розгляд — у них уже є години й відгуки
@@ -1359,22 +1595,36 @@ async def seed(
     await s.attendances(
         camp,
         "iryna",
-        {"nataliia": "160", "sofiia": "80", "oleksii": "40"},
-        {"nataliia": (5, 5), "sofiia": (5, 5)},
+        {"nataliia": "160", "sofiia": "80", "oleksii": "40", "daryna": "56"},
+        {"nataliia": (5, 5), "sofiia": (5, 5), "daryna": (5, 5)},
     )
     await s.attendances(
         fair,
         "andriy",
-        {"sofiia": "6", "bohdan": "5"},
-        {"sofiia": (5, 4), "bohdan": (4, 4)},
+        # Максим і Вікторія з команди «Зелений Київ»: їхні картки волонтера теж заповнені
+        {"sofiia": "6", "bohdan": "5", "maksym": "6", "viktoriia": "6", "daryna": "6"},
+        {
+            "sofiia": (5, 4),
+            "bohdan": (4, 4),
+            "maksym": (5, 5),
+            "viktoriia": (5, 5),
+            "daryna": (5, 5),
+        },
     )
     # Богдана прийняли, а години ще не нараховано: на демо Олена нараховує їх і пише відгук
     await s.attendances(
         trees,
         "olena",
-        {"sofiia": "4", "dmytro": "4", "yuliia": "0"},
-        {"sofiia": (5, 5), "dmytro": (4, 5)},
+        # Рейтинг «Зелений Київ» — 4,75: на сторінці організації ★ 4.8
+        {"sofiia": "4", "dmytro": "4", "yuliia": "0", "daryna": "4", "roman": "4"},
+        {"sofiia": (5, 5), "dmytro": (4, 5), "daryna": (5, 5), "roman": (5, 5)},
         unconfirmed=("bohdan",),
+    )
+    await s.attendances(
+        marathon,
+        "iryna",
+        {"daryna": "3", "oleksii": "3"},
+        {"daryna": (None, 5)},
     )
     return SeedResult(
         anchor=anchor,
