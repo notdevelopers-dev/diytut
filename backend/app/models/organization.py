@@ -88,8 +88,12 @@ ALL_PERMISSIONS = frozenset(OrgPermissionEnum)
 class Organization(Base):
     __tablename__ = "organizations"
     __table_args__ = (
-        # Публічний каталог (approved, нові спершу) й адмінка за статусом (зворотне сканування)
+        # Публічний каталог (approved, нові спершу)
         Index("ix_organizations_status_created_at_id", "status", desc("created_at"), desc("id")),
+        # Адмінка за статусом: нові подачі спершу
+        Index(
+            "ix_organizations_status_submitted_at_id", "status", desc("submitted_at"), desc("id")
+        ),
         # Публічний каталог із фільтром за містом
         Index(
             "ix_organizations_approved_city_created_at_id",
@@ -98,8 +102,8 @@ class Organization(Base):
             desc("id"),
             postgresql_where=text("status = 'approved'"),
         ),
-        # Адмінка без фільтра статусу (найстаріші першими)
-        Index("ix_organizations_created_at_id", "created_at", "id"),
+        # Адмінка без фільтра статусу (нові подачі спершу, зворотне сканування)
+        Index("ix_organizations_submitted_at_id", "submitted_at", "id"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -128,6 +132,11 @@ class Organization(Base):
     blocked_reason: Mapped[str | None] = mapped_column(Text)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Коли організацію востаннє подали на перевірку: під час створення, а після повторної
+    # подачі відхиленої (задача 509) — час цієї подачі. За ним адмінка ставить заявки в чергу
+    submitted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from datetime import UTC, datetime
 
 from fastapi import HTTPException
 from sqlalchemy import ColumnElement, Select, delete, func, or_, select
@@ -490,6 +491,8 @@ async def resubmit_organization(
 
     # reviewed_* лишаються: адміністратор бачить попереднє рішення й причину відмови
     organization.status = OrgStatusEnum.pending
+    # Нова подача — нове місце в черзі адмінки (нові спершу), а не дата першої подачі
+    organization.submitted_at = datetime.now(UTC)
     await _notify_platform_admins(db_session, organization, resubmitted=True)
     await db_session.commit()
     return membership

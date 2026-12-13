@@ -5,7 +5,12 @@ from fastapi import APIRouter, Depends, Path, Query, status
 from app import errors
 from app.auth import CurrentUserId, OptionalUserId
 from app.db import DbSessionDep, SearchQuery
-from app.models import OrganizationMember, OrgPermissionEnum, ProjectStatusEnum
+from app.models import (
+    JoinRequestTargetEnum,
+    OrganizationMember,
+    OrgPermissionEnum,
+    ProjectStatusEnum,
+)
 from app.schemas.feedbacks import OrganizationFeedbackItem, OrganizationFeedbackPage
 from app.schemas.join_requests import (
     IgnoredUserPage,
@@ -178,6 +183,7 @@ async def list_my_organization_join_requests(
         db_session,
         membership.organization_id,
         status=OrganizationJoinRequestsFilter.pending,
+        target=JoinRequestTargetEnum.organization,
         search=None,
         sort=JoinRequestsSort.oldest,
         limit=limit,
@@ -193,6 +199,8 @@ async def list_my_organization_join_requests_page(
     organization_id: OwnOrganizationId = None,
     # pending — черга на розгляд, processed — схвалені й відхилені, all — усі
     status: OrganizationJoinRequestsFilter = OrganizationJoinRequestsFilter.pending,
+    # organization — заявки на вступ, project — на проєкти організації; без нього — обидва
+    target: JoinRequestTargetEnum | None = None,
     # Пошук за ім'ям, прізвищем, нікнеймом волонтера чи текстом заявки
     search: SearchQuery = None,
     sort: JoinRequestsSort = JoinRequestsSort.oldest,
@@ -210,6 +218,7 @@ async def list_my_organization_join_requests_page(
         db_session,
         membership.organization_id,
         status=status,
+        target=target,
         search=search,
         sort=sort,
         limit=limit,

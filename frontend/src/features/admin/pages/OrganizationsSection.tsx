@@ -244,7 +244,7 @@ export const OrganizationsSection: React.FC = () => {
                   <div className="text-muted-strong">{org.creator.phone}</div>
                 </td>
                 <td className="px-4 py-3 text-xs">
-                  {formatDate(org.created_at)}
+                  {formatDate(org.submitted_at)}
                 </td>
                 <td className="max-w-56 px-4 py-3">
                   <StatusBadge
