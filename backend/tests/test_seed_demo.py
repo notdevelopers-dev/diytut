@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy import func, select
 
 from app import auth
@@ -30,6 +31,7 @@ from app.models import (
 from app.models.project import EVENT_TIMEZONE
 from app.schemas.organizations import edrpou_check_digit
 from app.services.organizations import add_default_roles
+from app.storage import MIN_IMAGE_WIDTH
 from scripts.seed_demo import (
     ADMIN_EMAIL,
     DEMO_CODES,
@@ -58,7 +60,14 @@ COUNTED = (
 )
 
 
-PENDING_ORGANIZATIONS = {"Добрі сусіди", "Зелені двори"}
+PENDING_ORGANIZATIONS = {"Добрі сусіди", "Зелені двори", "Теплий дім", "helo"}
+# Подані за останні дві доби: сповіщення адміністратору про них ще непрочитані
+FRESH_ORGANIZATIONS = {"Добрі сусіди", "Зелені двори", "helo"}
+
+
+@pytest.fixture(autouse=True)
+def _covers_in_temp_dir(media_root) -> None:
+    """Засів копіює обкладинки в MEDIA_ROOT: у тестах це тимчасова тека."""
 
 
 def sign_in(client: TestClient, user_id: int) -> None:
@@ -126,7 +135,7 @@ def test_seed_runs_once(db) -> None:
     seeded = db(_counts)
     # Користувачі, організації, учасники організацій, ролі (по 3 вбудовані й «Координатор»),
     # проєкти
-    assert [after - was for after, was in zip(seeded, before, strict=True)] == [18, 5, 9, 16, 11]
+    assert [after - was for after, was in zip(seeded, before, strict=True)] == [19, 11, 15, 34, 12]
 
     # Повторний запуск нічого не додає
     assert db(seed) is None
@@ -181,10 +190,10 @@ def test_seed_matches_app_rules(client: TestClient, db) -> None:
     response = client.get("/api/admin/organizations", params={"status": "pending"})
     assert {item["name"] for item in response.json()["items"]} == PENDING_ORGANIZATIONS
     notifications = client.get("/api/notifications").json()
-    assert [n["type"] for n in notifications] == ["organization_submitted"] * 5
+    assert [n["type"] for n in notifications] == ["organization_submitted"] * 11
     unread = client.get("/api/notifications", params={"unread": True}).json()
     assert {n["payload"]["organization_id"] for n in unread} == {
-        organizations[name] for name in PENDING_ORGANIZATIONS
+        organizations[name] for name in FRESH_ORGANIZATIONS
     }
 
     # Власниця бачить у кабінеті непрочитані сповіщення про свіжі заявки на толоку
@@ -339,6 +348,106 @@ def test_seed_supports_demo_script(client: TestClient, db) -> None:
     assert len({item["comment"] for item in reviews["items"]}) == reviews["total"] >= 2
 
 
+def test_seed_supports_admin_demo(client: TestClient, db) -> None:
+    """Частина адміністратора: таблиця заявок організацій на дві сторінки, пошук, тестова
+    «helo» і схвалення «Добрі сусіди», після якого її сторінка стає публічною."""
+    db(seed)
+    users = _user_ids(db)
+    organizations = _ids_by(db, Organization, Organization.name)
+    sign_in(client, users[ADMIN_EMAIL])
+
+    page = client.get("/api/admin/organizations", params={"limit": 10}).json()
+    assert page["total"] == 11
+    statuses = {item["status"] for item in page["items"]}
+    assert statuses == {"approved", "pending", "rejected"}
+    second = client.get("/api/admin/organizations", params={"limit": 10, "offset": 10}).json()
+    assert len(second["items"]) == 1
+
+    found = client.get("/api/admin/organizations", params={"search": "hel"}).json()["items"]
+    assert [item["name"] for item in found] == ["helo"]
+    code = DEMO_CODES[0]
+    found = client.get("/api/admin/organizations", params={"search": code[:5]}).json()
+    assert found["total"] == 11
+
+    kind = organizations["Добрі сусіди"]
+    assert client.get(f"/api/organizations/{kind}").status_code == 404
+    response = client.post(f"/api/admin/organizations/{kind}/review", json={"decision": "approved"})
+    assert response.status_code == 200, response.text
+    client.cookies.clear()
+    assert client.get(f"/api/organizations/{kind}").json()["status"] == "approved"
+
+
+def test_seed_supports_volunteer_demo(client: TestClient, db) -> None:
+    """Частина волонтера від імені Дарини: заявки в усіх статусах, таймер повторної заявки,
+    скасування, відгук про завершений проєкт і статистика профілю."""
+    db(seed)
+    users = _user_ids(db)
+    organizations = _ids_by(db, Organization, Organization.name)
+    projects = _ids_by(db, Project, Project.title)
+    daryna = users[demo_email("daryna")]
+    sign_in(client, daryna)
+
+    # Меню: волонтерка без організації, з рівнем і годинами
+    assert client.get("/api/auth/me").json()["organization"] is None
+    profile = client.get("/api/users/me").json()
+    assert (profile["confirmed_hours"], profile["experience_level"]) == ("69.00", "interested")
+
+    # Каталог: на толоку й до «Зелений Київ» (★ 4.8) можна подати заявку наживо
+    eco = organizations["Зелений Київ"]
+    assert client.get(f"/api/organizations/{eco}/feedbacks").json()["average_rating"] == 4.75
+    response = client.post(
+        f"/api/projects/{projects['Толока в Голосіївському парку']}/join-requests",
+        json={"message": "Хочу допомогти!"},
+    )
+    assert response.status_code == 201, response.text
+    response = client.post(f"/api/organizations/{eco}/join-requests", json={})
+    assert response.status_code == 201, response.text
+
+    # «Мої заявки»: перша сторінка таблиці (по 10, як MY_REQUESTS_PAGE_SIZE фронтенду) — уже
+    # після заявки на толоку з каталогу — показує всі чотири статуси
+    mine = client.get("/api/users/me/project-requests", params={"limit": 10}).json()
+    by_title: dict[str, list[dict]] = {}
+    for item in mine:
+        by_title.setdefault(item["project"]["title"], []).append(item)
+    assert {item["status"] for item in mine} == {"pending", "accepted", "rejected", "cancelled"}
+    tutoring = by_title["Онлайн-репетиторство з математики для 9 класу"][0]
+    assert tutoring["status"] == "accepted"
+    assert tutoring["can_cancel"] is True
+    assert tutoring["project"]["starts_at"] is not None  # R-22: час відкрито
+    assert by_title["Сортування вторсировини на екостанції"][0]["status"] == "cancelled"
+
+    # Таймер повторної заявки на «Вигул собак»: пауза ще триває
+    dogs = projects["Вигул собак у притулку"]
+    status = client.get(f"/api/projects/{dogs}/my-request-status").json()
+    assert status["status"] == "rejected"
+    reapply_at = datetime.fromisoformat(status["can_reapply_at"])
+    assert datetime.now(UTC) + timedelta(hours=12) < reapply_at
+
+    # Скасування заявки на розгляді просто на показі
+    night = projects["Нічне чергування на гарячій лінії"]
+    response = client.delete(f"/api/projects/{night}/my-request")
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "cancelled"
+
+    # Сповіщення про нараховані години веде до марафону, де ще можна залишити відгук
+    unread = client.get("/api/notifications", params={"unread": True, "audience": "personal"})
+    assert "hours_credited" in {n["type"] for n in unread.json()}
+    completed = client.get("/api/users/me/projects", params={"status": "completed"}).json()
+    waiting = [item for item in completed if not item["has_project_feedback"]]
+    assert [item["project"]["title"] for item in waiting] == [
+        "Онлайн-марафон читання для дітей ВПО"
+    ]
+    response = client.post(
+        f"/api/attendances/{waiting[0]['attendance_id']}/feedback",
+        json={"target": "project", "rating": 5, "comment": "Дуже сподобалося!"},
+    )
+    assert response.status_code == 201, response.text
+
+    # Профіль: усі відгуки організацій про Дарину — на 5
+    card = client.get(f"/api/users/{daryna}/card").json()
+    assert (card["average_rating"], card["reviews_count"]) == (5.0, 4)
+
+
 # Понеділок о 11:00, неділя пізно ввечері, четвер одразу після півночі, субота зранку за Києвом:
 # дні тижня й межі доби, на яких «наступна субота» чи «минула неділя» могли б схибити
 ANCHORS = [
@@ -379,6 +488,9 @@ def test_seed_dates_follow_each_other(db, anchor: datetime) -> None:
                 assert project.published_at < project.cancelled_at < anchor
 
         by_title = {p.title: p for p in projects.values()}
+        # Онлайн-марафон Дарини — позавчора, години нараховано вчора
+        marathon = by_title["Онлайн-марафон читання для дітей ВПО"]
+        assert anchor - timedelta(days=3) < marathon.starts_at < anchor - timedelta(days=1)
         upcoming = [
             "Толока в Голосіївському парку",
             "Сортування вторсировини на екостанції",
@@ -423,6 +535,8 @@ def test_seed_dates_follow_each_other(db, anchor: datetime) -> None:
             if request.reviewed_at:
                 assert request.created_at < request.reviewed_at <= project.starts_at
                 assert request.reviewed_at < anchor
+            elif request.status == JoinRequestStatusEnum.cancelled:
+                assert request.created_at < request.updated_at < min(anchor, project.starts_at)
             else:
                 assert anchor - UNREAD_FOR <= request.created_at
 
@@ -525,6 +639,36 @@ def test_claims_are_checked_before_writing(db, claims, message: str) -> None:
     assert db(_counts) == before
 
 
+def test_seed_adds_covers(client: TestClient, db, media_root) -> None:
+    db(seed)
+
+    async def covers(session) -> dict[str, str]:
+        rows = await session.execute(
+            select(Project.title, Project.cover_key).where(Project.cover_key.is_not(None))
+        )
+        return dict(rows.all())
+
+    keys = db(covers)
+    assert set(keys) == {
+        "Толока в Голосіївському парку",
+        "Сортування вторсировини на екостанції",
+        "Вигул собак у притулку",
+        "Нічне чергування на гарячій лінії",
+    }
+    for key in keys.values():
+        with Image.open(media_root / key) as image:
+            # Обрізані до 2:1 і не менші за мінімум для обкладинки
+            assert image.format == "WEBP"
+            assert image.width == 2 * image.height
+            assert image.width >= MIN_IMAGE_WIDTH
+    # Каталог віддає адресу файлу
+    items = client.get("/api/projects", params={"limit": 50}).json()["items"]
+    assert sum(1 for item in items if item["cover_url"]) == 4
+
+    # --remove повертає ключі файлів, щоб їх видалити
+    assert sorted(db(remove).cover_keys) == sorted(keys.values())
+
+
 def test_remove_leaves_other_data(db) -> None:
     """Справжня організація з учасником лишається, а все демо зникає, зокрема сповіщення
     й записи журналу адміністратора."""
@@ -552,7 +696,7 @@ def test_remove_leaves_other_data(db) -> None:
     db(seed)
     assert db(_all_counts) != before
     removed = db(remove)
-    assert (removed.users, removed.organizations, removed.projects) == (18, 5, 11)
+    assert (removed.users, removed.organizations, removed.projects) == (19, 11, 12)
     assert db(_all_counts) == before
 
     async def leftovers(session) -> tuple[int, int]:
