@@ -14,6 +14,7 @@ import type {
   JoinRequestsSort,
   OrganizationJoinRequest,
   OrganizationJoinRequestsFilter,
+  OrganizationJoinRequestsTarget,
 } from '@/types/organization'
 import { ConfirmRejectDialog } from './ConfirmRejectDialog'
 import { applicantName, JOIN_REQUEST_GRID } from './format'
@@ -28,15 +29,33 @@ type Feedback = { tone: 'success' | 'error'; text: string }
 
 /** Порожня вкладка без пошуку */
 const EMPTY_TEXTS: Record<OrganizationJoinRequestsFilter, string> = {
-  all: 'Запитів на вступ поки немає',
+  all: 'Запитів поки немає',
   pending: 'Нових запитів немає',
   processed: 'Опрацьованих запитів поки немає',
 }
 
-/** Пояснення відмов бекенду на рішення щодо запиту на вступ (PATCH /api/join-requests/{id}) */
+/** Вид запитів: на вступ до організації, на участь у її проєктах чи обидва */
+const TARGET_OPTIONS: {
+  value: OrganizationJoinRequestsTarget
+  label: string
+}[] = [
+  { value: 'all', label: 'Усі запити' },
+  { value: 'organization', label: 'Вступ до організації' },
+  { value: 'project', label: 'Участь у проєктах' },
+]
+
+/**
+ * Пояснення відмов бекенду на рішення щодо запиту на вступ чи на проєкт
+ * (PATCH /api/join-requests/{id})
+ */
 const reviewErrorText = (err: unknown): string =>
   getApiErrorMessage(err, 'Не вдалося зберегти рішення. Спробуйте ще раз.', {
     messages: {
+      project_full:
+        'Вільних місць у проєкті немає: заявку не прийнято. Список оновлено.',
+      project_not_open:
+        'Проєкт уже не приймає учасників (почався чи завершився).',
+      project_cancelled: 'Проєкт скасовано. Список оновлено.',
       join_request_already_reviewed:
         'Цю заявку вже розглянув інший адміністратор. Список оновлено.',
       join_request_cancelled:
@@ -52,11 +71,13 @@ const reviewErrorText = (err: unknown): string =>
   })
 
 /**
- * Вхідні запити за макетом Figma «Сповіщення організації»: вкладки «Усі», «На розгляді»
- * й «Опрацьовані» (схвалені й відхилені), пошук, сортування й таблиця заявок. Фільтр,
- * пошук і пагінація — на бекенді, по сторінці за запит. «Схвалити» додає волонтера до
- * організації, «Відхилити» — після підтвердження; розглянута заявка одразу показує
- * новий статус і переходить до «Опрацьованих».
+ * Вхідні запити за макетом Figma «Сповіщення організації»: заявки на вступ до організації
+ * й на участь у її проєктах. Вкладки «Усі», «На розгляді» й «Опрацьовані» (схвалені й
+ * відхилені), вид запитів, пошук, сортування й таблиця заявок. Фільтр, пошук і
+ * пагінація — на бекенді, по сторінці за запит. «Схвалити» додає волонтера до
+ * організації чи до проєкту, «Відхилити» — після підтвердження; розглянута заявка одразу
+ * показує новий статус і переходить до «Опрацьованих». Ігнор волонтера, його рівень і
+ * години — на сторінці заявок проєкту, куди веде назва проєкту в рядку.
  */
 export const RequestsSection = ({
   organizationId,
@@ -78,6 +99,9 @@ export const RequestsSection = ({
   const [sort, setSort] = useState<JoinRequestsSort>(
     DEFAULT_INCOMING_REQUESTS_PARAMS.sort,
   )
+  const [target, setTarget] = useState<OrganizationJoinRequestsTarget>(
+    DEFAULT_INCOMING_REQUESTS_PARAMS.target,
+  )
   const [page, setPage] = useState(0)
   const [openId, setOpenId] = useState<number | null>(null)
   const [rejectTarget, setRejectTarget] =
@@ -87,7 +111,13 @@ export const RequestsSection = ({
   const { data, isLoading, isError, isPlaceholderData } =
     useIncomingJoinRequests(
       organizationId,
-      { status: tab, search: searchQuery, sort, offset: page * PAGE_SIZE },
+      {
+        status: tab,
+        target,
+        search: searchQuery,
+        sort,
+        offset: page * PAGE_SIZE,
+      },
       canReview,
     )
   const requests = data?.items ?? []
@@ -107,16 +137,18 @@ export const RequestsSection = ({
   ) => {
     setFeedback(null)
     review.mutate(
-      { id: request.id, status },
+      { id: request.id, status, projectId: request.project?.id },
       {
         onSuccess: () => {
           const name = applicantName(request)
           setFeedback({
             tone: 'success',
             text:
-              status === 'accepted'
-                ? `${name} тепер учасник вашої організації`
-                : `Заявку ${name} відхилено`,
+              status === 'rejected'
+                ? `Заявку ${name} відхилено`
+                : request.project
+                  ? `${name} тепер учасник проєкту «${request.project.title}»`
+                  : `${name} тепер учасник вашої організації`,
           })
         },
         onError: (err) =>
@@ -148,7 +180,7 @@ export const RequestsSection = ({
       <div className="mx-auto w-full max-w-[860px] px-3 py-6">
         <EmptyState
           title="Розгляд заявок недоступний"
-          text="Заявки на вступ розглядають власник і адміністратори організації."
+          text="Заявки на вступ і на проєкти розглядають власник і адміністратори організації."
         />
       </div>
     )
@@ -224,6 +256,22 @@ export const RequestsSection = ({
           }}
           placeholder="Пошук за ім'ям або запитом"
         />
+        <select
+          value={target}
+          onChange={(e) => {
+            setTarget(e.target.value as OrganizationJoinRequestsTarget)
+            setPage(0)
+          }}
+          aria-label="Вид запитів"
+          data-testid="requests-target"
+          className="h-8 rounded-[5px] border border-main bg-[#DCECFF] px-3 text-sm text-black focus:ring-2 focus:ring-main/40 focus:outline-none sm:w-[205px]"
+        >
+          {TARGET_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
         <select
           value={sort}
           onChange={(e) => {

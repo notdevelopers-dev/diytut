@@ -53,11 +53,11 @@ async def list_organization_requests(
     if (matches := search_filter(search, Organization.name, Organization.edrpou)) is not None:
         filters.append(matches)
     total = await db_session.scalar(select(func.count()).select_from(Organization).where(*filters))
-    # Найстаріші заявки першими: черга розглядається в порядку надходження
+    # Нові організації першими: щойно подана заявка не губиться в кінці довгого списку
     query = (
         _with_details(select(Organization))
         .where(*filters)
-        .order_by(Organization.created_at, Organization.id)
+        .order_by(Organization.created_at.desc(), Organization.id.desc())
         .limit(limit)
         .offset(offset)
     )

@@ -174,7 +174,8 @@ async def get_join_request(
     return join_request
 
 
-# Заявки на вступ, які організація вже розглянула. cancelled буває лише в заявок на проєкт
+# Заявки, які організація вже розглянула. cancelled (буває лише в заявок на проєкт) — це
+# рішення волонтера чи скасування проєкту, а не організації
 PROCESSED_STATUSES = (JoinRequestStatusEnum.accepted, JoinRequestStatusEnum.rejected)
 
 FILTER_STATUSES = {
@@ -189,17 +190,22 @@ async def list_organization_requests(
     organization_id: int,
     *,
     status: OrganizationJoinRequestsFilter,
+    target: JoinRequestTargetEnum | None,
     search: str | None,
     sort: JoinRequestsSort,
     limit: int,
     offset: int,
 ) -> tuple[list[JoinRequest], int, JoinRequestCounts]:
-    """Заявки на вступ для кабінету організації: сторінка під фільтром, total і лічильники.
+    """Заявки для кабінету організації: на вступ і на її проєкти (target — лише одного виду,
+    None — обидва). Сторінка під фільтром, total і лічильники.
 
-    Лічильники pending і processed не залежать ні від фільтра, ні від пошуку: вкладки
-    показують їх завжди. total — скільки заявок під фільтром і пошуком, для пагінації.
+    Лічильники pending і processed залежать лише від target, але не від фільтра й пошуку:
+    вкладки показують їх завжди. total — скільки заявок під фільтром і пошуком, для пагінації.
+    Скасованих волонтером заявок на проєкт тут немає: розглядати їх уже нічого.
     """
-    base = _organization_requests().where(JoinRequest.organization_id == organization_id)
+    base = select(JoinRequest).where(JoinRequest.organization_id == organization_id)
+    if target is not None:
+        base = base.where(JoinRequest.target == target)
     counts = dict(
         (
             await db_session.execute(
@@ -235,6 +241,7 @@ async def list_organization_requests(
         query.options(
             joinedload(JoinRequest.user, innerjoin=True),
             joinedload(JoinRequest.reviewer),
+            joinedload(JoinRequest.project),
         )
         .order_by(*order)
         .limit(limit)

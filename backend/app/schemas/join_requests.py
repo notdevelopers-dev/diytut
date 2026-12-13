@@ -100,16 +100,27 @@ class JoinRequestReviewer(BaseModel):
     last_name: str
 
 
+class JoinRequestProjectBrief(BaseModel):
+    """Проєкт заявки в кабінеті організації: назва для рядка й посилання на його заявки."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+
+
 class OrganizationJoinRequestRead(JoinRequestRead):
     """Заявка в кабінеті організації разом із даними волонтера."""
 
     user: JoinRequestApplicant
+    # Лише для заявки на проєкт
+    project: JoinRequestProjectBrief | None
     # Лише для розглянутої заявки
     reviewer: JoinRequestReviewer | None
 
 
 class OrganizationJoinRequestsFilter(enum.StrEnum):
-    """Які заявки на вступ показати в кабінеті організації."""
+    """Які заявки (на вступ і на проєкти) показати в кабінеті організації."""
 
     pending = enum.auto()
     # Розглянуті: схвалені й відхилені
