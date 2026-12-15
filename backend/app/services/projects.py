@@ -1,5 +1,5 @@
 from collections.abc import Callable, Iterable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple
 
 from fastapi import HTTPException
@@ -44,6 +44,16 @@ from app.services.project_join_requests import (
     unmet_requirement,
 )
 from app.services.project_visibility import projects_with_details
+
+# Скільки проєктів може мати організація до схвалення. Чернетку можна створити, щойно
+# організацію подано, ще до перевірки ЄДРПОУ, і ніхто поза організацією її не бачить: без
+# ліміту будь-який акаунт Google міг би заповнювати ними БД, доки не скінчиться диск
+MAX_UNAPPROVED_PROJECTS = 20
+# Скільки нових проєктів організація може створити за NEW_PROJECTS_PERIOD. Кожен проєкт
+# може мати обкладинку до ~4 МБ, а видалити проєкт організація не може, тож ліміт обмежує
+# й те, скільки місця на диску займе одна організація за добу
+MAX_NEW_PROJECTS_PER_PERIOD = 20
+NEW_PROJECTS_PERIOD = timedelta(hours=24)
 
 
 class NotifiedChange(NamedTuple):
@@ -342,6 +352,9 @@ async def create_project(
     if publish and membership.organization.status != OrgStatusEnum.approved:
         raise errors.organization_not_approved()
 
+    # Організація заблокована разом із членством, тож паралельні запити рахують по черзі
+    await _ensure_can_create_project(db_session, membership.organization)
+
     if fields["city_id"] is not None:
         await ensure_city_exists(db_session, fields["city_id"])
 
@@ -358,6 +371,28 @@ async def create_project(
     await db_session.refresh(project)
     # Новий проєкт: заявок на нього ще немає
     return project, 0
+
+
+async def _ensure_can_create_project(db_session: AsyncSession, organization: Organization) -> None:
+    """Ліміти на нові проєкти організації (див. MAX_UNAPPROVED_PROJECTS і
+    MAX_NEW_PROJECTS_PER_PERIOD). Видалені адміністратором проєкти не рахуються."""
+    in_organization = Project.organization_id == organization.id
+    if organization.status != OrgStatusEnum.approved:
+        total = await db_session.scalar(
+            select(func.count()).select_from(Project).where(in_organization)
+        )
+        if total >= MAX_UNAPPROVED_PROJECTS:
+            raise errors.too_many_unapproved_projects(MAX_UNAPPROVED_PROJECTS)
+    # now() — час початку транзакції; індекс за (organization_id, created_at) покриває запит
+    recent = await db_session.scalar(
+        select(func.count())
+        .select_from(Project)
+        .where(in_organization, Project.created_at > func.now() - NEW_PROJECTS_PERIOD)
+    )
+    if recent >= MAX_NEW_PROJECTS_PER_PERIOD:
+        raise errors.too_many_new_projects(
+            MAX_NEW_PROJECTS_PER_PERIOD, NEW_PROJECTS_PERIOD // timedelta(hours=1)
+        )
 
 
 async def lock_managed_project(

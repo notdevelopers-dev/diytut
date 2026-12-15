@@ -22,6 +22,7 @@ The backend, the frontend and nginx form one system. When you add or change an e
 
 - **Request budget.**
   - nginx (`nginx/conf.d/api.conf`) limits each client IP to 10 requests per second with a burst of 20, and to 20 concurrent connections. Requests over the limit get 429. Users who share an IP, such as mobile carrier NAT or an office network, share this budget.
+  - Requests that take disk space or CPU have stricter per-IP limits on top: `POST /api/projects` (10 per minute, burst 10) and `POST /api/projects/{id}/photo` (6 per minute, burst 5). A nested `location` with its own `limit_req` does not inherit the one from `/api/`, so repeat `api_rate` there.
   - The React Query client does not retry 4xx responses, so a 429 shows up as a failed section of the page.
   - A page must load with a small, fixed number of requests, however many items it shows.
 - **No per-item requests from lists.** If a catalog or list page would need one request per card or row, the endpoint has the wrong shape. Fix it on the backend:

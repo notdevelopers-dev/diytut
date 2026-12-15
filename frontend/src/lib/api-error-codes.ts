@@ -75,6 +75,8 @@ export const API_ERROR_CODES = [
   'tag_empty',
   'tag_too_long',
   'invalid_tag',
+  'too_many_unapproved_projects',
+  'too_many_new_projects',
   'file_too_large',
   'image_too_large',
   'image_too_small',

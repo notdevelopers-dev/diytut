@@ -98,6 +98,8 @@ class ErrorCode(StrEnum):
     TAG_EMPTY = "tag_empty"
     TAG_TOO_LONG = "tag_too_long"
     INVALID_TAG = "invalid_tag"
+    TOO_MANY_UNAPPROVED_PROJECTS = "too_many_unapproved_projects"
+    TOO_MANY_NEW_PROJECTS = "too_many_new_projects"
 
     # Фото проєкту
     FILE_TOO_LARGE = "file_too_large"
@@ -497,6 +499,25 @@ def organization_not_approved() -> HTTPException:
         status.HTTP_403_FORBIDDEN,
         ErrorCode.ORGANIZATION_NOT_APPROVED,
         "Only approved organizations can publish projects",
+    )
+
+
+def too_many_unapproved_projects(limit: int) -> HTTPException:
+    # Чернеток організації до схвалення ніхто, крім неї, не бачить, тож їх обмежено
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.TOO_MANY_UNAPPROVED_PROJECTS,
+        f"Organization cannot have more than {limit} projects before approval",
+        ctx={"limit": limit},
+    )
+
+
+def too_many_new_projects(limit: int, hours: int) -> HTTPException:
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.TOO_MANY_NEW_PROJECTS,
+        f"Organization cannot create more than {limit} projects in {hours} hours",
+        ctx={"limit": limit, "hours": hours},
     )
 
 
