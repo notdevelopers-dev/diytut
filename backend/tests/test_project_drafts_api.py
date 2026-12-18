@@ -16,6 +16,7 @@ from app.models import (
     ProjectStatusEnum,
     User,
 )
+from app.services import projects as projects_service
 from tests.conftest import error_type, org_member
 
 STARTS_AT = datetime.now(UTC).replace(microsecond=0) + timedelta(days=30)
@@ -518,6 +519,117 @@ def test_blocked_organization_cannot_save_draft_403(client: TestClient, db, org)
 
     assert response.status_code == 403
     assert error_type(response) == "organization_blocked"
+
+
+# =====================================================================
+# Ліміти на нові проєкти
+# =====================================================================
+
+
+def make_projects(make_project, organization_id: int, count: int, **changes) -> None:
+    for _ in range(count):
+        make_project(organization_id, **changes)
+
+
+@pytest.mark.parametrize("status", [OrgStatusEnum.pending, OrgStatusEnum.rejected])
+def test_unapproved_organization_project_limit_409(
+    client: TestClient, db, org, make_project, status: OrgStatusEnum
+) -> None:
+    # Давні проєкти теж рахуються: ліміт до схвалення — на всі проєкти організації
+    set_org_status(db, org["org"], status)
+    old = datetime.now(UTC) - timedelta(days=30)
+    make_projects(
+        make_project, org["org"], projects_service.MAX_UNAPPROVED_PROJECTS, created_at=old
+    )
+    sign_in(client, org["owner"])
+
+    response = client.post("/api/projects", json={"title": "Толока", "status": "draft"})
+
+    assert response.status_code == 409
+    assert error_type(response) == "too_many_unapproved_projects"
+    assert response.json()["detail"][0]["ctx"] == {
+        "limit": projects_service.MAX_UNAPPROVED_PROJECTS
+    }
+
+
+def test_unapproved_organization_below_limit_can_create(
+    client: TestClient, db, org, make_project
+) -> None:
+    set_org_status(db, org["org"], OrgStatusEnum.pending)
+    old = datetime.now(UTC) - timedelta(days=30)
+    make_projects(
+        make_project, org["org"], projects_service.MAX_UNAPPROVED_PROJECTS - 1, created_at=old
+    )
+    sign_in(client, org["owner"])
+
+    response = client.post("/api/projects", json={"title": "Толока", "status": "draft"})
+
+    assert response.status_code == 201
+
+
+def test_approved_organization_has_no_total_project_limit(
+    client: TestClient, org, make_project
+) -> None:
+    old = datetime.now(UTC) - timedelta(days=30)
+    make_projects(
+        make_project, org["org"], projects_service.MAX_UNAPPROVED_PROJECTS, created_at=old
+    )
+    sign_in(client, org["owner"])
+
+    response = client.post("/api/projects", json={"title": "Толока", "status": "draft"})
+
+    assert response.status_code == 201
+
+
+@pytest.mark.parametrize("status", ["draft", "published"])
+def test_new_projects_per_period_limit_409(
+    client: TestClient, org, make_project, status: str
+) -> None:
+    make_projects(make_project, org["org"], projects_service.MAX_NEW_PROJECTS_PER_PERIOD)
+    sign_in(client, org["owner"])
+
+    payload = {"title": "Толока", "status": status}
+    if status == "published":
+        payload |= COMPLETE_FIELDS
+    response = client.post("/api/projects", json=payload)
+
+    assert response.status_code == 409
+    assert error_type(response) == "too_many_new_projects"
+    assert response.json()["detail"][0]["ctx"] == {
+        "limit": projects_service.MAX_NEW_PROJECTS_PER_PERIOD,
+        "hours": 24,
+    }
+
+
+def test_projects_older_than_period_do_not_count(client: TestClient, org, make_project) -> None:
+    period = projects_service.NEW_PROJECTS_PERIOD
+    make_projects(
+        make_project,
+        org["org"],
+        projects_service.MAX_NEW_PROJECTS_PER_PERIOD,
+        created_at=datetime.now(UTC) - period - timedelta(minutes=5),
+    )
+    sign_in(client, org["owner"])
+
+    response = client.post("/api/projects", json={"title": "Толока", "status": "draft"})
+
+    assert response.status_code == 201
+
+
+def test_new_projects_limit_is_per_organization(
+    client: TestClient, org, make_org, make_project
+) -> None:
+    # Проєкти однієї організації не забирають ліміт іншої того ж користувача
+    make_projects(make_project, org["org"], projects_service.MAX_NEW_PROJECTS_PER_PERIOD)
+    second_org = make_org({org["owner"]: OrgMemberRoleEnum.owner})
+    sign_in(client, org["owner"])
+
+    response = client.post(
+        "/api/projects",
+        json={"title": "Толока", "status": "draft", "organization_id": second_org},
+    )
+
+    assert response.status_code == 201
 
 
 # =====================================================================
