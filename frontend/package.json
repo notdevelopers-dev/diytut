@@ -31,10 +31,10 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "oxlint": "1.97.0",
-    "oxlint-tsgolint": "7.0.2009",
+    "oxlint-tsgolint": "7.1.2000",
     "prettier": "3.10.2",
     "tailwindcss": "^4.3.3",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "vite": "8.4.2"
   },
   "engines": {
